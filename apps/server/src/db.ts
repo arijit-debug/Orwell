@@ -55,6 +55,11 @@ export function openDatabase(path: string, relogio?: RelogioDoArranque): Databas
     db.exec(ESQUEMA_DA_SALA_PUBLICA)
   })
   medir(relogio, "migracoes", () => {
+    const colunasPublicas = db.prepare("PRAGMA table_info(public_events)").all()
+    if (!colunasPublicas.some((coluna) => coluna.name === "feed")) {
+      db.exec("ALTER TABLE public_events ADD COLUMN feed INTEGER NOT NULL DEFAULT 0")
+    }
+    db.exec("CREATE INDEX IF NOT EXISTS public_events_legacy ON public_events (canal, seq) WHERE feed = 0")
     migrarKeyPackages(db)
     migrarInvites(db)
     migrarChannelActivity(db)
@@ -82,7 +87,7 @@ export function openDatabase(path: string, relogio?: RelogioDoArranque): Databas
  * Now the older code stops at startup with a clear line. 1.4.6 and earlier do not
  * read the version, so a rollback from 1.4.7 to 1.4.6 still starts.
  */
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 /** Startup refusal: the database was migrated by a newer server. */
 export class DatabaseNewerThanCode extends Error {

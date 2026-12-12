@@ -382,6 +382,34 @@ describe("a sala comum é uma escolha da conta", () => {
     expect(session.querSalaComum()).toBe(false)
   })
 
+  it("requests a seat after sign-up opt-in when an existing legacy room has no card", async () => {
+    const sala = "!orwell:localhost:8448"
+    const { session, vault } = await sessaoAntesDeLigar()
+    await session.escolherSalaComum(true)
+    expect(vault.contents.preferencias?.["sala-comum"]?.valor).toBe("entrar")
+
+    const base = respostaBase(sala)
+    FakeSocket.reply = (frame) => {
+      if (frame.t === "channel.claim" && frame.channel === sala) {
+        return [{ t: "channel.claim.result", channel: sala, owner: "@outro:localhost", mine: false, empty: false }]
+      }
+      if (frame.t === "channel.rejoin.request" && frame.channel === sala) {
+        return [{ t: "channel.rejoin.sent", channel: sala, ouviram: 1 }]
+      }
+      return base(frame)
+    }
+
+    try {
+      await session.connect()
+      await vi.waitFor(() => expect(enviados("channel.rejoin.request")).toContainEqual({ t: "channel.rejoin.request", channel: sala }))
+      expect(enviados("channel.claim")).toContainEqual({ t: "channel.claim", channel: sala })
+      expect(enviados("channel.subscribe").flatMap((frame) => frame.channels)).not.toContain(sala)
+      expect(session.channels).not.toContain(sala)
+    } finally {
+      session.disconnect()
+    }
+  })
+
   it("quem disse que não, não pede lugar, nem ao ligar, nem pela insistência, nem ao voltar a ligar", async () => {
     vi.useFakeTimers()
     const { session } = await sessaoAntesDeLigar()

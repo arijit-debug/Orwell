@@ -91,3 +91,10 @@ describe("the server sends /l/ to the app", () => {
     expect(frente).toMatch(/\/\^\\\/l\\\/\[\^\/\]\+\$\//)
   })
 })
+
+it("keeps invite URLs in the installed web app's scope and reuses its window", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8"))
+  expect(manifest.scope).toBe("/app/")
+  expect(new URL(BOM).pathname.startsWith(manifest.scope)).toBe(true)
+  expect(manifest.launch_handler).toEqual({ client_mode: "navigate-existing" })
+})

@@ -89,31 +89,32 @@ describe("public room 1.4.5: names by sealed relay (option A)", () => {
   it("newcomer gets the founder's name, the founder the newcomer's, and an offline member's name comes from a third member; never in clear on the server", async () => {
     const s = await subir()
     ouvirOsRegistos()
-    const ana = await conta(s, "AnaQx7Fund")
+    const ana = await conta(s, "AnaX7z4Lm9")
     await ate(() => ana.session.salaPublica.juntos, "Ana joined")
-    const carla = await conta(s, "CarlaQx7Ter")
+    const carla = await conta(s, "CarX7z4Lm9")
     await ate(() => carla.session.salaPublica.juntos, "Carla joined")
     await ana.session.send(s.sala, mensagem("olá a todos"))
-    const novo = await conta(s, "NovoQx7Rec")
+    const novo = await conta(s, "NovX7z4Lm9")
     await ate(() => novo.session.salaPublica.juntos, "the newcomer joined")
 
     // Both ways, with no group in common.
-    await ate(() => nomeEm(novo, ana) === "AnaQx7Fund", "the newcomer shows the founder's name", 60_000)
-    await ate(() => nomeEm(ana, novo) === "NovoQx7Rec", "the founder shows the newcomer's name", 60_000)
-    await ate(() => nomeEm(novo, carla) === "CarlaQx7Ter", "the newcomer shows the third member's name", 60_000)
+    await ate(() => nomeEm(novo, ana) === "AnaX7z4Lm9", "the newcomer shows the founder's name", 60_000)
+    await ate(() => nomeEm(ana, novo) === "NovX7z4Lm9", "the founder shows the newcomer's name", 60_000)
+    await ate(() => nomeEm(novo, carla) === "CarX7z4Lm9", "the newcomer shows the third member's name", 60_000)
     // The third member holds the founder's SIGNED name, to answer for her later.
     await ate(() => carla.session.nomesPublicosAssinados.has(ana.address), "the third member holds the founder's signed name", 60_000)
 
     // The founder goes away. A second newcomer still gets her name: from a member who holds it.
     ana.session.disconnect()
-    const outro = await conta(s, "OutroQx7Che")
+    const outro = await conta(s, "OutX7z4Lm9")
     await ate(() => outro.session.salaPublica.juntos, "the second newcomer joined")
-    await ate(() => nomeEm(outro, ana) === "AnaQx7Fund", "the second newcomer shows the offline founder's name", 60_000)
+    await ate(() => nomeEm(outro, ana) === "AnaX7z4Lm9", "the second newcomer shows the offline founder's name", 60_000)
 
     // Nothing of the names on the server: not in the database (WAL included), not in a line it wrote.
+    // A long shared marker avoids incidental matches in the database or WAL.
     const disco = bytesDoServidor(s)
     const linhas = escritas.join("\n")
-    for (const nome of ["AnaQx7Fund", "CarlaQx7Ter", "NovoQx7Rec", "OutroQx7Che", "Qx7"]) {
+    for (const nome of ["AnaX7z4Lm9", "CarX7z4Lm9", "NovX7z4Lm9", "OutX7z4Lm9", "X7z4Lm9"]) {
       expect(disco.includes(nome), `${nome} on the server's disk`).toBe(false)
       expect(linhas.includes(nome), `${nome} in a log line`).toBe(false)
     }

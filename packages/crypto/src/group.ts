@@ -55,7 +55,7 @@ import {
   leavesOf,
   openApplicationMessage,
 } from "./sender.js"
-import { enclaveCapabilities, enclaveClientConfig, loadSuite } from "./suite.js"
+import { DEFAULT_CIPHERSUITE, enclaveCapabilities, enclaveClientConfig, loadSuite } from "./suite.js"
 
 /**
  * One channel == one MLS group.
@@ -155,6 +155,15 @@ export interface AddMembersResult {
   welcome: Uint8Array
 }
 
+function requireXWingKeyPackage(keyPackage: KeyPackage): void {
+  if (
+    keyPackage.cipherSuite !== DEFAULT_CIPHERSUITE ||
+    !keyPackage.leafNode.capabilities.ciphersuites.includes(DEFAULT_CIPHERSUITE)
+  ) {
+    throw new Error("MLS key package must use and advertise X-Wing")
+  }
+}
+
 /**
  * Add members and advance the epoch.
  *
@@ -166,6 +175,7 @@ export async function addMembers(
   keyPackages: KeyPackage[],
   opcoes: { retrato?: Uint8Array } = {},
 ): Promise<AddMembersResult> {
+  keyPackages.forEach(requireXWingKeyPackage)
   const proposals: Proposal[] = keyPackages.map((keyPackage) => ({ proposalType: "add", add: { keyPackage } }))
 
   /*

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { SalaPublica } from "./salaPublica.js"
 import { Session } from "./session.js"
 import { Vault, type VaultBackend } from "./vault.js"
 
@@ -89,4 +90,31 @@ describe("Session.spaceMeta", () => {
     const { session } = await offlineSession()
     expect(session.spaceMeta("!nunca-visto:teste")).toBeNull()
   }, 60_000)
+})
+
+describe("Session.postNaSala in the public community", () => {
+  it.each([
+    ["", false, "this room is not a feed room in the public community"],
+    ["updates", true, "this server does not support public feed rooms"],
+  ] as const)("refuses room %j locally with a named reason", async (room, feed, reason) => {
+    const { vault, session } = await offlineSession()
+    const channel = "!orwell:localhost:8448"
+    if (feed) {
+      await vault.update((contents) => {
+        contents.channelRooms[channel] = {
+          [room]: { at: 1, payload: { t: "channel.meta", room, name: "Updates", kind: "text", layout: "feed", updatedAt: 1 } },
+        }
+      })
+    }
+    vi.spyOn(session, "permissoesEm").mockReturnValue(["escrever"])
+    const send = vi.spyOn(session, "send").mockRejectedValue(new Error("the public room refused this send"))
+
+    const covers = vi.spyOn(SalaPublica.prototype, "cobre").mockImplementation((canal) => canal === channel)
+    try {
+      await expect(session.postNaSala(channel, room, "An update")).rejects.toMatchObject({ message: reason })
+      expect(send).not.toHaveBeenCalled()
+    } finally {
+      covers.mockRestore()
+    }
+  })
 })

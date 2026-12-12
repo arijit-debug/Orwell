@@ -179,7 +179,7 @@ const ACCOES: Linha[] = [
   { method: "voteOnPoll", call: (c) => c.ana.session.voteOnPoll(c.sala, c.alvo, 0), expect: refuses(SEM_PUBLICACOES) },
   { method: "commentOnPost", call: (c) => c.ana.session.commentOnPost(c.sala, c.alvo, "comentário"), expect: refuses(SEM_PUBLICACOES) },
   // Community feed rooms (feed slice J): the public room has no posts.
-  { method: "postNaSala", call: (c) => c.ana.session.postNaSala(c.sala, "", "olá"), expect: refuses(SEM_PUBLICACOES) },
+  { method: "postNaSala", call: (c) => c.ana.session.postNaSala(c.sala, "", "olá"), expect: refuses(/this room is not a feed room in the public community$/) },
   { method: "accaoNaSalaDeFeed", call: (c) => c.ana.session.accaoNaSalaDeFeed(c.sala, "", c.alvo, { pin: { pinned: true } }), expect: refuses(SEM_PUBLICACOES) },
   { method: "deleteComment", call: (c) => c.ana.session.deleteComment(c.sala, "x"), expect: WORKS },
   // State: roles, rooms, categories, meta, nicknames, tickets.

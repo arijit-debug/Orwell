@@ -332,3 +332,25 @@ describe("public common room: the cutover", () => {
     }
   }, 180_000)
 })
+
+it("creates a public feed room and reads signed posts live and after reconnect", async () => {
+  const s = await subir()
+  contas = await contasDeTeste(s, ["ana"])
+  const [ana] = contas as [ContaDeTeste]
+  await ate(() => ana.session.salaPublica.juntos, "the founder joined")
+  const [bruno] = await contasDeTeste(s, ["bruno"]) as [ContaDeTeste]
+  contas.push(bruno)
+  await ate(() => bruno.session.salaPublica.juntos, "the member joined")
+  const room = "forum-updates"
+  await ana.session.upsertRoom(s.sala, { room, name: "Updates", kind: "text", layout: "feed" })
+  await ate(() => bruno.session.roomsOf(s.sala).some((entry) => entry.room === room && entry.layout === "feed"), "the member sees the feed room")
+  const hasPost = (id: string) => bruno.session.history(s.sala).some(
+    ({ payload }) => payload.t === "post" && payload.id === id && payload.room === room,
+  )
+  const live = await ana.session.postNaSala(s.sala, room, "Live update")
+  await ate(() => hasPost(live), "the member reads the live post")
+  bruno.session.disconnect()
+  const missed = await ana.session.postNaSala(s.sala, room, "Missed update")
+  await bruno.session.connect()
+  await ate(() => hasPost(missed), "the member reads the missed post from history")
+}, 30_000)

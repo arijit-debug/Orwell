@@ -2252,6 +2252,7 @@ export const pt = {
 
   /** As vistas do feed (Foco, Grelha, Lista, telemóvel), para qualquer fonte: amigos ou uma sala de comunidade. */
   feed: {
+    publicRoomNotice: "As publicações nesta comunidade são públicas.",
     novaPublicacao: "Nova publicação",
     vistas: "Vista do feed",
     foco: "Foco",
@@ -4173,6 +4174,9 @@ export const pt = {
   ligacaoDeConvite: {
     gateWaiting: "Abriste um link de convite para uma comunidade. Entra ou cria conta, e entras nela.",
     abrirNaApp: "Abrir na app do Orwell",
+    continuarNoBrowser: "Continuar no browser",
+    abrirSempreNaApp: "Abrir sempre as ligações de convite na app",
+    aAbrirApp: "A abrir a app do Orwell...",
     obterApp: "Obter a app do Orwell",
     caminhoDasTransferencias: "/pt/transferencias/",
   },
@@ -6169,6 +6173,8 @@ export const errosPt: Record<string, FraseDeErro> = {
   "the timeout length is not valid": "Escolhe um silêncio de 1 minuto a 28 dias.",
   "you may not change slow mode in this room": "Não podes mudar o modo lento nesta sala.",
   "the older messages did not load": "As mensagens antigas não carregaram. Tenta outra vez.",
+  "this room is not a feed room in the public community": "Esta sala da comunidade pública não é uma sala de feed.",
+  "this server does not support public feed rooms": "Este servidor ainda não tem salas de feed nesta comunidade.",
   "the public room has no posts or polls": "A comunidade do Orwell não tem publicações nem votações.",
   "friend requests go in a direct conversation, not in the public room":
     "Envia o pedido de amizade numa conversa directa. A comunidade do Orwell não o leva.",

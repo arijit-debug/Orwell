@@ -291,6 +291,53 @@ the same column as what it names reads like a separate thing. */
   z-index: var(--z-overlay);
 }
 
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  .overlay:has(> .prompt),
+  .overlay:has(> .sheet) {
+    height: 100vh;
+    height: 100dvh;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    container: dialogo / size;
+  }
+
+  .overlay > .prompt,
+  .overlay > .sheet {
+    max-width: calc(100% - 2 * var(--space-5));
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .sheet > .sheet-body {
+    min-height: 0;
+  }
+
+  .prompt-actions,
+  .sheet-actions {
+    flex: none;
+    flex-wrap: wrap;
+  }
+
+  .sheet > .sheet-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--bg-side);
+  }
+}
+
+/* A short visible area needs one scroll surface for the heading, fields and actions. */
+@container dialogo (max-height: 15rem) {
+  .overlay > .sheet > .sheet-body {
+    flex: none;
+    overflow: visible;
+  }
+
+  .overlay > .sheet > .sheet-actions {
+    position: static;
+  }
+}
+
 .prompt,
 .sheet {
   background: var(--bg-side);

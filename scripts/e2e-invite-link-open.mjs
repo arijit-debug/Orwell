@@ -9,9 +9,9 @@
  *
  *  (a) Web, a FRESH browser profile: open `/l/<channel>#<id>.<secret>` (the root form,
  *      which the front redirects to `/app/l/...` like Caddy). The secret leaves the
- *      address bar before the gate; the gate says a link waits and offers the
- *      installed app (`orwell://`); after the account is created the person is a
- *      member at once, with no paste field anywhere.
+ *      address bar before the gate. The HTTPS browser matrix checks the app
+ *      choice, remembered launch and browser fallback. On the local HTTP
+ *      homeserver, the person joins as soon as the account is created.
  *  (b) Desktop (the built `apps/client/out`, real main process, preload and renderer,
  *      through `secretaria.mjs`): the main process receives the link the way the
  *      system hands it, `open-url` (macOS) and `second-instance` with argv (Windows,
@@ -20,7 +20,7 @@
  * Both: the secret never appears in a console line or a main-process log line.
  * One browser at a time. Local by construction (`servidor-descartavel.mjs`).
  */
-import { chromium } from "playwright"
+import { chromium, webkit } from "playwright"
 import * as core from "@enclave/client-core"
 import { moradaDeSala } from "@enclave/protocol"
 import { criarConta, passarOFicheiroDaConta } from "./conta.mjs"
@@ -100,6 +100,79 @@ async function membrosVistosPelaAna(canal, quantos) {
   return ok
 }
 
+/**
+ * Present the disposable front under a test HTTPS origin without a certificate.
+ * Every request is fulfilled by the local front or blocked. The browser handles
+ * the real DOM click, which the test intercepts before it reaches the system.
+ */
+async function provarEscolhaDaApp(link) {
+  const origin = "https://orwell-invite.test"
+  const convite = new URL(link)
+  const segredo = segredoDe(link)
+  const httpsLink = origin + convite.pathname + convite.hash
+  const esquema = httpsLink.replace("https:", "orwell:")
+  for (const motor of [chromium, webkit]) {
+    const browser = await motor.launch()
+    try {
+      for (const width of [1280, 390]) {
+        const cenario = `${motor.name()} ${width}px`
+        const contexto = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block" })
+        try {
+          await contexto.route("**/*", async (route) => {
+            const pedido = new URL(route.request().url())
+            if (pedido.origin !== origin) return route.abort()
+            const resposta = await route.fetch({
+              url: `http://${srv.NOME}${pedido.pathname}${pedido.search}`,
+              maxRedirects: 0,
+            })
+            await route.fulfill({ response: resposta })
+          })
+          await contexto.addInitScript(() => {
+            localStorage.setItem("enclave.lingua", "pt")
+            window.tentativasDaApp = []
+            document.addEventListener("click", (evento) => {
+              const ligacao = evento.target instanceof Element && evento.target.closest('a[href^="orwell:"]')
+              if (!ligacao) return
+              window.tentativasDaApp.push(ligacao.href)
+              evento.preventDefault()
+            }, { capture: true })
+          })
+          const page = await contexto.newPage()
+          let segredoEmPedido = false
+          page.on("request", (pedido) => { segredoEmPedido ||= pedido.url().includes(segredo) })
+          const abrirNaApp = page.getByRole("link", { name: "Abrir na app do Orwell" })
+          const continuar = page.getByRole("button", { name: "Continuar no browser" })
+          const abrirSempre = page.getByRole("checkbox", { name: "Abrir sempre as ligações de convite na app" })
+          const abrir = () => page.goto(httpsLink, { waitUntil: "domcontentloaded" })
+          const tentativas = () => page.evaluate(() => window.tentativasDaApp)
+
+          await abrir()
+          check(`${cenario}: a primeira visita oferece as duas escolhas`,
+            await abrirNaApp.getAttribute("href") === esquema && await continuar.isVisible())
+          check(`${cenario}: oferece a transferência`,
+            await page.getByRole("link", { name: "Obter a app do Orwell" }).getAttribute("href") === "/pt/transferencias/")
+          check(`${cenario}: sem escolha guardada não abre a app`, (await tentativas()).length === 0)
+          await abrirSempre.check()
+          await abrirNaApp.click()
+
+          await abrir()
+          await page.getByText("A abrir a app do Orwell...", { exact: true }).waitFor()
+          check(`${cenario}: a escolha guardada abre a app uma vez`,
+            JSON.stringify(await tentativas()) === JSON.stringify([esquema]))
+          check(`${cenario}: pode continuar no browser durante a abertura`, await continuar.isVisible())
+          await page.locator(".gate-convite").filter({ hasText: "Abriste um link de convite" }).waitFor()
+          check(`${cenario}: volta ao portão de entrada do browser`, !(await continuar.isVisible()))
+          check(`${cenario}: nenhum pedido contém o segredo`, !segredoEmPedido)
+        } finally {
+          await contexto.close()
+        }
+      }
+    } finally {
+      await browser.close()
+    }
+  }
+}
+
 try {
   ana = await conta("Ana")
 
@@ -108,6 +181,7 @@ try {
     console.log("\n=== (a) web, perfil novo ===")
     const { canal, link } = await comunidadeComLigacao(NOMES.cafe)
     check("a ligação tem a forma /app/l/<comunidade>#<id>.<segredo>", /\/app\/l\/[^/#]+#[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/.test(link))
+    await provarEscolhaDaApp(link)
     const segredo = segredoDe(link)
     const raiz = link.replace("/app/l/", "/l/")
     const browser = await chromium.launch()
@@ -129,10 +203,7 @@ try {
       check("o /l/ da raiz chega à app em /app/", barra.caminho === "/app/", barra.caminho)
       check("o segredo saiu da barra de endereço antes do portão", barra.fragmento === "" && !barra.endereco.includes(segredo))
       check("o portão diz que há um link à espera", await page.getByText("Abriste um link de convite para uma comunidade.", { exact: false }).first().isVisible())
-      const abrirNaApp = page.getByRole("link", { name: "Abrir na app do Orwell" })
-      const href = (await abrirNaApp.getAttribute("href").catch(() => null)) ?? ""
-      check("o portão oferece a app instalada pelo esquema orwell://", href.startsWith("orwell://") && href.includes("/app/l/"))
-      check("e a transferência", (await page.getByRole("link", { name: "Obter a app do Orwell" }).getAttribute("href")) === "/pt/transferencias/")
+      check("o HTTP não oferece o esquema orwell://", await page.locator('a[href^="orwell:"]').count() === 0)
 
       const antes = Date.now()
       await criarConta(page, { nome: "Dora", servidor: srv.NOME, canalOficial: false })

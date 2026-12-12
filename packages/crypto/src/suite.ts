@@ -38,21 +38,10 @@ import {
  */
 export const DEFAULT_CIPHERSUITE: CiphersuiteName = "MLS_256_XWING_CHACHA20POLY1305_SHA512_Ed25519"
 
-/**
- * A classical fallback, for peers that cannot do post-quantum yet. Still a
- * perfectly respectable suite — it is what most MLS deployments run today.
- */
-export const FALLBACK_CIPHERSUITE: CiphersuiteName = "MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519"
+let suite: Promise<CiphersuiteImpl> | undefined
 
-const suiteCache = new Map<CiphersuiteName, Promise<CiphersuiteImpl>>()
-
-export function loadSuite(name: CiphersuiteName = DEFAULT_CIPHERSUITE): Promise<CiphersuiteImpl> {
-  let pending = suiteCache.get(name)
-  if (!pending) {
-    pending = getCiphersuiteImpl(getCiphersuiteFromName(name))
-    suiteCache.set(name, pending)
-  }
-  return pending
+export function loadSuite(): Promise<CiphersuiteImpl> {
+  return suite ??= getCiphersuiteImpl(getCiphersuiteFromName(DEFAULT_CIPHERSUITE))
 }
 
 /**
@@ -67,7 +56,7 @@ export function enclaveCapabilities(): Capabilities {
   const base = defaultCapabilities()
   return {
     ...base,
-    ciphersuites: [DEFAULT_CIPHERSUITE, FALLBACK_CIPHERSUITE],
+    ciphersuites: [DEFAULT_CIPHERSUITE],
     // `EXTENSAO_PERMISSOES` since 1.2: reads the permissions model (see `permissoes.ts`).
     // `EXTENSAO_PERFIS_A_PEDIDO` since 1.3.26: pulls the profiles it lacks in any channel (see `retrato.ts`).
     // `EXTENSAO_COFRE_DO_CANAL` since 1.3.44: reads the channel state from the server cofre (see `cofreDoCanal.ts`).

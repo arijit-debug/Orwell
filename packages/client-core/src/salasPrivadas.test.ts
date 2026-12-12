@@ -430,6 +430,29 @@ describe("D2: aberta por omissão, privada por escolha, grupos preguiçosos", ()
 })
 
 describe("orçamento de pacotes", () => {
+  it("reenvia a história depois de sentar, antes de tentar reenviar as cópias do pai", async () => {
+    const { m, h, salas } = mundo()
+    const filho = "filho:t"
+    m.grupos.add(filho)
+    m.folhas.set(filho, [{ address: ANA, aparelho: `${ANA}-1` }])
+    salas.receberMeta(filho, ANA, 1, {
+      t: "filho.meta", parent: PAI, access: { roles: ["equipa"], members: [] }, removed: false, updatedAt: 1,
+    })
+    const linha = { s: -1, a: ANA, p: { t: "message", id: "m-00000001", body: "durante a remoção", room: "r1", sentAt: 1 } }
+    h.historiaPropria = () => {
+      expect(h.membrosDe(filho)).toContain(BRUNO)
+      return [linha]
+    }
+    h.copiasGuardadas = () => {
+      expect(m.enviados).toContainEqual({
+        canal: filho,
+        payload: expect.objectContaining({ t: "filho.copia", origem: filho, itens: [linha] }),
+      })
+      return []
+    }
+    await salas.reconciliar(filho)
+  })
+
   it("as reconciliações correm uma de cada vez: um alvo é reclamado para um filho de cada vez", async () => {
     const { m, h, salas } = mundo()
     const ordem: string[] = []

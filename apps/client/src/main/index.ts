@@ -962,10 +962,13 @@ let bandeja: Bandeja | null = null
 /*
   Invite links the system hands to this app (1.4.11, see `ligacao-do-sistema.ts`):
   they wait here until the window listens (`explore.onLinkOpened` in the preload
-  asks with `invite-link:pending`), then go straight. Never logged: the secret is
+  asks with `invite-link:pending`) and the vault is open. Never logged: the secret is
   in the fragment.
 */
-const ligacoesDoSistema = criarCaixaDeLigacoes((url) => janelaPrincipal?.webContents.send("event:invite-link", url))
+const ligacoesDoSistema = criarCaixaDeLigacoes(
+  (url) => janelaPrincipal?.webContents.send("event:invite-link", url),
+  () => vault.unlocked,
+)
 
 /** Bring the window forward for a link or a second launch. */
 function mostrarJanela(): void {
@@ -1706,6 +1709,7 @@ function registerIpc(window: BrowserWindow): void {
   */
 
   tratar("session:connect", async () => {
+    ligacoesDoSistema.entregarEmEspera()
     await session.connect()
     return { ok: true }
   })

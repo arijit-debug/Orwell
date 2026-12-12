@@ -1234,6 +1234,7 @@ export const en: Traducao = {
 
   /** The feed views (Focus, Grid, List, phone), for any source: friends or a community room. */
   feed: {
+    publicRoomNotice: "Posts in this community are public.",
     novaPublicacao: "New post",
     vistas: "Feed view",
     foco: "Focus",
@@ -2545,6 +2546,9 @@ export const en: Traducao = {
   ligacaoDeConvite: {
     gateWaiting: "You opened an invite link to a community. Sign in or create an account, and you join it.",
     abrirNaApp: "Open in the Orwell app",
+    continuarNoBrowser: "Continue in the browser",
+    abrirSempreNaApp: "Always open invite links in the app",
+    aAbrirApp: "Opening the Orwell app...",
     obterApp: "Get the Orwell app",
     /** The download page, on the same server as this web app. */
     caminhoDasTransferencias: "/transferencias/",
@@ -3080,7 +3084,7 @@ export const en: Traducao = {
       }
       return secretaria
         ? "All that the computer plays goes. The others do not see the screen."
-        : "Choose the entire screen and tick the box “Also share system audio”. The others do not see the screen."
+        : 'Choose the entire screen and tick the box "Also share system audio". The others do not see the screen.'
     },
     ecoNaApp: "In the app, this sound can carry the voice of the call. The others can hear themselves late. To stop this, turn off the call sound.",
   },
@@ -4175,6 +4179,8 @@ export const errosEn: Record<string, FraseDeErro> = {
   "the server records the founder of the public room": "The server records who founded the Orwell channel. Nobody can claim it.",
   "the public room has no seats to repair": "The Orwell channel has no seats to repair.",
   "the older messages did not load": "The older messages did not load. Try again.",
+  "this room is not a feed room in the public community": "This room in the public community is not a feed room.",
+  "this server does not support public feed rooms": "This server does not support feed rooms in this community yet.",
   "the public room has no posts or polls": "The Orwell channel has no posts or polls.",
   "friend requests go in a direct conversation, not in the public room":
     "Send a friend request in a direct conversation. The Orwell channel does not carry it.",

@@ -101,6 +101,20 @@ describe("o inglês está inteiro", () => {
 })
 
 describe("as regras de escrita, nas duas línguas", () => {
+  it("L5 usa aspas direitas no texto visível", () => {
+    for (const [nome, catalogo] of [
+      ["en-GB", en],
+      ["pt-PT", pt],
+    ] as const) {
+      const comAspasCurvas = frasesVisiveis(catalogo)
+        .filter(({ frase }) => /[“”‘’]/.test(frase))
+        .map(({ caminho, frase }) => `${caminho}: ${frase}`)
+      expect(comAspasCurvas, `aspas curvas no texto ${nome}`).toEqual([])
+    }
+    expect(en.musica?.notaDaFonte?.("sistema", false)).toContain('"Also share system audio"')
+    expect(pt.musica.notaDaFonte("sistema", false)).toContain('"Partilhar também o áudio do sistema"')
+  })
+
   it("nenhum texto visível leva travessão", () => {
     // A house rule, not a personal taste: the em dash does not go into interface
     // text. Comments use it freely; what reaches the screen does not.

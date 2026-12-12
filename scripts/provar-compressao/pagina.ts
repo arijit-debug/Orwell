@@ -12,7 +12,8 @@ import { gifFrameCount } from "../../packages/ui/src/lib/compressao/metadados.js
 import { bytesSource, readMovie } from "../../packages/ui/src/lib/compressao/mp4Reader.js"
 import { audioSampleEntry, avcSampleEntry, box, fullBox, muxMp4, type MuxSample, type MuxTrack } from "../../packages/ui/src/lib/compressao/mp4Writer.js"
 
-const SECRET = "SECRET-38.7223N-9.1393W"
+// A fake location (Lisbon city centre) written into the samples; the proof checks it never survives compression.
+const LOCATION_MARKER = "LOCATION-MARKER-38.7223N-9.1393W"
 const ascii = (text: string): number[] => [...text].map((c) => c.charCodeAt(0))
 const criarWorker = (): Worker => new Worker("/worker.js", { type: "module" })
 
@@ -37,7 +38,7 @@ function dataUrlParaBlob(dataUrl: string): Blob {
 
 /** An APP1 Exif segment with a GPS IFD carrying the secret, spliced after SOI. */
 function comExif(jpeg: Uint8Array): Uint8Array {
-  const valor = [...ascii(SECRET), 0]
+  const valor = [...ascii(LOCATION_MARKER), 0]
   const tiff = [
     ...ascii("MM\0*"), 0, 0, 0, 8,
     0, 1, 0x88, 0x25, 0, 4, 0, 0, 0, 1, 0, 0, 0, 26,
@@ -142,7 +143,7 @@ async function gerarVideo(segundos: number): Promise<{ ficheiro: File; audio: st
   if (audio) trilhas.push(audio.trilha)
   const partes = muxMp4(trilhas)
   // A phone-style location box after the media, as some cameras write it.
-  const local = box("udta", box("©xyz", Uint8Array.of(0, 23, 0x15, 0xc7), Uint8Array.from(ascii(SECRET))))
+  const local = box("udta", box("©xyz", Uint8Array.of(0, 23, 0x15, 0xc7), Uint8Array.from(ascii(LOCATION_MARKER))))
   const ficheiro = new File([...partes, local] as BlobPart[], "video.mp4", { type: "video/mp4" })
   return { ficheiro, audio: audio?.codec ?? "none" }
 }
@@ -215,7 +216,7 @@ function gerarGif(largura: number, altura: number, quadros: number): File {
   const bytes: number[] = [...ascii("GIF89a"), largura & 0xff, largura >> 8, altura & 0xff, altura >> 8, 0xf7, 0, 0]
   for (let i = 0; i < 256; i++) bytes.push(((i >> 5) & 7) * 36, ((i >> 2) & 7) * 36, (i & 3) * 85)
   bytes.push(0x21, 0xff, 11, ...ascii("NETSCAPE2.0"), 3, 1, 0, 0, 0)
-  bytes.push(0x21, 0xfe, SECRET.length, ...ascii(SECRET), 0)
+  bytes.push(0x21, 0xfe, LOCATION_MARKER.length, ...ascii(LOCATION_MARKER), 0)
   for (let q = 0; q < quadros; q++) {
     bytes.push(0x21, 0xf9, 4, 0, 4, 0, 0, 0)
     bytes.push(0x2c, 0, 0, 0, 0, largura & 0xff, largura >> 8, altura & 0xff, altura >> 8, 0, 8)
@@ -312,8 +313,8 @@ async function correr(motor: string): Promise<Record<string, unknown>> {
       antes: saida.antes,
       depois: saida.depois,
       tipo: blob.type,
-      gpsNaOrigem: contem(fotoBytes, SECRET),
-      gpsNaSaida: contem(bytes, SECRET),
+      gpsNaOrigem: contem(fotoBytes, LOCATION_MARKER),
+      gpsNaSaida: contem(bytes, LOCATION_MARKER),
       exifNaSaida: contem(bytes, "Exif"),
       descodifica: await descodifica(blob),
     }
@@ -329,7 +330,7 @@ async function correr(motor: string): Promise<Record<string, unknown>> {
       antes: pequena.size,
       depois: intacta.bytes,
       recoded: intacta.recoded,
-      gpsNaSaida: contem(await readBlob(intactaBlob), SECRET),
+      gpsNaSaida: contem(await readBlob(intactaBlob), LOCATION_MARKER),
       descodifica: await descodifica(intactaBlob),
     }
   } catch (e) {
@@ -358,7 +359,7 @@ async function correr(motor: string): Promise<Record<string, unknown>> {
       ms,
       progressos: progresso.length,
       ultimoProgresso: progresso[progresso.length - 1] ?? null,
-      gpsNaSaida: contem(bytes, SECRET),
+      gpsNaSaida: contem(bytes, LOCATION_MARKER),
       codec: v?.codec,
       tamanho: [saida.width, saida.height],
       fps: v ? Math.round(v.samples.length / v.duration) : null,
@@ -379,7 +380,7 @@ async function correr(motor: string): Promise<Record<string, unknown>> {
     )
     // Send original: remuxed, location gone, never re-encoded.
     const original = await prepararVideo(ficheiro, { criarWorker, original: true })
-    r["videoOriginal"] = { bytes: original.bytes, recoded: original.recoded, motivo: original.motivo, gpsNaSaida: contem(await readBlob(original.blob), SECRET), toca: await toca(original.blob).catch(erro) }
+    r["videoOriginal"] = { bytes: original.bytes, recoded: original.recoded, motivo: original.motivo, gpsNaSaida: contem(await readBlob(original.blob), LOCATION_MARKER), toca: await toca(original.blob).catch(erro) }
   } catch (e) {
     r["video"] = { erro: erro(e) }
   }
@@ -395,9 +396,9 @@ async function correr(motor: string): Promise<Record<string, unknown>> {
     r["gif"] = {
       antes: gif.size,
       quadros: gifFrameCount(await readBlob(gif)),
-      comoImagem: { bytes: comoImagem.bytes, recoded: comoImagem.recoded, quadros: gifFrameCount(imagemBytes), comentario: contem(imagemBytes, SECRET), descodifica: await descodifica(dataUrlParaBlob(comoImagem.dataUrl)) },
+      comoImagem: { bytes: comoImagem.bytes, recoded: comoImagem.recoded, quadros: gifFrameCount(imagemBytes), comentario: contem(imagemBytes, LOCATION_MARKER), descodifica: await descodifica(dataUrlParaBlob(comoImagem.dataUrl)) },
       comoVideo: comoVideo
-        ? { bytes: comoVideo.bytes, tamanho: [comoVideo.width, comoVideo.height], duracao: comoVideo.duration, comentario: contem(await readBlob(comoVideo.blob), SECRET), toca: await toca(comoVideo.blob).catch(erro) }
+        ? { bytes: comoVideo.bytes, tamanho: [comoVideo.width, comoVideo.height], duracao: comoVideo.duration, comentario: contem(await readBlob(comoVideo.blob), LOCATION_MARKER), toca: await toca(comoVideo.blob).catch(erro) }
         : null,
     }
   } catch (e) {

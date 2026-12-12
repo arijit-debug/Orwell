@@ -137,6 +137,10 @@ Var pid
   !endif
 !macroend
 
+!macro customUnInstall
+  DeleteRegKey HKCU "Software\Classes\orwell"
+!macroend
+
 !macro customRemoveFiles
   !verbose push 4
   !echo "Orwell: customRemoveFiles replaces RMDir /r $$INSTDIR"
@@ -412,6 +416,9 @@ Var pid
     !echo "Orwell: customInstall restores user files"
     !verbose pop
     Call orwellRestoreUserFiles
+    WriteRegStr HKCU "Software\Classes\orwell" "" "URL:Orwell"
+    WriteRegStr HKCU "Software\Classes\orwell" "URL Protocol" ""
+    WriteRegStr HKCU "Software\Classes\orwell\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
   !macroend
 
   ; Replaces the stock result check (`handleUninstallResult`) with the same

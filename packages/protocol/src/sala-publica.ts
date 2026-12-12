@@ -4,7 +4,7 @@ import { canonicalBytes, fromBase64, toBase64 } from "./canonical.js"
 import { verificarEd25519 } from "./ed25519-nativo.js"
 import { signWithDevice, verifyDeviceChain, type Identity } from "./identity.js"
 import { base32Encode, MORADA_BYTES } from "./ids.js"
-import { Sobreposicao, type Power } from "./payload.js"
+import { Payload, Sobreposicao, type Power } from "./payload.js"
 import { CorpoPublico, EventoPublico, EventoPublicoAssinado, TIPOS_DE_CORPO, VERSAO_DO_EVENTO_PUBLICO } from "./sala-publica-fio.js"
 
 export { CorpoPublico, EventoPublico, EventoPublicoAssinado, TIPOS_DE_CORPO, VERSAO_DO_EVENTO_PUBLICO }
@@ -64,6 +64,7 @@ import {
  * `docs/plans/2026-12-01-v140-sala-publica-cutover.md`).
  */
 export const CAPACIDADE_SALA_PUBLICA = "sala-publica"
+export const CAPACIDADE_FEED_DA_SALA_PUBLICA = "sala-publica-feed"
 
 /** The client reads `pub.member`, the live join and leave of a member (1.4.1). Announced in `hello` only. */
 export const CAPACIDADE_MEMBROS_DA_SALA_PUBLICA = "sala-publica-membros"
@@ -100,7 +101,7 @@ export const MEMBROS_PUBLICOS_POR_PAGINA = 1_000
  * - `voice.*` except `voice.join` and `voice.leave`: the call (offers, keys,
  *   moves) is in the small MLS group of each voice room (`moradaDaVozPublica`).
  *   The two that say who is where travel here too, not stored.
- * - `post`, `post.*`: the feed is not in 1.4.0.
+ * - `post.*`: public feeds carry posts. Comments and reactions are separate actions.
  * - `member.left`: leaving is `pub.leave`, a frame, not an event.
  * - `space.removed`, `room.closed`: the common room belongs to the server.
  * - the friendship and invite book, `device.revoke`: they belong to directs and
@@ -109,6 +110,7 @@ export const MEMBROS_PUBLICOS_POR_PAGINA = 1_000
  */
 export const TIPOS_DA_SALA_PUBLICA = [
   "message",
+  "post",
   // The founding record the founder's cascade republishes. A plain event here: the founder is the server's claimant.
   "room.created",
   "edit",
@@ -180,6 +182,16 @@ export const ERRO_EVENTO_GRANDE = "public-event-too-large"
 /** Why an event did not verify. Stable keys: the server logs them, the client counts them. */
 export type RazaoDoEventoPublico = "esquema" | "versao" | "cadeia" | "assinatura" | "grande" | "tipo" | "forma" | "canal"
 
+/** Parsing strips unknown fields. Check what it dropped before accepting the signed original. */
+function soCamposReconhecidos(bruto: unknown, lido: unknown): boolean {
+  if (bruto === null || typeof bruto !== "object") return true
+  if (lido === null || typeof lido !== "object") return false
+  const campos = lido as Record<string, unknown>
+  return Object.entries(bruto).every(([chave, valor]) =>
+    Object.hasOwn(campos, chave) && soCamposReconhecidos(valor, campos[chave]),
+  )
+}
+
 /**
  * Check a signed event: shape, size, the device chain (the account signed this
  * device) and the device's signature over the body. **Returns, never throws**,
@@ -192,7 +204,7 @@ export type RazaoDoEventoPublico = "esquema" | "versao" | "cadeia" | "assinatura
  */
 export async function verificarEventoPublico(
   bruto: unknown,
-  opcoes: { canal?: string; maxBytes?: number } = {},
+  opcoes: { canal?: string; maxBytes?: number; rejeitarCamposDesconhecidosDoPost?: boolean } = {},
 ): Promise<{ ok: true; evento: EventoPublicoAssinado } | { ok: false; razao: RazaoDoEventoPublico }> {
   const lido = EventoPublicoAssinado.safeParse(bruto)
   if (!lido.success) return { ok: false, razao: "esquema" }
@@ -218,6 +230,15 @@ export async function verificarEventoPublico(
   }
   const boa = await verificarEd25519(fromBase64(evento.as), mensagemDoEventoPublico(evento), aparelho)
   if (!boa) return { ok: false, razao: "assinatura" }
+  if (evento.p?.t === "post") {
+    const post = Payload.safeParse(evento.p)
+    if (!post.success || post.data.t !== "post" || !post.data.room || evento.p.poll !== undefined) {
+      return { ok: false, razao: "forma" }
+    }
+    if (opcoes.rejeitarCamposDesconhecidosDoPost && !soCamposReconhecidos(evento.p, post.data)) {
+      return { ok: false, razao: "forma" }
+    }
+  }
   return { ok: true, evento }
 }
 
@@ -332,7 +353,7 @@ export class PermissoesDaSalaPublica {
   readonly #cargos = new Map<string, CargoNoEstado>()
   #todos: { powers: Power[]; definedAt: number } | null = null
   readonly #atribuicoes = new Map<string, { roles: string[]; assignedAt: number }>()
-  readonly #salas = new Map<string, { category: string; perms: Sobreposicao[] | undefined; updatedAt: number }>()
+  readonly #salas = new Map<string, { category: string; perms: Sobreposicao[] | undefined; updatedAt: number; feed: boolean; aberta: boolean }>()
   readonly #categorias = new Map<string, { perms: Sobreposicao[] | undefined; updatedAt: number }>()
   #espaco = 0
 
@@ -358,6 +379,11 @@ export class PermissoesDaSalaPublica {
   /** What `address` may do here, in a room or in the whole room. */
   poderes(address: string, sala?: string): Power[] {
     return permissoesEm(this.#ler(), address, sala !== undefined ? { sala } : {})
+  }
+
+  podePublicar(address: string, room: string): boolean {
+    const sala = this.#salas.get(room)
+    return this.fundador !== null && sala?.feed === true && sala.aberta && this.poderes(address, room).includes("escrever")
   }
 
   #ler(): EstadoDePermissoes {
@@ -454,7 +480,10 @@ export class PermissoesDaSalaPublica {
         if (!geremSalas && antes && (antes.category !== category || mudouSobreposicoes(antes.perms, perms))) return false
         if (!geremSalas && !antes) return false
         if (julgar && mudouSobreposicoes(antes?.perms, perms) && !podeSobrepor(estado, autor, { sala: room }, antes?.perms, perms ?? [])) return false
-        if (mudar) this.#salas.set(room, { category, perms, updatedAt: carimbo })
+        const feed = p.layout === "feed" && (p.kind === "text" || p.kind === undefined)
+        const aberta = p.removed !== true && p.closed !== true
+        if (!geremSalas && (antes?.feed !== feed || (feed && antes.aberta !== aberta))) return false
+        if (mudar) this.#salas.set(room, { category, perms, updatedAt: carimbo, feed, aberta })
         return true
       }
       case "channel.category": {

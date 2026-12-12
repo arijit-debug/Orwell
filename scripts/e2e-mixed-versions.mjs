@@ -156,9 +156,11 @@
  * Round "old member" (Ana founds on this core, Bruno on the old core):
  *  M1. Ana times Bruno out. Carla holds it; Bruno's old app ignores it and writes:
  *      Carla drops the line, Bruno keeps his own, and nobody's roles change.
+ *      From 1.4.11, assert the local refusal first, then bypass it to check receiver enforcement.
  *  M2. Ana lifts it; Bruno writes and Carla reads him.
  *  M3. Ana turns on slow mode (5 s) in the default room. Bruno's old app sends two
- *      lines at once: Carla keeps the first and drops the second.
+ *      lines at once: Carla keeps the first and drops the second. From 1.4.11,
+ *      assert the local slow-mode refusal before bypassing it for the receiver check.
  *  M4. Nobody is deaf: Bruno reads Ana and Carla after all this.
  * Round "old founder" (Ana founds on the old core, Bruno and Carla on this one):
  *  M5. Ana makes Bruno admin. Bruno sets slow mode (60 s); Ana's old app renames the
@@ -602,6 +604,19 @@ async function fundadorRound(version) {
   await wait(500)
 }
 
+// Exercise receiver-side enforcement with a sender that deliberately ignores its local checks.
+async function sendIgnoringModeration(account, channel, payload) {
+  const moderation = account.session.moderacao
+  const original = Object.getOwnPropertyDescriptor(moderation, "recusaNoEnvio")
+  moderation.recusaNoEnvio = () => null
+  try {
+    await account.session.send(channel, payload)
+  } finally {
+    if (original) Object.defineProperty(moderation, "recusaNoEnvio", original)
+    else delete moderation.recusaNoEnvio
+  }
+}
+
 /** The timeouts and slow mode round (`--moderacao`): steps M1 to M6 of the header. */
 async function moderacaoRound(version, round) {
   const tag = `${version} ${round}`
@@ -628,29 +643,53 @@ async function moderacaoRound(version, round) {
   check(`${tag}: everyone reads Ana`, await everyoneHears(`ola ${tag}`))
 
   if (round === "old member") {
+    const [major, minor, patch] = version.split(".").map(Number)
+    const enforcesModeration = major > 1 || (major === 1 && (minor > 4 || (minor === 4 && patch >= 11)))
     // M1. Ana times out the old app.
     await ana.session.moderacao.silenciar(channel, bruno.address, Date.now() + 600_000)
     check(`${tag}: M1 Carla holds the timeout`, await until(() => carla.session.moderacao.silenciadoAte(channel, bruno.address) !== null, 30_000))
-    await bruno.session.send(channel, line(`silenciado escreve ${tag}`))
+    const timedOutLine = line(`silenciado escreve ${tag}`)
+    if (enforcesModeration) {
+      check(`${tag}: M1 Bruno holds the timeout`, await until(() => bruno.session.moderacao.silenciadoAte(channel, bruno.address) !== null, 30_000))
+      const refused = await bruno.session.send(channel, timedOutLine).then(() => null, (e) => e?.message)
+      check(`${tag}: M1 Bruno's own app refuses to write`, refused === current.ERRO_SILENCIADO, refused)
+      check(`${tag}: M1 Bruno's own app did not keep the refused line`, !hears(bruno, channel, timedOutLine.body))
+      await sendIgnoringModeration(bruno, channel, line(timedOutLine.body))
+    } else {
+      await bruno.session.send(channel, timedOutLine)
+    }
     await carla.session.send(channel, line(`marca da Carla ${tag}`))
     check(`${tag}: M1 the old app is not deaf (reads Carla after the timeout)`, await until(() => hears(bruno, channel, `marca da Carla ${tag}`)))
     check(`${tag}: M1 Ana reads Carla's mark`, await until(() => hears(ana, channel, `marca da Carla ${tag}`)))
     check(`${tag}: M1 Carla dropped the timed-out line`, !hears(carla, channel, `silenciado escreve ${tag}`))
     check(`${tag}: M1 Ana dropped it too`, !hears(ana, channel, `silenciado escreve ${tag}`))
-    check(`${tag}: M1 the old app keeps its own line`, hears(bruno, channel, `silenciado escreve ${tag}`))
+    check(`${tag}: M1 the sender keeps the transmitted line`, hears(bruno, channel, `silenciado escreve ${tag}`))
     check(`${tag}: M1 nobody's roles changed on the old app`, bruno.session.rolesFor(channel, bruno.address).length === 0 && bruno.session.founderOf(channel) === ana.address)
     // M2. Lifted.
     await ana.session.moderacao.silenciar(channel, bruno.address, null)
     check(`${tag}: M2 Carla holds the lift`, await until(() => carla.session.moderacao.silenciadoAte(channel, bruno.address) === null, 30_000))
+    if (enforcesModeration) {
+      check(`${tag}: M2 Bruno holds the lift`, await until(() => bruno.session.moderacao.silenciadoAte(channel, bruno.address) === null, 30_000))
+    }
     await bruno.session.send(channel, line(`de volta ${tag}`))
     check(`${tag}: M2 Carla reads Bruno again`, await until(() => hears(carla, channel, `de volta ${tag}`)))
     // M3. Slow mode; the old app sends two lines at once.
     await ana.session.moderacao.definirModoLento(channel, "", 5)
     check(`${tag}: M3 Carla holds slow mode`, await until(() => carla.session.moderacao.modoLento(channel, "") === 5, 30_000))
+    if (enforcesModeration) {
+      check(`${tag}: M3 Bruno holds slow mode`, await until(() => bruno.session.moderacao.modoLento(channel, "") === 5, 30_000))
+    }
     // Slow mode counts from Bruno's last line ("de volta"): let it pass first.
     await wait(6_500)
     await bruno.session.send(channel, line(`lenta um ${tag}`))
-    await bruno.session.send(channel, line(`lenta dois ${tag}`))
+    const secondSlowLine = line(`lenta dois ${tag}`)
+    if (enforcesModeration) {
+      const refused = await bruno.session.send(channel, secondSlowLine).then(() => null, (e) => e?.message)
+      check(`${tag}: M3 Bruno's own app refuses the second line`, refused === current.ERRO_MODO_LENTO, refused)
+      await sendIgnoringModeration(bruno, channel, line(secondSlowLine.body))
+    } else {
+      await bruno.session.send(channel, secondSlowLine)
+    }
     await ana.session.send(channel, line(`depois das lentas ${tag}`))
     check(`${tag}: M3 Carla keeps the first`, await until(() => hears(carla, channel, `lenta um ${tag}`)))
     check(`${tag}: M3 Carla reads Ana after`, await until(() => hears(carla, channel, `depois das lentas ${tag}`)))

@@ -54,11 +54,13 @@ const servidor = spawn(process.execPath, [SERVIDOR_JS], {
   env: {
     ...process.env,
     ENCLAVE_DATA_DIR: dados,
+    ENCLAVE_DB_PATH: BASE,
     ENCLAVE_SERVER_NAME: NOME,
     ENCLAVE_BIND_HOST: "127.0.0.1",
     ENCLAVE_BIND_PORT: String(PORTA_DO_SERVIDOR),
     ENCLAVE_COMMUNITY_MODE: "true",
     ENCLAVE_COMMON_ROOM: SALA,
+    ENCLAVE_SALA_PUBLICA: "off",
   },
   stdio: ["ignore", "pipe", "pipe"],
 })
@@ -260,6 +262,7 @@ const paginaDentro = await registar(contextoDentro, "dentro", true)
 const enderecoDentro = ultimaConta()
 console.log(`  conta ${enderecoDentro}`)
 verificar(await ate(async () => (await naBarra(paginaDentro)) > 0, 90_000), '"Orwell" aparece na barra lateral')
+verificar(await ate(() => subscrito(enderecoDentro), 30_000), "a conta está subscrita à sala comum no servidor")
 verificar(await ate(() => membro(enderecoDentro), 30_000), "a fundadora vê a conta na sala comum")
 await paginaDentro.screenshot({ path: join(RAIZ, ".dev-data-scr", "canal-opcional-marcada.png") })
 

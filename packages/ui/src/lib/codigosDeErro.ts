@@ -550,6 +550,7 @@ export const CODIGOS_DE_ERRO: Readonly<Record<string, number>> = {
   // Acts the public room cannot carry (1.4.7, step 14, `client-core/src/membroDe.ts`): refused before the send.
   "the public room has no posts or polls": 843,
   "friend requests go in a direct conversation, not in the public room": 844,
+  "this server does not support public feed rooms": 845,
   // The Marketplace (official bots, 12/2026): "Add to community" in
   // `screens/marketplace/AddBotDialog.tsx`. Block 870-879.
   "you may not add a bot to this community": 870,
@@ -575,6 +576,7 @@ export const CODIGOS_DE_ERRO: Readonly<Record<string, number>> = {
   "the original image is too large to send": 891,
   // A video that cannot go without its metadata (rule of 08/12/2026): refused, never sent as is.
   "this video cannot be sent safely": 892,
+  "this room is not a feed room in the public community": 893,
   // The Founder role's name and colour (1.4.11, `client-core/src/sessao/cargoDoFundador.ts`). Block 855-859: 860-865 went to the feed.
   "only the founder may change the founder role": 855,
   "the founder role is built in": 856,

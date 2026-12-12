@@ -1,5 +1,36 @@
 [
   {
+    "versao": "1.4.12",
+    "nome": "Verbum",
+    "data": "2026-12-11",
+    "itens": [
+      {
+        "tipo": "fix",
+        "texto": "On phones, sheets and dialogs fit in the space above the keyboard. Touch actions are at least 44 px, and Marketplace tabs wrap onto another line."
+      },
+      {
+        "tipo": "nova",
+        "texto": "The founder and members with Manage rooms permission can create feed rooms in the official community. Posts in those feeds are public and carry no display names."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Invite links can open the desktop app. The browser remembers your choice, and the Windows app registers the Orwell link protocol."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "X-Wing is the only supported encryption suite. The X25519-only fallback has been removed."
+      },
+      {
+        "tipo": "fix",
+        "texto": "Members added back to a private room receive its full history, including messages still waiting to be saved to the vault."
+      },
+      {
+        "tipo": "fix",
+        "texto": "Push notifications now reach iPhones. The server already omits the Topic header when sending push notifications to Apple."
+      }
+    ]
+  },
+  {
     "versao": "1.4.11",
     "nome": "Verbum",
     "data": "2026-12-10",

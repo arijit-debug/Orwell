@@ -23,7 +23,7 @@
   color: var(--text-dim);
 }
 
-/* The sub-menu: one horizontal row that scrolls on a narrow screen, never wraps. */
+/* The desktop sub-menu is a single scrollable row. */
 .marketplace-tabs {
   display: flex;
   gap: var(--space-2);
@@ -930,21 +930,48 @@ a.menu-do-tu-entrada {
   outline-offset: 2px;
 }
 
-/* Phone: the setup is a full-height sheet. */
-@media (max-width: 640px) {
+/* Fill the overlay's safe area, including when a phone is turned sideways. */
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
   .sheet.marketplace-dialog {
-    width: 100vw;
-    max-width: none;
-    height: 100vh;
-    height: 100dvh;
-    max-height: none;
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: 0;
     border: 0;
+  }
+
+  .marketplace-dialog .sheet-body {
+    flex: 1 0 min(5rem, 30%);
+    min-height: 0;
   }
 
   .marketplace-header-tile,
   .marketplace-dialog .sheet-actions {
     border-radius: 0;
+  }
+
+  .marketplace-dialog .sheet-actions button,
+  .marketplace-photo-actions .file,
+  .marketplace-photo-actions button,
+  .marketplace-tile-tema .marketplace-tile-accao {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+
+}
+
+@media (max-width: 640px) {
+  .marketplace-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .marketplace-tab {
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .marketplace-grid {
@@ -955,6 +982,10 @@ a.menu-do-tu-entrada {
   .marketplace-tile {
     min-height: 140px;
     padding: var(--space-3);
+  }
+
+  .marketplace-tile[data-bot] {
+    justify-content: flex-start;
   }
 }
 

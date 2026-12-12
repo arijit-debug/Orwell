@@ -1,6 +1,7 @@
+import { chavesDaLigacao, formatarLigacao } from "@enclave/protocol"
 import { describe, expect, it } from "vitest"
 import { formatInviteLink, formatShortInviteLink, friendLink } from "@enclave/client-core"
-import { lerLigacaoInterna } from "./ligacaoInterna.js"
+import { enfileirarLigacaoDoSistema, lerLigacaoInterna } from "./ligacaoInterna.js"
 import { ligacaoDaMensagem } from "./ligacaoDaMensagem.js"
 import { ligacaoCurtaDeAmigo } from "./ligacaoDeAmigo.js"
 
@@ -105,4 +106,20 @@ describe("o que não é nosso fica como estava", () => {
   it("sem servidor, nada é nosso", () => {
     expect(lerLigacaoInterna(ligacaoCurtaDeAmigo(SERVIDOR, "@ana:casa.pt"), "")).toBeNull()
   })
+})
+
+it("queues system invites in order without duplicating pending links", () => {
+  const first = "https://casa.pt/app/l/one#id.secret"
+  const second = "https://casa.pt/app/l/two#id.secret"
+  const pending = enfileirarLigacaoDoSistema([first], second)
+  expect(pending).toEqual([first, second])
+  expect(enfileirarLigacaoDoSistema(pending, first)).toBe(pending)
+  expect(enfileirarLigacaoDoSistema(["1", "2", "3", "4"], "5")).toEqual(["2", "3", "4", "5"])
+})
+
+it("refuses a valid system invite for another account server", () => {
+  const secret = new Uint8Array(32).fill(3)
+  const link = formatarLigacao("https://casa.pt/app", CANAL, chavesDaLigacao(secret).linkId, secret)
+  expect(lerLigacaoInterna(link, SERVIDOR)).toEqual({ tipo: "ligacao", url: link })
+  expect(lerLigacaoInterna(link, "outro.pt")).toBeNull()
 })

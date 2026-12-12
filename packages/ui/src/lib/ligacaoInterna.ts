@@ -112,3 +112,8 @@ export function lerLigacaoInterna(href: string, servidor: string): LigacaoIntern
   }
   return null
 }
+
+/** Keep the newest four distinct pending system links in arrival order. */
+export function enfileirarLigacaoDoSistema(pendentes: string[], url: string): string[] {
+  return pendentes.includes(url) ? pendentes : [...pendentes.slice(-3), url]
+}

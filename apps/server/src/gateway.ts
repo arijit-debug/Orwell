@@ -38,6 +38,7 @@ import {
   CAPACIDADE_REVOGACAO,
   CAPACIDADE_ULTIMO_USO,
   CAPACIDADE_SALA_PUBLICA,
+  CAPACIDADE_FEED_DA_SALA_PUBLICA,
   CAPACIDADE_LIGACOES_DE_CONVITE,
   CAPACIDADE_EXPLORAR,
   CAPACIDADE_MEMBROS_DA_SALA_PUBLICA,
@@ -271,6 +272,7 @@ interface Connection {
   cardMissing: boolean
   /** Announced `CAPACIDADE_SALA_PUBLICA` in `hello`: only these use `pub.*` (1.4.0). See `sala-publica.ts`. */
   salaPublica: boolean
+  feedDaSalaPublica?: boolean
   /** Announced `CAPACIDADE_MEMBROS_DA_SALA_PUBLICA`: hears `pub.member` (1.4.1). */
   membrosAoVivo: boolean
   /** Announced `CAPACIDADE_NOMES_DA_SALA_PUBLICA`: asks for and answers names in the public room (1.4.5). */
@@ -638,7 +640,7 @@ export class Gateway {
   #capacidades(): string[] {
     return [
       // The common room is a public room this server keeps (1.4.0). See `attachSalaPublica`.
-      ...(this.#salaPublica ? [CAPACIDADE_SALA_PUBLICA] : []),
+      ...(this.#salaPublica ? [CAPACIDADE_SALA_PUBLICA, CAPACIDADE_FEED_DA_SALA_PUBLICA] : []),
       // Names in the public room, by sealed relay (1.4.5). See `nomes-publicos.ts` in the protocol.
       ...(this.#salaPublica ? [CAPACIDADE_NOMES_DA_SALA_PUBLICA] : []),
       "mls",
@@ -1511,6 +1513,7 @@ export class Gateway {
         connection.contaComoUso = (frame.capabilities?.length ?? 0) > 0
         connection.cardMissing = frame.capabilities?.includes(CAPABILITY_CARD_MISSING) ?? false
         connection.salaPublica = frame.capabilities?.includes(CAPACIDADE_SALA_PUBLICA) ?? false
+        connection.feedDaSalaPublica = frame.capabilities?.includes(CAPACIDADE_FEED_DA_SALA_PUBLICA) ?? false
         connection.membrosAoVivo = frame.capabilities?.includes(CAPACIDADE_MEMBROS_DA_SALA_PUBLICA) ?? false
         connection.nomesDaSalaPublica = frame.capabilities?.includes(CAPACIDADE_NOMES_DA_SALA_PUBLICA) ?? false
         connection.sabeProvaDeTrabalho = frame.capabilities?.includes(CAPACIDADE_PROVA_DE_TRABALHO) ?? false

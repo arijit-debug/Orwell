@@ -129,15 +129,17 @@ export function CartaoDaPublicacao({
     <article className="card post">
       <CabecalhoDaPublicacao post={post} fonte={fonte} accoes={accoes} />
       <CorpoDaPublicacao post={post} fonte={fonte} accoes={accoes} />
-      <PostEngagement
-        engagement={fonte.engagement.get(post.payload.id ?? "") ?? NO_ENGAGEMENT}
-        directory={fonte.directory}
-        me={fonte.me}
-        nameFor={fonte.nameFor}
-        onReagir={(emoji) => accoes.reagir(post, emoji)}
-        onComment={(body) => accoes.comment(post, body)}
-        onDeleteComment={(id) => accoes.deleteComment(post, id)}
-      />
+      {!fonte.semInteracoes && (
+        <PostEngagement
+          engagement={fonte.engagement.get(post.payload.id ?? "") ?? NO_ENGAGEMENT}
+          directory={fonte.directory}
+          me={fonte.me}
+          nameFor={fonte.nameFor}
+          onReagir={(emoji) => accoes.reagir(post, emoji)}
+          onComment={(body) => accoes.comment(post, body)}
+          onDeleteComment={(id) => accoes.deleteComment(post, id)}
+        />
+      )}
       {donations.length > 0 && (
         <details className="support">
           <summary>{strings.social.support}</summary>

@@ -107,6 +107,7 @@ export interface LigacaoDaSalaPublica {
   membrosAoVivo?: boolean
   /** The connection announced `CAPACIDADE_NOMES_DA_SALA_PUBLICA`: it asks for and answers names (1.4.5). */
   nomesDaSalaPublica?: boolean
+  feedDaSalaPublica?: boolean
   /** Shows itself online (`presence.set`). An invisible owner is not asked for its name. */
   visible?: boolean
 }
@@ -524,7 +525,7 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
         this.#porta.enviar(ligacao, {
           t: "pub.joined",
           canal: this.canal,
-          cabeca: this.#cabeca(),
+          cabeca: this.#cabeca(ligacao.feedDaSalaPublica === true),
           estado: (this.#db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM public_state WHERE canal = ?").get(this.canal) as { n: number }).n,
           membros: this.#totalDeMembros(),
           chaves: this.#contarChaves(),
@@ -549,7 +550,7 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
         if (!this.#juntas.has(ligacao)) return recusar({ code: "pub-nao-membro", message: "send pub.join first" })
         const espera = this.#ritmo.gastar(`ler|${quem}`, this.#config.leiturasPorMinuto, agora)
         if (espera > 0) return recusar({ code: "pub-ritmo", message: "too many reads this minute", retryAfterMs: espera })
-        const { eventos, mais } = this.#pagina(frame.antes, frame.depois, Math.min(frame.maxBytes ?? Infinity, this.#orcamentoDaPagina()))
+        const { eventos, mais } = this.#pagina(frame.antes, frame.depois, Math.min(frame.maxBytes ?? Infinity, this.#orcamentoDaPagina()), ligacao.feedDaSalaPublica === true)
         this.#servir(ligacao, { t: "pub.events", canal: this.canal, eventos, mais, ...ref })
         return
       }
@@ -709,8 +710,9 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
     for (const ligacao of this.#juntas) if (ligacao.membrosAoVivo === true) this.#porta.enviarTexto(ligacao, texto)
   }
 
-  #cabeca(): number {
-    return (this.#db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM public_events WHERE canal = ?").get(this.canal) as { n: number }).n
+  #cabeca(feed: boolean): number {
+    const filtro = feed ? "" : " AND feed = 0"
+    return (this.#db.prepare(`SELECT COALESCE(MAX(seq), 0) AS n FROM public_events WHERE canal = ?${filtro}`).get(this.canal) as { n: number }).n
   }
 
   /** Serve a read, and keep the largest frame served: the scale test reads it. */
@@ -742,13 +744,19 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
       : this.#ritmo.gastar(`enviar|${quem}`, this.#config.enviosPorMinuto, agora)
     if (espera > 0) return recusar({ code: "pub-ritmo", message: "too many sends this minute", retryAfterMs: espera })
 
-    const lido = await verificarEventoPublico(bruto, { canal: this.canal, maxBytes: Math.min(this.#config.eventoBytes, EVENTO_PUBLICO_MAX_BYTES) })
+    const lido = await verificarEventoPublico(bruto, {
+      canal: this.canal,
+      maxBytes: Math.min(this.#config.eventoBytes, EVENTO_PUBLICO_MAX_BYTES),
+      rejeitarCamposDesconhecidosDoPost: true,
+    })
     if (!lido.ok) {
       if (lido.razao === "grande") return recusar({ code: "pub-grande", message: "the event is over the size cap" })
       if (lido.razao === "tipo") return recusar({ code: "pub-tipo", message: "the public room does not carry this payload type" })
       return recusar({ code: "pub-assinatura", message: `the event did not verify (${lido.razao})` })
     }
     const evento = lido.evento
+    const post = evento.p?.t === "post" ? evento.p : null
+    if (post && !ligacao.feedDaSalaPublica) return recusar({ code: "pub-tipo", message: "public feed support was not announced" })
     // The author is the one logged in on this connection, with the device that logged in.
     const aparelho = ligacao.deviceKey
     if (evento.autor !== quem || aparelho === null || evento.ap !== toBase64(aparelho)) {
@@ -772,6 +780,9 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
       return
     }
 
+    if (post && (typeof post.room !== "string" || !this.#lerPermissoes().podePublicar(quem, post.room))) {
+      return recusar({ code: "pub-sem-poder", message: "the author may not publish in this feed room" })
+    }
     const chave = chaveDeEstado(evento)
     const permissoes = chave !== null ? this.#lerPermissoes() : null
     if (permissoes && !permissoes.aceita(evento)) {
@@ -819,8 +830,8 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
         const guardado: EventoPublico = { ...evento, seq, minuto }
         const texto = JSON.stringify(guardado)
         this.#db
-          .prepare("INSERT INTO public_events (canal, seq, minuto, bytes, corpo) VALUES (?, ?, ?, ?, ?)")
-          .run(this.canal, seq, minuto, texto.length, this.#selar(seq, texto))
+          .prepare("INSERT INTO public_events (canal, seq, minuto, bytes, corpo, feed) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(this.canal, seq, minuto, texto.length, this.#selar(seq, texto), post ? 1 : 0)
         if (chaveDaMensagem !== null) {
           this.#db
             .prepare("INSERT INTO public_message_ids (canal, chave, seq, minuto) VALUES (?, ?, ?, ?)")
@@ -877,7 +888,10 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
   /** One serialization, every joined connection but the sender's. */
   #difundir(origem: L, evento: EventoPublico): void {
     const texto = JSON.stringify({ t: "pub.event", canal: this.canal, evento } satisfies ServerFrame)
-    for (const ligacao of this.#juntas) if (ligacao !== origem) this.#porta.enviarTexto(ligacao, texto)
+    const feed = evento.p?.t === "post"
+    for (const ligacao of this.#juntas) {
+      if (ligacao !== origem && (!feed || ligacao.feedDaSalaPublica)) this.#porta.enviarTexto(ligacao, texto)
+    }
   }
 
   /** The banned account's connections leave the room now, on every device, and its voice groups too. */
@@ -892,13 +906,14 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
   }
 
   /** A page of the log, ascending, cut by bytes and count. Always at least one event when there is one. */
-  #pagina(antes: number | undefined, depois: number | undefined, orcamento: number): { eventos: EventoPublico[]; mais: boolean } {
+  #pagina(antes: number | undefined, depois: number | undefined, orcamento: number, feed: boolean): { eventos: EventoPublico[]; mais: boolean } {
+    const filtro = feed ? "" : " AND feed = 0"
     const limite = PAGINA_PUBLICA_MAX_EVENTOS + 1
     const linhas = (
       depois !== undefined
-        ? this.#db.prepare("SELECT seq, bytes, corpo FROM public_events WHERE canal = ? AND seq > ? ORDER BY seq ASC LIMIT ?").all(this.canal, depois, limite)
+        ? this.#db.prepare(`SELECT seq, bytes, corpo FROM public_events WHERE canal = ? AND seq > ?${filtro} ORDER BY seq ASC LIMIT ?`).all(this.canal, depois, limite)
         : this.#db
-            .prepare("SELECT seq, bytes, corpo FROM public_events WHERE canal = ? AND seq < ? ORDER BY seq DESC LIMIT ?")
+            .prepare(`SELECT seq, bytes, corpo FROM public_events WHERE canal = ? AND seq < ?${filtro} ORDER BY seq DESC LIMIT ?`)
             .all(this.canal, antes ?? Number.MAX_SAFE_INTEGER, limite)
     ) as { seq: number; bytes: number; corpo: Uint8Array }[]
     const escolhidas: typeof linhas = []

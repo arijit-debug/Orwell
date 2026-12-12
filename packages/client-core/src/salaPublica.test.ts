@@ -12,13 +12,14 @@ import { AVISO_SALA_PUBLICA_BANIDO, AVISO_SALA_PUBLICA_ENTRADA_FALHOU, AVISO_SAL
 const CASA = parseServerName("orwell.test")
 const SALA = "!orwell:orwell.test"
 
-function montar(eu: Identity, revogados = new Set<string>()) {
+function montar(eu: Identity, revogados = new Set<string>(), servidorTemFeed = false) {
   const aplicados: EventoAplicavel[] = []
   const avisos: string[] = []
   const enviados: ClientFrame[] = []
   const bans: string[] = []
   const sala = new SalaPublica({
     identidade: () => eu,
+    servidorTemFeed: () => servidorTemFeed,
     enviar: (frame) => void enviados.push(frame),
     agora: () => Date.now(),
     aplicar: async (evento) => void aplicados.push(evento),
@@ -108,8 +109,8 @@ describe("public room, client: what the server serves is checked", () => {
     expect(aplicados).toHaveLength(1)
   })
 
-  it("a send is signed by this device, with a counter that only grows", async () => {
-    const { sala, enviados } = montar(eu)
+  it("signs each send with an increasing counter and omits the author profile from posts", async () => {
+    const { sala, enviados } = montar(eu, new Set(), true)
     // Answer the join and the reads the module asks for, so the send goes out.
     const responder = async () => {
       for (let i = 0; i < 40; i++) {
@@ -129,11 +130,16 @@ describe("public room, client: what the server serves is checked", () => {
     const envio = sala.enviar({ t: "message", id: "e-1", sentAt: Date.now(), body: "meu", attachments: [], links: [], mentions: [] } as never)
     await responder()
     await envio
-    const envio2 = sala.enviar({ t: "message", id: "e-2", sentAt: Date.now(), body: "meu 2", attachments: [], links: [], mentions: [] } as never)
+    const displayName = "Qx7FeedAuthor"
+    const post = { t: "post" as const, id: "feed-post-01", room: "updates", postedAt: Date.now(), caption: "An update", media: [], links: [], tags: [], displayName, profile: { displayName } }
+    const envio2 = sala.enviar(post)
     await responder()
     await envio2
     const sends = enviados.filter((frame): frame is Extract<ClientFrame, { t: "pub.send" }> => frame.t === "pub.send")
     expect(sends).toHaveLength(2)
+    expect(sends[1]?.evento.p).toMatchObject({ t: "post", room: "updates", caption: "An update" })
+    expect(JSON.stringify(sends[1]?.evento.p)).not.toContain(displayName)
+    expect(sends[1]?.evento.p).not.toHaveProperty("profile")
     expect(sends.every((frame) => frame.evento.autor === eu.address && frame.evento.ap === toBase64(eu.deviceSigningPublicKey))).toBe(true)
     expect((sends[1] as { evento: { n: number } }).evento.n).toBeGreaterThan((sends[0] as { evento: { n: number } }).evento.n)
   })
@@ -457,4 +463,25 @@ describe("public room, client: the anchor moves only over a log with no hole (1.
       SalaPublica.PRAZO_MS = prazo
     }
   }, 20_000)
+})
+
+it("applies a signed public feed post and drops a forged or roomless post", async () => {
+  const author = generateIdentity(CASA)
+  const { sala, aplicados } = montar(generateIdentity(CASA))
+  const post = { t: "post", room: "feed", id: "feed-post-01", postedAt: Date.now(), caption: "An update" }
+  const signed = evento(author, post, 101)
+  sala.aoFrame({ t: "pub.event", canal: SALA, evento: { ...signed, seq: 100, p: { ...post, caption: "Changed" } } })
+  sala.aoFrame({ t: "pub.event", canal: SALA, evento: signed })
+  const { room: _room, ...roomless } = post
+  sala.aoFrame({ t: "pub.event", canal: SALA, evento: evento(author, roomless, 102) })
+  await assentar()
+  expect(aplicados.map(({ payload }) => payload)).toEqual([expect.objectContaining(post)])
+})
+
+it("does not send a public feed post to a server without the capability", async () => {
+  const { sala, enviados } = montar(generateIdentity(CASA))
+  await expect(sala.enviar({
+    t: "post", room: "feed", id: "feed-post-01", postedAt: Date.now(), caption: "An update", tags: [], media: [], links: [],
+  })).rejects.toThrow("this server does not support public feed rooms")
+  expect(enviados).toEqual([])
 })

@@ -76,19 +76,21 @@ export function FeedFoco({
         >
           <CabecalhoDaPublicacao post={post} fonte={fonte} accoes={accoes} />
           <CorpoDaPublicacao post={post} fonte={fonte} accoes={accoes} />
-          <div className="foco-accoes">
-            <BotaoDeReaccao
-              minha={envolvimento.minha}
-              total={envolvimento.reaccoes.reduce((n, f) => n + f.quem.length, 0)}
-              onEscolher={(emoji) => accoes.reagir(post, emoji)}
-            />
-            <ResumoDeReaccoes reaccoes={envolvimento.reaccoes} />
-            <span className="foco-comentarios">{strings.feed.comentarios(envolvimento.comments.length)}</span>
-          </div>
+          {!fonte.semInteracoes && (
+            <div className="foco-accoes">
+              <BotaoDeReaccao
+                minha={envolvimento.minha}
+                total={envolvimento.reaccoes.reduce((n, f) => n + f.quem.length, 0)}
+                onEscolher={(emoji) => accoes.reagir(post, emoji)}
+              />
+              <ResumoDeReaccoes reaccoes={envolvimento.reaccoes} />
+              <span className="foco-comentarios">{strings.feed.comentarios(envolvimento.comments.length)}</span>
+            </div>
+          )}
         </article>
         <ProximasDosAmigos fonte={fonte} depoisDe={post} onSelecionar={onSelecionar} />
       </div>
-      <ConversaDaPublicacao key={chaveDaPublicacao(post)} post={post} fonte={fonte} accoes={accoes} />
+      {!fonte.semInteracoes && <ConversaDaPublicacao key={chaveDaPublicacao(post)} post={post} fonte={fonte} accoes={accoes} />}
     </div>
   )
 }

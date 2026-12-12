@@ -30,6 +30,8 @@ export function NewRoom({
   cargos,
   privada,
   semVotacoes = false,
+  feedPublico = false,
+  semFeed = false,
 }: {
   onSubmit: (next: {
     room: string
@@ -71,6 +73,8 @@ export function NewRoom({
    * ("the public room has no posts or polls").
    */
   semVotacoes?: boolean | undefined
+  feedPublico?: boolean | undefined
+  semFeed?: boolean | undefined
 }): React.JSX.Element {
   const heading = useId()
   const [name, setName] = useState("")
@@ -100,7 +104,7 @@ export function NewRoom({
     // Without this the browser navigates and reloads the page in the middle of
     // publishing. See `RoomProperties`, where it took an afternoon to discover.
     event.preventDefault()
-    if (busy) return
+    if (busy || (escolha === "feed" && semFeed)) return
     const limpo = name.trim()
     if (!limpo) {
       setError(strings.newRoom.nameRequired)
@@ -230,14 +234,16 @@ export function NewRoom({
                 {strings.newRoom.kindPolls}
               </Button>
             )}
-            <Button
-              type="button"
-              ariaLabel={strings.newRoom.kindFeed}
-              variant={escolha === "feed" ? "primary" : "ghost"}
-              onClick={() => setEscolha("feed")}
-            >
-              {strings.newRoom.kindFeed}
-            </Button>
+            {!semFeed && (
+              <Button
+                type="button"
+                ariaLabel={strings.newRoom.kindFeed}
+                variant={escolha === "feed" ? "primary" : "ghost"}
+                onClick={() => setEscolha("feed")}
+              >
+                {strings.newRoom.kindFeed}
+              </Button>
+            )}
           </div>
         </Field>
 
@@ -251,7 +257,7 @@ export function NewRoom({
         )}
         {escolha === "tickets" && <p className="hint">{strings.newRoom.ticketsNote}</p>}
         {escolha === "polls" && <p className="hint">{strings.newRoom.pollsNote}</p>}
-        {escolha === "feed" && <p className="hint">{strings.newRoom.feedNote}</p>}
+        {escolha === "feed" && <p className="hint">{feedPublico ? strings.feed.publicRoomNotice : strings.newRoom.feedNote}</p>}
         {escolha === "voice" && minutosAfk !== undefined && (
           <>
             <Interruptor ligado={afk} onMudar={setAfk} rotulo={strings.newRoom.afkLabel} />

@@ -50,6 +50,8 @@ const LAGAR = "!lagar:casa.pt"
 let onConnection: ((payload: unknown) => void) | null = null
 /** This account manages rooms everywhere (`gerirsalas`): "Nova sala" shows. Off for the older tests. */
 let gereSalas = false
+let publicFeed = false
+const setRoom = vi.fn(async () => ({ ok: true }))
 
 function ponte(): EnclaveBridge {
   onConnection = null
@@ -67,7 +69,7 @@ function ponte(): EnclaveBridge {
     },
     session: {
       connect: async () => ({ ok: true }),
-      capabilities: async () => ["mls"],
+      capabilities: async () => ["mls", ...(publicFeed ? ["sala-publica-feed"] : [])],
       setVisible: async () => ({ ok: true }),
       // The single source of truth: what the server announced in `hello.ok`.
       commonRoom: async () => COMUM,
@@ -89,6 +91,8 @@ function ponte(): EnclaveBridge {
       ...(gereSalas
         ? {
             mayEdit: () => true,
+            founder: () => EU,
+            setRoom,
             rooms: () => [
               { room: "conversa", name: "conversa", category: "Cozinha", kind: "text", position: 0 },
               { room: "adega", name: "adega", category: "Cave", kind: "text", position: 1 },
@@ -168,6 +172,8 @@ async function abrirCanal(nome: RegExp): Promise<void> {
 
 beforeEach(() => {
   gereSalas = false
+  publicFeed = false
+  setRoom.mockClear()
   // Without this, the public channel welcome card appears and the measurement
   // only counts for the first minute of an account's life. The bug is exactly
   // what happens AFTER it closes.
@@ -526,10 +532,22 @@ describe("«Nova sala» na comunidade oficial não oferece Votações (1.4.11)",
   }
 
   it("na comunidade oficial: texto, voz, tickets e feed, sem Votações", async () => {
+    publicFeed = true
     const tipos = await tiposDaNovaSala(/orwell/i)
     expect(tipos).toContain(strings.newRoom.kindText)
     expect(tipos).toContain(strings.newRoom.kindVoice)
+    expect(tipos).toContain(strings.newRoom.kindFeed)
     expect(tipos).not.toContain(strings.newRoom.kindPolls)
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: strings.newRoom.kindFeed }))
+    expect(screen.getByText("As publicações nesta comunidade são públicas.")).toBeTruthy()
+    await userEvent.type(screen.getByPlaceholderText(strings.newRoom.namePlaceholder), "Updates")
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: strings.newRoom.create }))
+    expect(setRoom).toHaveBeenCalledWith(COMUM, expect.objectContaining({ name: "Updates", kind: "text", layout: "feed" }))
+  })
+
+  it("omits Feed in the official community on a server without public feed support", async () => {
+    const tipos = await tiposDaNovaSala(/orwell/i)
+    expect(tipos).not.toContain(strings.newRoom.kindFeed)
   })
 
   it("noutra comunidade, Votações continua lá", async () => {

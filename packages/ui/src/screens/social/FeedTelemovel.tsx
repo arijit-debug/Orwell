@@ -45,7 +45,7 @@ export function FeedTelemovel({ fonte, accoes }: { fonte: FonteDoFeed; accoes: A
         const tipo = tipoDaPublicacao(post.payload)
         const comMidia = tipo === "foto" || tipo === "video"
         const ultimos = [...envolvimento.comments].sort((a, b) => a.postedAt - b.postedAt).slice(-FICHAS_DE_COMENTARIO)
-        const accoesDoCartao = (
+        const accoesDoCartao = !fonte.semInteracoes && (
           <div className={comMidia ? "cartao-accoes coluna" : "cartao-accoes linha"}>
             <BotaoDeReaccao
               minha={envolvimento.minha}

@@ -53,6 +53,8 @@ export function SalaDeFeed({
   directory,
   pode,
   podePublicar,
+  publica = false,
+  carregarAntigas,
 }: {
   channel: string
   room: string
@@ -65,6 +67,8 @@ export function SalaDeFeed({
   /** The room permissions of an address: `fixar` and `moderar`. Unknown is no. */
   pode: (quem: string, poder: PoderDaEquipa) => boolean
   podePublicar: boolean
+  publica?: boolean
+  carregarAntigas?: () => void
 }): React.JSX.Element {
   const bridge = useBridge()
   const toast = useToast()
@@ -81,7 +85,7 @@ export function SalaDeFeed({
 
   const entradas = messages as unknown as EntradaDaSala[]
   const estado = useMemo(() => dobrarSalaDeFeed(entradas, pode), [entradas, pode])
-  const souEquipa = me !== null && (pode(me, "moderar") || pode(me, "fixar"))
+  const souEquipa = !publica && me !== null && (pode(me, "moderar") || pode(me, "fixar"))
   const posts = useMemo(
     () => publicacoesDaSala(entradas, room, estado, { veEscondidas: me !== null && pode(me, "moderar") }) as unknown as ChatMessage[],
     [entradas, room, estado, me, pode],
@@ -102,6 +106,7 @@ export function SalaDeFeed({
 
   const fonte: FonteDoFeed = {
     tipo: "sala",
+    semInteracoes: publica,
     posts,
     engagement,
     apuramentos,
@@ -184,10 +189,12 @@ export function SalaDeFeed({
     <main className="main sala-de-feed">
       <header className="topbar feed-topo">
         <h1>{nome}</h1>
-        <span className="sealed" title={strings.feed.salaQuemVe}>
-          <LockIcon size={13} />
-          {strings.feed.salaDeFeed}
-        </span>
+        {!publica && (
+          <span className="sealed" title={strings.feed.salaQuemVe}>
+            <LockIcon size={13} />
+            {strings.feed.salaDeFeed}
+          </span>
+        )}
         {!telemovel && (
           <SeletorDeVista
             vista={vista}
@@ -199,6 +206,8 @@ export function SalaDeFeed({
         )}
       </header>
       <div className={`feed vista-${vistaEfectiva}`}>
+        {publica && <p className="hint">{strings.feed.publicRoomNotice}</p>}
+        {carregarAntigas && <button className="link-button" type="button" onClick={carregarAntigas}>{strings.social.olderPosts}</button>}
         {podePublicar && bridge.channels.postNaSala && (
           <section className="card composer-card">
             <EditorRico
@@ -278,7 +287,7 @@ export function SalaDeFeed({
           at={menu.at}
           onClose={() => setMenu(null)}
           items={[
-            ...(me !== null && pode(me, "fixar")
+            ...(!publica && me !== null && pode(me, "fixar")
               ? [
                   {
                     label: estado.fixadas.has(menu.post.payload.id ?? "") ? strings.feed.desafixar : strings.feed.fixar,
@@ -286,7 +295,7 @@ export function SalaDeFeed({
                   },
                 ]
               : []),
-            ...(me !== null && pode(me, "moderar")
+            ...(!publica && me !== null && pode(me, "moderar")
               ? [
                   {
                     label: estado.escondidas.has(menu.post.payload.id ?? "") ? strings.feed.mostrar : strings.feed.esconder,

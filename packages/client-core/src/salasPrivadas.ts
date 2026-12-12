@@ -907,8 +907,8 @@ export class SalasPrivadas {
     }
     this.#porActualizar.set(filho, [...new Set([...(this.#porActualizar.get(filho) ?? []), ...plano.porActualizar])])
     if (sentados > 0) {
-      await this.reenviarCopias(filho)
       await this.reenviarHistoria(filho)
+      await this.reenviarCopias(filho)
     }
   }
 

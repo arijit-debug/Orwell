@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { chavesDaLigacao, formatarLigacao } from "@enclave/protocol"
 import type { EnclaveBridge, StartupLink } from "./bridge.js"
 import { App } from "./App.js"
@@ -11,7 +11,8 @@ import { pt } from "./linguas/pt.js"
  * People join a community ONLY by opening its invite link (1.4.11).
  *
  *  - No screen has a field or a button where a person pastes a link or a code to join.
- *  - The link the web page opened with (`/app/l/<channel>#<id>.<secret>`) joins once online.
+ *  - The link the web page opened with (`/app/l/<channel>#<id>.<secret>`) joins once online
+ *    after the person continues in the browser on desktop.
  *  - The installed app gets links from the system (`orwell://`, `open-url`, `second-instance`)
  *    through `explore.onLinkOpened`, and joins at once.
  *  - A `/l/` link clicked inside the app joins too, and nothing navigates.
@@ -199,6 +200,7 @@ describe("opening a link joins at once", () => {
     const startupLink: StartupLink = { link: url, invalid: false, forget }
     const { bridge, linkJoin, ligar } = bancada()
     render(<App bridge={bridge} startupLink={startupLink} />)
+    fireEvent.click(await screen.findByRole("button", { name: strings.ligacaoDeConvite.continuarNoBrowser }))
     await dentro()
     expect(linkJoin).not.toHaveBeenCalled()
     ligar()

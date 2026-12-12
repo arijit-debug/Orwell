@@ -60,18 +60,21 @@ export interface CaixaDeLigacoes {
   receber: (texto: string) => void
   /** The window asks (after it subscribes): what waited, and from now on links go straight. */
   tirar: () => string[]
+  /** The vault opened: deliver anything that waited if the window listens. */
+  entregarEmEspera: () => void
   /** The window (re)loads: links wait again until it asks. */
   esquecerJanela: () => void
 }
 
-export function criarCaixaDeLigacoes(enviar: (url: string) => void): CaixaDeLigacoes {
+export function criarCaixaDeLigacoes(enviar: (url: string) => void, cofreAberto = () => true): CaixaDeLigacoes {
   const aEspera: string[] = []
   let janelaOuve = false
   return {
     receber(texto) {
       const url = lerLigacaoDoSistema(texto)
       if (!url) return
-      if (janelaOuve) {
+      if (janelaOuve && cofreAberto()) {
+        for (const pendente of aEspera.splice(0)) enviar(pendente)
         enviar(url)
         return
       }
@@ -80,7 +83,10 @@ export function criarCaixaDeLigacoes(enviar: (url: string) => void): CaixaDeLiga
     },
     tirar() {
       janelaOuve = true
-      return aEspera.splice(0, aEspera.length)
+      return cofreAberto() ? aEspera.splice(0) : []
+    },
+    entregarEmEspera() {
+      if (janelaOuve && cofreAberto()) for (const url of aEspera.splice(0)) enviar(url)
     },
     esquecerJanela() {
       janelaOuve = false

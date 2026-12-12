@@ -166,6 +166,9 @@ async function abrir(
   const bridge = ponte()
   mudar?.(bridge)
   render(<App bridge={bridge} {...props} />)
+  if (props.startupLink) {
+    await user.click(await screen.findByRole("button", { name: strings.ligacaoDeConvite.continuarNoBrowser }))
+  }
   await waitFor(() => expect(document.querySelector(".app")).not.toBeNull())
   await act(async () => {
     onConnection?.({ state: "online" as ConnectionState })
@@ -910,13 +913,14 @@ describe("Explore (1.4.9, decision OC2 of the Explore plan)", () => {
   /*
     Since 1.4.11 the web host reads and clears the address BEFORE the first frame
     (`apps/web/src/convite-arranque.ts`, `lerLigacaoDeArranque`, tested there with the
-    address bar) and gives the link to the App as `startupLink`. Here: the App joins
-    with it once online, opens the community, and tells the host to forget it.
+    address bar) and gives the link to the App as `startupLink`. After the browser
+    choice, the App joins once online, opens the community, and tells the host to
+    forget the link.
   */
   it("L-T26: opening an invite link joins once online, opens the community, and the host forgets the link", async () => {
     const segredo = new Uint8Array(32).fill(3)
-    const url = formatarLigacao("https://casa.pt/app", LAGAR, chavesDaLigacao(segredo).linkId, segredo)
-    const linkJoin = vi.fn(async (_url: string) => LAGAR)
+    const url = formatarLigacao("https://casa.pt/app", ADEGA, chavesDaLigacao(segredo).linkId, segredo)
+    const linkJoin = vi.fn(async (_url: string) => ADEGA)
     const forget = vi.fn()
     await abrir(
       (bridge) => {
@@ -928,6 +932,7 @@ describe("Explore (1.4.9, decision OC2 of the Explore plan)", () => {
     await waitFor(() => expect(linkJoin).toHaveBeenCalledTimes(1))
     expect(linkJoin.mock.calls[0]![0]).toBe(url)
     expect(forget).toHaveBeenCalled()
+    await waitFor(() => expect(sala("barricas")).toBeTruthy())
   })
 })
 

@@ -77,6 +77,7 @@ import {
   CAPACIDADE_SALA_PUBLICA,
   CAPACIDADE_MEMBROS_DA_SALA_PUBLICA,
   CAPACIDADE_NOMES_DA_SALA_PUBLICA,
+  CAPACIDADE_FEED_DA_SALA_PUBLICA,
   ambitoDaChamada,
   podeBanirEm,
 } from "@enclave/protocol"
@@ -597,6 +598,7 @@ const GARANTIAS_DO_CLIENTE = [
   CAPACIDADE_MEMBROS_DA_SALA_PUBLICA,
   // 1.4.5: this client asks for and answers names in the public room, sealed (`nomesPublicos.ts`).
   CAPACIDADE_NOMES_DA_SALA_PUBLICA,
+  CAPACIDADE_FEED_DA_SALA_PUBLICA,
 ]
 
 /** Finds a nonce for a proof-of-work challenge. The hosts give one that runs in a worker. See `prova-worker.ts`. */
@@ -13890,7 +13892,12 @@ What was left behind:
 
   /** A post in a community feed room (slice J): the same `post` with `room`, in the channel; needs `escrever`. */
   async postNaSala(channel: string, room: string, caption: string, tags: string[] = [], extras: PostExtras = {}): Promise<string> {
-    recusarNaSalaPublica(channel, this.#salaPublica, ERRO_SALA_PUBLICA_SEM_PUBLICACOES)
+    if (this.#salaPublica.cobre(channel)) {
+      if (!room || !this.roomsOf(channel).some((sala) => sala.room === room && sala.kind === "text" && sala.layout === "feed")) {
+        throw new Error("this room is not a feed room in the public community")
+      }
+      this.#salaPublica.exigirFeed()
+    }
     if (!this.permissoesEm(channel, this.identity.address, { sala: room }).includes("escrever")) throw new Error("you cannot post in this room")
     const payload = payloadDaPublicacao(caption, tags, extras, room)
     await this.send(channel, payload as Payload, { daPessoa: true })
@@ -14836,7 +14843,8 @@ What was left behind:
       online: (canal) => this.membersOf(canal).map(String).filter((conta) => conta === eu() || this.#presentes.has(conta)),
       aparelhoConfiavel: (canal, autor, aparelho) => this.#aparelhoConfiavel(canal, autor, aparelho, {}),
       historiaPropria: (filho) =>
-        entradasDoCanal(this.vault.contents, filho)
+        // Include lines recorded in the removal epoch that are still waiting for a vault write.
+        [...entradasDoCanal(this.vault.contents, filho), ...this.#pendingHistory.filter((item) => item.channel === filho).map((item) => item.entry)]
           .filter((entrada) => entrada.copiadoDe === undefined && ["message", "edit", "redact", "reaction"].includes(entrada.payload.t))
           .map((entrada) => ({ s: -1, a: entrada.sender, p: entrada.payload as unknown as Record<string, unknown> })),
       gravarCopiado: (filho, seq, autor, payload, porQuem, origem) => {
@@ -22984,6 +22992,7 @@ What was left behind:
    * not announce it: then the common room is the MLS group below, as before.
    */
   readonly #salaPublica = new SalaPublica({
+    servidorTemFeed: () => this.#serverCapabilities.includes(CAPACIDADE_FEED_DA_SALA_PUBLICA),
     identidade: () => this.identity,
     enviar: (frame) => this.#send(frame),
     agora: () => Date.now(),

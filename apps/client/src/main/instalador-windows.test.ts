@@ -64,3 +64,19 @@ describe("the Windows installer keeps user files", () => {
     expect(naoListadas).toEqual([])
   })
 })
+
+describe("the Windows invite protocol", () => {
+  const key = String.raw`HKCU "Software\Classes\orwell`
+
+  it("registers the quoted executable and URL argument during installation", () => {
+    const install = macro("customInstall")
+    expect(install).toContain(`WriteRegStr ${key}" "" "URL:Orwell"`)
+    expect(install).toContain(`WriteRegStr ${key}" "URL Protocol" ""`)
+    const command = '"$INSTDIR\\${APP_EXECUTABLE_FILENAME}" "%1"'
+    expect(install).toContain(String.raw`WriteRegStr ${key}\shell\open\command" "" '${command}'`)
+  })
+
+  it("removes the per-user protocol registration during uninstall", () => {
+    expect(macro("customUnInstall")).toContain(`DeleteRegKey ${key}"`)
+  })
+})

@@ -114,3 +114,30 @@ describe("the main process wiring", () => {
     expect(builder).toMatch(/protocols:\s*\n\s*- name: Orwell\s*\n\s*schemes:\s*\n\s*- orwell/)
   })
 })
+
+it("keeps cold and running links in the box while locked, then sends each once after unlock", () => {
+  let unlocked = false
+  const send = vi.fn()
+  const box = criarCaixaDeLigacoes(send, () => unlocked)
+  const coldLink = ligacaoNosArgumentos(["Orwell", LIGACAO.replace("https:", "orwell:")])!
+  box.receber(coldLink)
+  expect(box.tirar()).toEqual([])
+  const runningLink = LIGACAO.replace("lagar", "sala")
+  box.receber(runningLink)
+  box.entregarEmEspera()
+  expect(send).not.toHaveBeenCalled()
+
+  unlocked = true
+  box.entregarEmEspera()
+  box.entregarEmEspera()
+  expect(send.mock.calls).toEqual([[coldLink], [runningLink]])
+  expect(box.tirar()).toEqual([])
+
+  unlocked = false
+  box.receber(runningLink)
+  expect(send).toHaveBeenCalledTimes(2)
+  unlocked = true
+  box.entregarEmEspera()
+  expect(send).toHaveBeenLastCalledWith(runningLink)
+  expect(send).toHaveBeenCalledTimes(3)
+})

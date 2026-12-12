@@ -31,7 +31,7 @@ import {
 } from "./lib/conviteDeArranque.js"
 import type { StartupPairing } from "./lib/emparelhamentoDeArranque.js"
 import { ConviteChegado } from "./screens/overlays/ConviteChegado.js"
-import { CARGO_TODOS, comSoLeitura, eMoradaOpaca, moradaDeSala, parseServerName, podeVotar as podeVotarPelaIdade, soLeituraDe, type AvisoDeSuspensao, type Power } from "@enclave/protocol"
+import { CAPACIDADE_FEED_DA_SALA_PUBLICA, CARGO_TODOS, comSoLeitura, eMoradaOpaca, moradaDeSala, parseServerName, podeVotar as podeVotarPelaIdade, soLeituraDe, type AvisoDeSuspensao, type Power } from "@enclave/protocol"
 import { candidatoDeCargo, candidatoDeSala } from "./lib/etiquetas.js"
 import type { Activity, ChannelRoom, ConnectionState, EnclaveBridge, EstiloDoCargo, LocalBotStatus, Profile, StartupFriend, StartupLink } from "./bridge.js"
 import type { ChatMessage, MessageExtras, SocialDraft, Stage, View } from "./types.js"
@@ -48,7 +48,7 @@ import { useHistoryForLock } from "./hooks/useHistoryForLock.js"
 import { useChamadaEmSegundoPlano } from "./hooks/useChamadaEmSegundoPlano.js"
 import { useCotoveladaPorVer } from "./hooks/useCotoveladaPorVer.js"
 import { useNudgeShake } from "./hooks/useNudgeShake.js"
-import { ehPwaDoIos } from "./lib/plataforma.js"
+import { ehIos, ehPwaDoIos } from "./lib/plataforma.js"
 import { useMarcaDaVolta } from "./hooks/useMarcaDaVolta.js"
 import { useEstavel } from "./hooks/useEstavel.js"
 import { useMesmoValor } from "./hooks/useMesmoValor.js"
@@ -93,7 +93,8 @@ import { comentariosDasVotacoes, type ComentarioListado, type FioDaVotacao } fro
 import type { ComentarioPendente } from "./screens/chat/ComentariosDaVotacao.js"
 import { useLigacaoDeMensagem } from "./hooks/useLigacaoDeMensagem.js"
 import { useLigacoesInternas } from "./hooks/useLigacoesInternas.js"
-import { lerLigacaoInterna, type LigacaoInterna } from "./lib/ligacaoInterna.js"
+import { appInviteUrl, openRememberedInvite, rememberAppChoice, waitForBrowserFallback } from "./lib/openInApp.js"
+import { enfileirarLigacaoDoSistema, lerLigacaoInterna, type LigacaoInterna } from "./lib/ligacaoInterna.js"
 import { membrosDaSala } from "./lib/membrosDaSala.js"
 import {
   admiteAdministracao,
@@ -995,6 +996,57 @@ export function App(props: Parameters<typeof AppSemProteccao>[0]): React.JSX.Ele
   )
 }
 
+const browserStorage = () => window.localStorage
+
+function OpenInviteInApp({ url, continueInBrowser }: {
+  url: string
+  continueInBrowser: () => void
+}): React.JSX.Element {
+  const [remember, setRemember] = useState(false)
+  const [opening, setOpening] = useState(false)
+  const triedAutomaticOpen = useRef(false)
+  const openLink = useRef<HTMLAnchorElement>(null)
+  const labels = strings.ligacaoDeConvite
+
+  useEffect(() => {
+    if (triedAutomaticOpen.current) return
+    triedAutomaticOpen.current = true
+    openRememberedInvite(url, browserStorage, () => openLink.current?.click())
+  }, [url])
+
+  useEffect(() => {
+    if (opening) return waitForBrowserFallback(document, continueInBrowser)
+  }, [opening, continueInBrowser])
+
+  return (
+    <div className="gate">
+      <div className="gate-card">
+        <p role="status">{opening ? labels.aAbrirApp : labels.gateWaiting}</p>
+        <div className="choice-row">
+          {!opening && (
+            <a className="primary" ref={openLink} href={url} onClick={() => {
+              if (remember) rememberAppChoice(browserStorage)
+              setOpening(true)
+            }}>{labels.abrirNaApp}</a>
+          )}
+          <button className="primary" type="button" onClick={continueInBrowser}>{labels.continuarNoBrowser}</button>
+        </div>
+        {!opening && (
+          <>
+            <label className="checkbox">
+              <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+              {labels.abrirSempreNaApp}
+            </label>
+            <div className="gate-ligacao-app">
+              <a href={labels.caminhoDasTransferencias} target="_blank" rel="noopener noreferrer">{labels.obterApp}</a>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function AppSemProteccao({
   bridge,
   startupInvite,
@@ -1114,18 +1166,21 @@ function AppSemProteccao({
     lose it. The `Shell` reads it once online, and joins.
   */
   const [ligacaoAEspera, setLigacaoAEspera] = useState<string | null>(startupLink?.link ?? null)
+  const [ligacoesDoSistema, setLigacoesDoSistema] = useState<string[]>([])
   const [ligacaoInvalida, setLigacaoInvalida] = useState(startupLink?.invalid ?? false)
   const resolverLigacao = useCallback(() => {
     startupLink?.forget()
     setLigacaoAEspera(null)
     setLigacaoInvalida(false)
   }, [startupLink])
+  const resolverLigacaoDoSistema = useCallback(() => {
+    setLigacoesDoSistema((pendentes) => pendentes.slice(1))
+  }, [])
   const ouvirLigacoesDoSistema = bridge.explore?.onLinkOpened
   useEffect(() => {
     if (!ouvirLigacoesDoSistema) return
     return ouvirLigacoesDoSistema((url) => {
-      setLigacaoInvalida(false)
-      setLigacaoAEspera(url)
+      setLigacoesDoSistema((pendentes) => enfileirarLigacaoDoSistema(pendentes, url))
     })
   }, [ouvirLigacoesDoSistema])
   /*
@@ -1178,12 +1233,22 @@ function AppSemProteccao({
           resolverConvite()
           resolverAmigo()
           resolverLigacao()
+          setLigacoesDoSistema([])
           return feito
         },
       },
     }),
     [bridge, resolverConvite, resolverAmigo, resolverLigacao],
   )
+  const [browserChosen, setBrowserChosen] = useState(false)
+  const continueInBrowser = useCallback(() => setBrowserChosen(true), [])
+  const appUrl = !browserChosen && startupLink?.link && !startupLink.invalid
+    && !ehIos() && !/Android/i.test(window.navigator.userAgent)
+    && !window.matchMedia?.("(display-mode: standalone)").matches
+    ? appInviteUrl(startupLink.link)
+    : null
+  if (appUrl) return <OpenInviteInApp url={appUrl} continueInBrowser={continueInBrowser} />
+
   return (
     <BridgeContext.Provider value={ponte}>
       <ToastProvider>
@@ -1205,10 +1270,9 @@ function AppSemProteccao({
             amigoInvalido={amigoInvalido}
             onAmigoResolvido={resolverAmigo}
             onLigacaoInterna={abrirLigacaoInterna}
-            ligacaoAEspera={ligacaoAEspera}
-            ligacaoInvalida={ligacaoInvalida}
-            onLigacaoResolvida={resolverLigacao}
-            ofertaDaApp={startupLink !== undefined}
+            ligacaoAEspera={ligacoesDoSistema[0] ?? ligacaoAEspera}
+            ligacaoInvalida={ligacoesDoSistema.length === 0 && ligacaoInvalida}
+            onLigacaoResolvida={ligacoesDoSistema.length ? resolverLigacaoDoSistema : resolverLigacao}
             {...(startupPairing ? { emparelhamentoDeArranque: startupPairing } : {})}
           />
         </ConfirmarProvider>
@@ -1243,7 +1307,6 @@ function Shell({
   ligacaoAEspera = null,
   ligacaoInvalida = false,
   onLigacaoResolvida,
-  ofertaDaApp = false,
   emparelhamentoDeArranque,
 }: {
   /** See `App`'s `lotePorQuadro`. */
@@ -1272,8 +1335,6 @@ function Shell({
   /** The page opened from an invite link that cannot be read. */
   ligacaoInvalida?: boolean
   onLigacaoResolvida?: () => void
-  /** The web: the gate offers the installed app (`orwell://`) and its download for the waiting link. */
-  ofertaDaApp?: boolean
   emparelhamentoDeArranque?: StartupPairing
 }): React.JSX.Element {
   const bridge = useBridge()
@@ -1901,6 +1962,7 @@ function Shell({
   const [online, setOnline] = useState<ReadonlySet<string>>(() => new Set())
   /** Whether the connected server relays live presence at all. */
   const [livePresence, setLivePresence] = useState(false)
+  const [publicFeed, setPublicFeed] = useState(false)
   /**
    * The common channel that THIS server announces, and the only source of truth.
    *
@@ -4078,7 +4140,10 @@ function Shell({
       if (state === "online") {
         void bridge.session
           .capabilities()
-          .then((caps) => setLivePresence(caps.includes("presence")))
+          .then((caps) => {
+            setLivePresence(caps.includes("presence"))
+            setPublicFeed(caps.includes(CAPACIDADE_FEED_DA_SALA_PUBLICA))
+          })
           .catch(() => {})
         // Read at the same place and for the same reason: both things come from
         // `hello.ok`, and this is where we know it has arrived.
@@ -9706,18 +9771,6 @@ function Shell({
             {avisoDoConvite}
           </p>
         )}
-        {/* The web, with a link waiting (1.4.11): the installed app can join instead (the system
-            starts it with the `orwell://` form, see `apps/client/src/main/ligacao-do-sistema.ts`),
-            and whoever does not have it can get it. Otherwise this page joins after the gate. */}
-        {ofertaDaApp && ligacaoAEspera && !ligacaoInvalida && !abertura && (
-          <p className="gate-convite gate-ligacao-app">
-            <a href={ligacaoAEspera.replace(/^https?:/, "orwell:")}>{strings.ligacaoDeConvite.abrirNaApp}</a>
-            {" · "}
-            <a href={strings.ligacaoDeConvite.caminhoDasTransferencias} target="_blank" rel="noopener noreferrer">
-              {strings.ligacaoDeConvite.obterApp}
-            </a>
-          </p>
-        )}
         {abertura ? (
           <Splash />
         ) : stage === "error" ? (
@@ -9928,7 +9981,15 @@ function Shell({
         nameFor={nameFor}
         directory={directory}
         pode={podeNaSalaDeFeed}
-        podePublicar={address !== null && (bridge.channels.permissoes?.em(active, address, { sala: activeRoom })?.includes("escrever") ?? false)}
+        publica={oficialFor(active)}
+        podePublicar={
+          (!oficialFor(active) || publicFeed) &&
+          address !== null &&
+          (bridge.channels.permissoes?.em(active, address, { sala: activeRoom })?.includes("escrever") ?? false)
+        }
+        {...(oficialFor(active) && olderAvailable.get(active) === true
+          ? { carregarAntigas: () => loadOlder(active, (message) => message.payload.t === "post" && message.payload.room === activeRoom, activeRoom) }
+          : {})}
       />
     )
 
@@ -11787,6 +11848,8 @@ function Shell({
             categoria={categoriaDaNovaSala}
             /* The official public community refuses polls by design: no "Polls" type there (1.4.11). */
             semVotacoes={oficialFor(novaSalaEm)}
+            feedPublico={oficialFor(novaSalaEm)}
+            semFeed={oficialFor(novaSalaEm) && !publicFeed}
             /* The room's AFK timeout that the channel already has, or 15. Read-only. */
             {...((bridge.channels.mayEdit?.(novaSalaEm) ?? false)
               ? { minutosAfk: bridge.channels.rooms(novaSalaEm).find((sala) => sala.afk)?.afk?.minutos ?? 15 }

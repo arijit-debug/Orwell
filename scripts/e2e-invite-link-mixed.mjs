@@ -12,8 +12,9 @@
  *         invite link (the gate is open: no administrator is old) and goes offline. Carla (this
  *         core) joins with the link alone. Bruno applies the external commit (his `receive` takes
  *         it like any commit), sees Carla, and both read each other. Bruno never goes deaf.
- *  L-T29. Ana makes Bruno an administrator: the gate closes, `create` refuses with the 384
- *         sentence, and Bruno, still on the old core, keeps reading and writing.
+ *  L-T29. Ana makes Bruno an administrator. Before 1.4.11, the gate closes and `create`
+ *         refuses with the 384 sentence. From 1.4.11, the gate stays open and a new member
+ *         joins with the link alone. Bruno keeps reading and writing in both cases.
  */
 import { existsSync } from "node:fs"
 import { join, resolve } from "node:path"
@@ -109,11 +110,23 @@ async function round(version, old) {
     // L-T29
     await ana.session.assignRoles(canal, bruno.address, ["admin"])
     check(`${tag}: Ana knows Bruno is admin`, await until(() => ana.session.rolesFor(canal, bruno.address).includes("admin")))
-    const recusa = await ana.session.inviteLinks().create(canal, { origin: "https://orwell.example/app" }).then(
-      () => "made",
-      (e) => e?.message,
-    )
-    check(`${tag}: the gate closes with an old administrator (${recusa})`, recusa === "an administrator's device cannot check invite links yet")
+    const [major, minor, patch] = version.split(".").map(Number)
+    const supportsLinks = major > 1 || (major === 1 && (minor > 4 || (minor === 4 && patch >= 11)))
+    if (supportsLinks) {
+      const newLink = await ana.session.inviteLinks().create(canal, { origin: "https://orwell.example/app" })
+      check(`${tag}: the gate stays open with a link-capable administrator`, newLink.includes("/l/"))
+      const dora = await account(novo, "Dora")
+      ana.session.disconnect()
+      const joined = await dora.session.inviteLinks().join(newLink).catch((e) => `error: ${e?.message ?? e}`)
+      check(`${tag}: Dora joins with the link alone (${joined})`, joined === canal)
+      check(`${tag}: Bruno (old admin) sees Dora`, await until(() => bruno.session.membersOf(canal).map(String).includes(dora.address)))
+    } else {
+      const recusa = await ana.session.inviteLinks().create(canal, { origin: "https://orwell.example/app" }).then(
+        () => "made",
+        (e) => e?.message,
+      )
+      check(`${tag}: the gate closes with an old administrator (${recusa})`, recusa === "an administrator's device cannot check invite links yet")
+    }
     await bruno.session.send(canal, line(`ainda aqui ${tag}`))
     check(`${tag}: Bruno (old admin) still writes and Carla reads`, await until(() => hears(carla, canal, `ainda aqui ${tag}`)))
   } finally {

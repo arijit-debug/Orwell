@@ -19,6 +19,7 @@ import type { PostEngagement, Vote } from "./engagement.js"
 export interface FonteDoFeed {
   /** What kind of feed this is. Views use it only for wording. */
   tipo: "amigos" | "sala"
+  semInteracoes?: boolean
   /** The posts to draw, newest first, already filtered (tag, hidden). */
   posts: ChatMessage[]
   engagement: ReadonlyMap<string, PostEngagement>

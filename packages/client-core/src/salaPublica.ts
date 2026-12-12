@@ -79,6 +79,7 @@ export interface PortaDaSalaPublica {
   identidade(): Identity
   /** Send a frame. Throws when offline. */
   enviar(frame: ClientFrame): void
+  servidorTemFeed?(): boolean
   /** The server's clock as this device knows it (ms). */
   agora(): number
   /** Hand a checked event to the session's pipeline. */
@@ -515,6 +516,10 @@ export class SalaPublica {
     this.#porta.membros(canal)
   }
 
+  exigirFeed(): void {
+    if (!this.#porta.servidorTemFeed?.()) throw new Error("this server does not support public feed rooms")
+  }
+
   /**
    * Sign and send one payload. Resolves when the server stored it, after the
    * session applied it with its `seq` (so the history and the `message` event
@@ -522,11 +527,13 @@ export class SalaPublica {
    * server's code, or `ERRO_EVENTO_GRANDE` before anything leaves.
    */
   async enviar(payload: Payload): Promise<void> {
+    if (payload.t === "post") this.exigirFeed()
     const canal = this.#canal
     if (canal === null) throw new Error("this server has no public room")
     if (!this.#juntos) await this.entrar()
     const identidade = this.#porta.identidade()
-    let corpoPayload = payload as unknown as Record<string, unknown>
+    // Only the post schema goes on the wire. The signed envelope identifies the author.
+    let corpoPayload = (payload.t === "post" ? Payload.parse(payload) : payload) as unknown as Record<string, unknown>
     let esperasDoMover = 0
     let esperasDoEstado = 0
     // The founding (`room.created`) is not state, but it opens the founder's migration: refused
