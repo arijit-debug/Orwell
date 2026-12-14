@@ -315,7 +315,7 @@ export async function buildServer(config: ServerConfig, opcoes: OpcoesDoServidor
   const pararDenuncias = registarDenuncias(app, { store, config, nonces })
   const pararBugs = registarBugs(app, { store, config, nonces })
   // Explore (1.4.9), the public directory of communities: see `explorar.ts`.
-  const pararExplorar = registarExplorar(app, { store, config, nonces })
+  const pararExplorar = registarExplorar(app, { store, config, nonces, salaPublica })
 
   // Superseded welcomes are dead weight that used to be re-delivered for
   // ever; clear them at boot and hourly. Milliseconds since 1.3.26 (it was most of

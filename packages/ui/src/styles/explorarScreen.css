@@ -102,6 +102,23 @@
   overflow-wrap: anywhere;
 }
 
+/* The points before a listing goes public (1.4.13): a list with its first sentence in bold. */
+.explorar-folha .explorar-avisos {
+  margin: 0;
+  padding-left: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.explorar-folha .explorar-entendido {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
 .explorar-folha .btn,
 .explorar-folha form button {
   width: 100%;

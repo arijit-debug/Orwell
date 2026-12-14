@@ -873,7 +873,7 @@ describe("Explore (1.4.9, decision OC2 of the Explore plan)", () => {
     }
   }
 
-  it("T47 phone: still five tabs, the second is Explore; its switch shows Explore then Marketplace, and the Marketplace is one tap away", async () => {
+  it("T47 phone (1.4.13): five tabs, the second is Explore with no switch; the Marketplace is an entry of Tu, and back returns to Tu", async () => {
     telemovel()
     const user = await abrir(comExplorar)
     await waitFor(() => expect(within(separadores() as HTMLElement).queryByRole("button", { name: strings.telemovel.explorar })).not.toBeNull())
@@ -883,30 +883,49 @@ describe("Explore (1.4.9, decision OC2 of the Explore plan)", () => {
     expect(nomes).toEqual([strings.telemovel.comunidades, strings.telemovel.explorar, strings.telemovel.mensagens, strings.telemovel.amigos, strings.telemovel.tu])
     await user.click(within(separadores() as HTMLElement).getByRole("button", { name: strings.telemovel.explorar }))
     expect(app().dataset.separador).toBe("explorar")
-    const troca = screen.getByRole("tablist", { name: strings.explore.switchLabel })
-    // Inside the screen's own <main>: beside it, the full-screen main covered it on a phone (e2e-explore.mjs, 1.4.11).
-    expect(troca.closest("main.marketplace-main")).not.toBeNull()
-    expect(within(troca).getAllByRole("tab").map((t) => t.textContent)).toEqual([strings.rail.explore, strings.rail.marketplace])
-    expect(within(troca).getByRole("tab", { name: strings.rail.explore }).getAttribute("aria-selected")).toBe("true")
     expect(screen.getByRole("heading", { level: 1, name: strings.explore.title })).toBeTruthy()
-    await user.click(within(troca).getByRole("tab", { name: strings.rail.marketplace }))
+    // No Explore | Marketplace switch any more.
+    expect(screen.queryByRole("tablist", { name: strings.explore.switchLabel })).toBeNull()
+    expect(screen.queryByRole("tab", { name: strings.rail.marketplace })).toBeNull()
+
+    await user.click(within(separadores() as HTMLElement).getByRole("button", { name: strings.telemovel.tu }))
+    const lista = document.querySelector(".menu-do-tu-lista") as HTMLElement
+    await user.click(within(lista).getByRole("button", { name: strings.telemovel.marketplace }))
     expect(screen.getByRole("heading", { level: 1, name: strings.marketplace.title })).toBeTruthy()
-    expect(screen.getByRole("tablist", { name: strings.explore.switchLabel }).closest("main.marketplace-main")).not.toBeNull()
     // The four official bots, as tiles since 1.4.9.
     expect(document.querySelectorAll(".marketplace-tile")).toHaveLength(4)
-    expect(app().dataset.separador).toBe("explorar")
+    expect(app().dataset.separador).toBe("tu")
+    await user.click(within(empurrado() as HTMLElement).getAllByRole("button", { name: strings.telemovel.voltar })[0] as HTMLElement)
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 1, name: strings.marketplace.title })).toBeNull())
+    expect(document.querySelector(".menu-do-tu-lista")).not.toBeNull()
+    expect(app().dataset.separador).toBe("tu")
+  })
+
+  it("phone without Explore on the server: the Marketplace keeps its tab, and Tu has no Marketplace entry", async () => {
+    telemovel()
+    const user = await abrir()
+    const nomes = within(separadores() as HTMLElement)
+      .getAllByRole("button")
+      .map((botao) => botao.getAttribute("aria-label"))
+    expect(nomes).toEqual([strings.telemovel.comunidades, strings.telemovel.marketplace, strings.telemovel.mensagens, strings.telemovel.amigos, strings.telemovel.tu])
+    await user.click(within(separadores() as HTMLElement).getByRole("button", { name: strings.telemovel.tu }))
+    const lista = document.querySelector(".menu-do-tu-lista") as HTMLElement
+    expect(within(lista).queryByRole("button", { name: strings.telemovel.marketplace })).toBeNull()
   })
 
   it("T46 computer: Explore is the rail button immediately before Marketplace; no Explore without the bridge", async () => {
     await abrir(comExplorar)
     const rotulos = (): (string | null)[] => [...document.querySelectorAll(".rail .rail-btn")].map((b) => b.getAttribute("aria-label"))
-    await waitFor(() => expect(rotulos()).toContain(strings.rail.explore))
-    const i = rotulos().indexOf(strings.rail.explore)
+    // Its own button, named in full (1.4.13): "Explorar comunidades", as label and tooltip.
+    await waitFor(() => expect(rotulos()).toContain("Explorar comunidades"))
+    const i = rotulos().indexOf("Explorar comunidades")
     expect(rotulos()[i + 1]).toBe(strings.rail.marketplace)
     expect(rotulos().indexOf(strings.rail.profile)).toBeLessThan(i)
+    const botao = [...document.querySelectorAll(".rail .rail-btn")][i] as HTMLElement
+    expect(botao.dataset.tip).toBe("Explorar comunidades")
     cleanup()
     await abrir()
-    expect(rotulos()).not.toContain(strings.rail.explore)
+    expect(rotulos()).not.toContain("Explorar comunidades")
     expect(rotulos()).toContain(strings.rail.marketplace)
   })
 

@@ -82,9 +82,16 @@ const OPCOES_INICIAIS = ["", ""]
 export function NovaVotacao({
   onSubmit,
   onCancel,
+  aviso,
 }: {
   onSubmit: (votacao: Votacao) => Promise<void>
   onCancel: () => void
+  /**
+   * A limit that stops a vote before the poll closes (1.4.13), for the deadline chosen
+   * (`null`: none), or `null`. The shell decides (`avisoDaNovaVotacao`): the 5-day rule
+   * holds in the official community only.
+   */
+  aviso?: ((fechoEm: number | null) => string | null) | undefined
 }): React.JSX.Element {
   const heading = useId()
   const [pergunta, setPergunta] = useState("")
@@ -101,6 +108,7 @@ export function NovaVotacao({
   const escritas = opcoes.map((opcao) => opcao.trim()).filter((opcao) => opcao !== "")
   const prazoEm = fechoPedido(prazo, duracao, unidade, data)
   const pronta = pergunta.trim() !== "" && escritas.length >= 2 && prazoEm.ok
+  const avisoDoPrazo = aviso && prazoEm.ok ? aviso(prazoEm.em) : null
 
   const submit = (event: React.FormEvent<HTMLFormElement>): void => {
     // Without this the browser navigates and reloads the page mid-send. See
@@ -228,6 +236,11 @@ export function NovaVotacao({
         </fieldset>
 
         <p className="nova-votacao-nota">{strings.votacao.nota}</p>
+        {avisoDoPrazo && (
+          <p className="hint" role="status">
+            {avisoDoPrazo}
+          </p>
+        )}
         {error && (
           <p className="error">
             <TextoDeErro texto={error} />

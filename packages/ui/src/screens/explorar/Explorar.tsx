@@ -5,6 +5,8 @@ import { EmptyState } from "../../components/EmptyState.js"
 import { Skeleton } from "../../components/Skeleton.js"
 import { strings, translateError } from "../../strings.js"
 import { inicialDe } from "./inicial.js"
+import { SeloOficial } from "../../components/SeloOficial.js"
+import { NOME_CANAL_OFICIAL } from "../../lib/oficial.js"
 
 const ORDENS: readonly OrdemDoExplorar[] = ["tendencias", "novas", "membros"]
 
@@ -14,17 +16,23 @@ export interface ExplorarProps {
   isMember: (channel: string) => boolean
   /** Opens a community (after a join, or "Open"). */
   onOpen: (channel: string) => void
-  /** Drawn under the title, inside this screen (1.4.11): the phone's Explore | Marketplace switch. */
+  /** Drawn under the title, inside this screen (1.4.11). */
   antes?: React.ReactNode
+  /**
+   * Joins the official community the way sign-up does (1.4.13). With it, and when the server
+   * gives the official entry, the official community is the first card. Absent: no card.
+   */
+  onEntrarNoOficial?: (() => Promise<void>) | undefined
 }
 
-type Estado = { tipo: "a-carregar" } | { tipo: "erro"; mensagem: string } | { tipo: "pronto"; listings: ExploreListing[]; rejected: number }
+type Oficial = { canal: string; membros: number }
+type Estado = { tipo: "a-carregar" } | { tipo: "erro"; mensagem: string } | { tipo: "pronto"; listings: ExploreListing[]; rejected: number; oficial?: Oficial | undefined }
 
 /**
  * The Explore destination (1.4.9): public communities, searched and sorted on this device. The
  * server never sees what a person searches for. Every listing here was verified by the core.
  */
-export function Explorar({ explore, isMember, onOpen, antes }: ExplorarProps): React.JSX.Element {
+export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial }: ExplorarProps): React.JSX.Element {
   const text = strings.explore
   const base = useId()
   const [estado, setEstado] = useState<Estado>({ tipo: "a-carregar" })
@@ -40,7 +48,7 @@ export function Explorar({ explore, isMember, onOpen, antes }: ExplorarProps): R
   const carregar = useCallback(() => {
     setEstado({ tipo: "a-carregar" })
     explore.index().then(
-      (r) => setEstado({ tipo: "pronto", listings: r.listings, rejected: r.rejected }),
+      (r) => setEstado({ tipo: "pronto", listings: r.listings, rejected: r.rejected, oficial: r.oficial }),
       (e: unknown) => setEstado({ tipo: "erro", mensagem: (e as Error)?.message ?? String(e) }),
     )
   }, [explore])
@@ -67,6 +75,54 @@ export function Explorar({ explore, isMember, onOpen, antes }: ExplorarProps): R
     setOrdem(ORDENS[next]!)
     event.currentTarget.ownerDocument.getElementById(`${base}-ordem-${ORDENS[next]}`)?.focus()
   }
+
+  /** The official community, pinned first (1.4.13): from the server, never a signed listing. */
+  const oficial = estado.tipo === "pronto" && onEntrarNoOficial ? (estado.oficial ?? null) : null
+  const [aEntrarNoOficial, setAEntrarNoOficial] = useState(false)
+  const [erroDoOficial, setErroDoOficial] = useState<string | null>(null)
+  const entrarNoOficial = async (canal: string): Promise<void> => {
+    if (!onEntrarNoOficial) return
+    setAEntrarNoOficial(true)
+    setErroDoOficial(null)
+    try {
+      await onEntrarNoOficial()
+      onOpen(canal)
+    } catch (e) {
+      setErroDoOficial(translateError((e as Error)?.message ?? String(e), (e as Error)?.cause))
+    } finally {
+      setAEntrarNoOficial(false)
+    }
+  }
+  const cartaoOficial = oficial && (
+    <li className="explorar-oficial">
+      <div className="explorar-cartao">
+        <span className="explorar-inicial" aria-hidden="true">
+          {inicialDe(NOME_CANAL_OFICIAL)}
+        </span>
+        <h3>
+          {NOME_CANAL_OFICIAL} <SeloOficial />
+        </h3>
+        <p className="explorar-descricao">{text.oficialDescricao}</p>
+        <p className="explorar-membros">{text.members(oficial.membros)}</p>
+        {erroDoOficial && <p role="alert">{erroDoOficial}</p>}
+        {isMember(oficial.canal) ? (
+          <button type="button" className="btn btn-primary" aria-label={`${text.open} ${NOME_CANAL_OFICIAL}`} onClick={() => onOpen(oficial.canal)}>
+            {text.open}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            aria-label={`${text.join} ${NOME_CANAL_OFICIAL}`}
+            disabled={aEntrarNoOficial}
+            onClick={() => void entrarNoOficial(oficial.canal)}
+          >
+            {aEntrarNoOficial ? text.joining : text.join}
+          </button>
+        )}
+      </div>
+    </li>
+  )
 
   const entrar = async (listing: ExploreListing): Promise<void> => {
     setAEntrar(true)
@@ -126,13 +182,20 @@ export function Explorar({ explore, isMember, onOpen, antes }: ExplorarProps): R
         ) : estado.tipo === "erro" ? (
           <EmptyState title={text.errorTitle} body={translateError(estado.mensagem)} action={{ label: text.tryAgain, onClick: carregar }} />
         ) : estado.listings.length === 0 ? (
-          <EmptyState title={text.emptyTitle} body={text.emptyBody} />
+          <>
+            {cartaoOficial && <ul className="marketplace-grid">{cartaoOficial}</ul>}
+            <EmptyState title={text.emptyTitle} body={text.emptyBody} />
+          </>
         ) : visiveis.length === 0 ? (
-          <EmptyState title={text.noMatchTitle} body={text.noMatchBody} />
+          <>
+            {cartaoOficial && <ul className="marketplace-grid">{cartaoOficial}</ul>}
+            <EmptyState title={text.noMatchTitle} body={text.noMatchBody} />
+          </>
         ) : (
           <>
             {estado.rejected > 0 && <p className="marketplace-lead">{text.rejected(estado.rejected)}</p>}
             <ul className="marketplace-grid">
+              {cartaoOficial}
               {visiveis.map((l) => (
                 <li key={l.canal}>
                   <button type="button" className="explorar-cartao" onClick={() => setAberta(l)}>

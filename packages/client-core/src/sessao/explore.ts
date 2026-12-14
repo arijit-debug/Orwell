@@ -46,6 +46,8 @@ export interface PortaDoExplorar {
   eComunidade(canal: string): boolean
   /** The channels of this account. */
   canais(): string[]
+  /** The common room this server announced in `hello.ok` (1.4.13: the official entry must be it). Absent: none. */
+  salaComum?(): string | null
   /** A timer that does not keep the process alive. */
   agendar(fn: () => void, ms: number): void
   buscar: typeof fetch
@@ -63,6 +65,12 @@ export const RENOVAR_OUTROS_MS = 2 * 86_400_000
 export const RENOVAR_CADA_MS = 12 * 3_600_000
 /** The server reads at most this many communities in one `estado` request. */
 export const ESTADOS_POR_PEDIDO = 50
+
+/** The server's public community in Explore (1.4.13): its address and member count. */
+export interface OficialNoExplorar {
+  canal: string
+  membros: number
+}
 
 export interface ListingRead {
   canal: string
@@ -145,16 +153,24 @@ export class Explore {
     return json
   }
 
-  /** The whole index, verified here. Listings that fail are dropped and counted. */
-  async index(): Promise<{ listings: ListingRead[]; rejected: number }> {
+  /**
+   * The whole index, verified here. Listings that fail are dropped and counted.
+   *
+   * `oficial` (1.4.13): the server's public community, from page 1, kept only when it is the
+   * common room this server announced in `hello.ok`. Not a listing: nothing to verify, the
+   * server is its authority by design. A server without one, or an older one, gives none.
+   */
+  async index(): Promise<{ listings: ListingRead[]; rejected: number; oficial?: OficialNoExplorar }> {
     this.#exigir()
     const listings: ListingRead[] = []
     let rejected = 0
+    let oficial: OficialNoExplorar | undefined
     for (let pagina = 1, paginas = 1; pagina <= paginas && pagina <= 20; pagina++) {
       const resposta = await this.#p.buscar(`${this.#origem()}${ROTAS_DO_EXPLORAR.indice}?pagina=${pagina}`, { credentials: "omit", referrerPolicy: "no-referrer" })
-      const json = (await resposta.json()) as { paginas?: number; anuncios?: unknown[]; ok?: boolean }
+      const json = (await resposta.json()) as { paginas?: number; anuncios?: unknown[]; ok?: boolean; oficial?: unknown }
       if (json.ok === false) throw new Error("explore is not available on this server")
       paginas = json.paginas ?? 1
+      if (pagina === 1) oficial = this.#oficial(json.oficial)
       for (const bruto of json.anuncios ?? []) {
         const item = AnuncioNoIndice.safeParse(bruto)
         const lido = item.success ? await this.#verificar(item.data) : null
@@ -162,7 +178,15 @@ export class Explore {
         else rejected++
       }
     }
-    return { listings, rejected }
+    return oficial ? { listings, rejected, oficial } : { listings, rejected }
+  }
+
+  #oficial(bruto: unknown): OficialNoExplorar | undefined {
+    if (typeof bruto !== "object" || bruto === null) return undefined
+    const { canal, membros } = bruto as { canal?: unknown; membros?: unknown }
+    const anunciada = this.#p.salaComum?.() ?? null
+    if (typeof canal !== "string" || anunciada === null || canal !== anunciada) return undefined
+    return { canal, membros: typeof membros === "number" && Number.isFinite(membros) && membros >= 0 ? Math.floor(membros) : 0 }
   }
 
   async #verificar(item: AnuncioNoIndice): Promise<ListingRead | null> {

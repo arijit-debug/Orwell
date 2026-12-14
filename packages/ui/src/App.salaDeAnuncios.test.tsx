@@ -188,12 +188,12 @@ describe('a sala "anúncios" do canal oficial', () => {
     expect(screen.getByText(strings.novidades.soLeitura)).toBeTruthy()
   })
 
-  it("põe a versão mais recente em cima", async () => {
+  it("shows only the newest version, then All releases (1.4.13)", async () => {
     await abrir(/orwell/i, /^\s*Anúncios/)
     await waitFor(() => expect(vista()?.shadowRoot?.querySelector(".versao .numero")).toBeTruthy())
     const numeros = [...(vista()?.shadowRoot?.querySelectorAll(".versao .numero") ?? [])].map((no) => no.textContent)
-    expect(numeros[0]).toBe(novidades[0]?.versao)
-    expect(numeros).toEqual(novidades.map((entrada) => entrada.versao))
+    expect(numeros).toEqual([novidades[0]?.versao])
+    expect(vista()?.shadowRoot?.querySelector("a")?.textContent).toBe("All releases")
   })
 })
 

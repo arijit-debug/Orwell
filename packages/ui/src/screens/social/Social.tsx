@@ -291,10 +291,10 @@ export function Social({
     const cartao = [...document.querySelectorAll<HTMLElement>("[data-cartao]")].find((el) => el.dataset.cartao === chave)
     cartao?.scrollIntoView({ block: "start", behavior: "smooth" })
   }
-  /** A tile or a friend in the strip: that post, in Focus. */
+  /** A tile or a friend in the strip: that post, in Focus. Opening a post is not a choice of view: nothing is stored (as in a feed room). */
   const abrirEmFoco = (post: ChatMessage): void => {
     selecionar(post)
-    escolherVista("foco")
+    setVistaGuardada("foco")
   }
   const accoes: AccoesDoFeed = {
     vote,

@@ -2999,6 +2999,19 @@ numbers again. */
   color: var(--text-dim);
 }
 
+/* A newcomer's two ways in (1.4.13): Explore and Create, side by side, wrapping on a narrow screen. */
+.empty-state-accoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.empty-state p.empty-state-nota {
+  font-size: var(--font-sm);
+  margin-top: calc(-1 * var(--space-2));
+}
+
 /* ---------------------------------------------- a escrever, imagens, links */
 
 /**
@@ -6712,21 +6725,6 @@ button.tag-pill[aria-pressed="true"] {
   height: 100%;
   object-fit: cover;
   display: block;
-}
-
-/* The bytes may have been dumped from the vault by the media budget. The square
-   stays, with the post name instead of a hole. */
-.post-tile-sem-imagem {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  padding: var(--space-3);
-  color: var(--text-dim);
-  font-size: var(--font-xs);
-  text-align: center;
-  overflow: hidden;
 }
 
 /* Only from the second photo onward: a "1" in each square was noise on all

@@ -167,7 +167,7 @@ export function bytesDoCorpo(corpo: CorpoPublico): number {
 export function assinarEventoPublico(identidade: Identity, corpo: CorpoPublico): EventoPublicoAssinado {
   if (corpo.autor !== identidade.address) throw new Error("a public event is signed by its author")
   if (corpo.ap !== toBase64(identidade.deviceSigningPublicKey)) throw new Error("a public event is signed by this device")
-  if (bytesDoCorpo(corpo) > EVENTO_PUBLICO_MAX_BYTES) throw new Error(ERRO_EVENTO_GRANDE)
+  if (bytesDoCorpo(corpo) > EVENTO_PUBLICO_MAX_BYTES) throw new Error(ERRO_EVENTO_GRANDE, { cause: { max: EVENTO_PUBLICO_MAX_BYTES } })
   return {
     ...corpoDe(corpo as EventoPublicoAssinado),
     ck: toBase64(identidade.signingPublicKey),

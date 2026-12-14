@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef } from "react"
 import { strings } from "../../strings.js"
 
 /**
- * What is new in each version, in the place of the room conversation "announcements"
+ * What is new in the newest version (only that one since 1.4.13, with a link to all
+ * releases on GitHub), in the place of the room conversation "announcements"
  * in the official channel. Read-only.
  *
  * ## Why the page loads this way

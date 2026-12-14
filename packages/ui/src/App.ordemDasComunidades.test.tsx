@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { EnclaveBridge } from "./bridge.js"
 import { App } from "./App.js"
 import { desligarEstadoDaConta } from "./lib/estadoDaConta.js"
 import { PREFERENCIA_ORDEM_DAS_COMUNIDADES } from "./lib/ordemDasComunidades.js"
+import { NOME_CANAL_OFICIAL } from "./lib/oficial.js"
 import { strings } from "./strings.js"
 import { moradaDeTeste } from "../testes/moradas.js"
 
@@ -19,6 +20,17 @@ const EU = "@eu:casa.pt"
 const LAGAR = "!lagar:casa.pt"
 const HORTA = "!horta:casa.pt"
 const ADEGA = "!adega:casa.pt"
+/** The official community: the one this server announces as common (`hello.ok`). */
+const OFICIAL = "!orwell:casa.pt"
+
+let onConnection: ((payload: unknown) => void) | null = null
+/** Connect: `online` makes the shell ask the server which community is the official one. */
+async function ligar(): Promise<void> {
+  await act(async () => {
+    onConnection?.({ state: "online" })
+    await Promise.resolve()
+  })
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -37,6 +49,7 @@ function ponte(opcoes: {
   destroy?: () => Promise<{ ok: boolean }>
   canais?: string[]
   denuncias?: NonNullable<EnclaveBridge["denuncias"]>
+  comum?: string
 }): EnclaveBridge {
   return {
     vault: {
@@ -54,6 +67,7 @@ function ponte(opcoes: {
       connect: opcoes.connect ?? (async () => ({ ok: true })),
       capabilities: async () => ["mls"],
       setVisible: async () => ({ ok: true }),
+      ...(opcoes.comum ? { commonRoom: async () => opcoes.comum ?? null } : {}),
     },
     channels: {
       list: async () => opcoes.canais ?? [LAGAR],
@@ -96,7 +110,12 @@ function ponte(opcoes: {
         if (opcoes.statusRef) opcoes.statusRef.current = handler
         return () => {}
       },
-      connection: () => () => {},
+      connection: (handler: (payload: unknown) => void) => {
+        onConnection = handler
+        return () => {
+          onConnection = null
+        }
+      },
       channels: () => () => {},
       presence: () => () => {},
       typing: () => () => {},
@@ -156,5 +175,27 @@ describe("the order of the communities (1.4.6)", () => {
     )
     // At once on screen, before the account answers.
     await waitFor(() => expect(nomesNaBarra()[0]).toMatch(/horta/i))
+  })
+
+  it("with no order stored, the official Orwell community is first in the bar (1.4.13)", async () => {
+    const estado = estadoFalso()
+    render(<App bridge={ponte({ estado, canais: [LAGAR, HORTA, OFICIAL], comum: OFICIAL })} />)
+    await screen.findByRole("button", { name: strings.rail.chat })
+    await ligar()
+    await waitFor(() => expect(nomesNaBarra().length).toBe(3))
+    await waitFor(() => expect(nomesNaBarra()[0]).toBe(NOME_CANAL_OFICIAL))
+    expect(nomesNaBarra()[1]).toMatch(/lagar/i)
+    expect(nomesNaBarra()[2]).toMatch(/horta/i)
+  })
+
+  it("once the person reordered the rail, the stored order wins over the official community (1.4.13)", async () => {
+    const estado = estadoFalso({ [PREFERENCIA_ORDEM_DAS_COMUNIDADES]: `${HORTA} ${OFICIAL} ${LAGAR}` })
+    render(<App bridge={ponte({ estado, canais: [LAGAR, HORTA, OFICIAL], comum: OFICIAL })} />)
+    await screen.findByRole("button", { name: strings.rail.chat })
+    await ligar()
+    await waitFor(() => expect(nomesNaBarra().length).toBe(3))
+    await waitFor(() => expect(nomesNaBarra()[0]).toMatch(/horta/i))
+    expect(nomesNaBarra()[1]).toBe(NOME_CANAL_OFICIAL)
+    expect(nomesNaBarra()[2]).toMatch(/lagar/i)
   })
 })

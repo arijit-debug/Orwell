@@ -1,8 +1,9 @@
 import { createChannel, encryptPayload } from "@enclave/crypto"
-import { Attachment, generateIdentity, parseServerName, toBase64, type Payload } from "@enclave/protocol"
+import { Attachment, EVENTO_PUBLICO_MAX_BYTES, generateIdentity, parseServerName, toBase64, type Payload } from "@enclave/protocol"
 import { describe, expect, it } from "vitest"
 import {
   bytesQueAindaCabem,
+  PUBLIC_POST_PAYLOAD_MAX_BYTES,
   caracteresDeDataUrl,
   FICHEIRO_MAX_BYTES,
   INLINE_MAX_CHARS,
@@ -170,5 +171,16 @@ describe("bytesQueAindaCabem", () => {
       expect(caracteresDeDataUrl(bytes, TIPO)).toBeLessThanOrEqual(PAYLOAD_MAX_CHARS - ocupado)
       expect(caracteresDeDataUrl(bytes, TIPO)).toBeLessThanOrEqual(INLINE_MAX_CHARS)
     }
+  })
+})
+
+describe("bytesQueAindaCabem with the official community's cap (1.4.13)", () => {
+  it("a signed public post holds far less than an MLS message, and what it returns fits that cap", () => {
+    expect(PUBLIC_POST_PAYLOAD_MAX_BYTES).toBeLessThan(EVENTO_PUBLICO_MAX_BYTES)
+    expect(PUBLIC_POST_PAYLOAD_MAX_BYTES).toBeGreaterThan(EVENTO_PUBLICO_MAX_BYTES - 4096)
+    const vazio = bytesQueAindaCabem(0, "image/webp", PUBLIC_POST_PAYLOAD_MAX_BYTES)
+    expect(vazio).toBeGreaterThan(64 * 1024)
+    expect(caracteresDeDataUrl(vazio, "image/webp")).toBeLessThanOrEqual(PUBLIC_POST_PAYLOAD_MAX_BYTES)
+    expect(bytesQueAindaCabem(PUBLIC_POST_PAYLOAD_MAX_BYTES, "image/webp", PUBLIC_POST_PAYLOAD_MAX_BYTES)).toBe(0)
   })
 })

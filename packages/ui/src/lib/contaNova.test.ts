@@ -94,14 +94,15 @@ describe("os avisos da conta nova e da fila", () => {
 
   it("dizem o que acontece, com o número do servidor", () => {
     definirLingua("en")
-    expect(fraseDoStatus({ detail: "", level: "info", code: "new-account" }, (c) => c)).toBe("Your account is new. Some features open in 24 h.")
+    expect(fraseDoStatus({ detail: "", level: "info", code: "new-account" }, (c) => c)).toBe("Your account is new. Some features are limited for a few days.")
     expect(fraseDoStatus({ detail: "30", level: "info", code: "new-account-slow" }, (c) => c)).toBe(strings.contaNova.ritmo(30))
     expect(fraseDoStatus({ detail: "2", level: "info", code: "common-room-queued" }, (c) => c)).toBe(strings.contaNova.naFila)
     expect(strings.contaNova.naFila).toMatch(/^Joining the common room…/)
     definirLingua("pt")
     expect(fraseDoStatus({ detail: "", level: "info", code: "new-account" }, (c) => c)).toBe(
-      "A tua conta é nova. Algumas funções abrem daqui a 24 h.",
+      "A tua conta é nova. Algumas funções estão limitadas durante alguns dias.",
     )
+    // Which ones, and when each ends: the sheet the notice opens (1.4.13, `limitesDaContaNova.test.ts`).
     expect(strings.contaNova.naFila).toMatch(/^A entrar na sala comum…/)
     expect(fraseDoStatus({ detail: ERRO, level: "error", code: "new-account-refused" }, (c) => c)).toBe(translateError(ERRO))
   })

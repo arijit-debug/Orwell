@@ -98,3 +98,18 @@ describe("SalaDeFeed: the feed views with a community room as their source", () 
     expect(screen.getByRole("menuitem", { name: strings.chat.copyText })).toBeTruthy()
   })
 })
+
+describe("SalaDeFeed: the default view (1.4.13)", () => {
+  it("opens in Grid when this account never chose a view", () => {
+    localStorage.removeItem(chaveDaVista("@me:s"))
+    montar([post("a", "mural", "Primeira", 30), post("b", "mural", "Segunda", 20)])
+    expect(screen.getByRole("radio", { name: strings.feed.grelha }).getAttribute("aria-checked")).toBe("true")
+    expect(screen.getByRole("list", { name: strings.feed.grelha })).toBeTruthy()
+  })
+
+  it("a stored choice still wins over the Grid default", () => {
+    localStorage.setItem(chaveDaVista("@me:s"), "foco")
+    montar([post("a", "mural", "Primeira", 30), post("b", "mural", "Segunda", 20)])
+    expect(screen.getByRole("radio", { name: strings.feed.foco }).getAttribute("aria-checked")).toBe("true")
+  })
+})

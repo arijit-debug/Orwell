@@ -50,12 +50,24 @@ describe("as novidades geradas", () => {
     expect(html).not.toMatch(/javascript:/i)
   })
 
-  it("têm uma secção por versão, a mais recente primeiro", () => {
+  it("show only the newest version (1.4.13); the JSON keeps the whole history, newest first", () => {
     const corpo = new DOMParser().parseFromString(NOVIDADES_HTML, "text/html")
     const numeros = [...corpo.querySelectorAll(".versao .numero")].map((no) => no.textContent)
-    expect(numeros).toEqual(novidades.map((entrada) => entrada.versao))
+    expect(numeros).toEqual([novidades[0]?.versao])
+    expect(novidades.length).toBeGreaterThan(1)
     const datas = novidades.map((entrada) => entrada.data)
     expect([...datas].sort().reverse()).toEqual(datas)
+  })
+
+  it('end with "All releases", the GitHub releases page in a new tab (1.4.13)', () => {
+    const corpo = new DOMParser().parseFromString(NOVIDADES_HTML, "text/html")
+    const ligacoes = [...corpo.querySelectorAll("a")]
+    expect(ligacoes).toHaveLength(1)
+    const [todas] = ligacoes
+    expect(todas?.textContent).toBe("All releases")
+    expect(todas?.getAttribute("href")).toBe("https://github.com/magnuslab-sudo/Orwell/releases")
+    expect(todas?.getAttribute("target")).toBe("_blank")
+    expect(todas?.getAttribute("rel")).toBe("noopener noreferrer")
   })
 
   it('têm o título "Release notes" e, por baixo, a versão da app', () => {

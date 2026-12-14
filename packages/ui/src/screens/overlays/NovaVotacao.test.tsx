@@ -146,3 +146,22 @@ describe("fechoPedido", () => {
     expect(fechoPedido("sem", "", "d", "", AGORA)).toEqual({ ok: true, em: null })
   })
 })
+
+describe("who can vote before it closes (1.4.13)", () => {
+  it("shows the shell's warning for the chosen deadline, and follows the deadline as it changes", async () => {
+    const user = userEvent.setup()
+    const aviso = vi.fn((fechoEm: number | null) => (fechoEm !== null && fechoEm - Date.now() < 3 * 24 * 3_600_000 ? "fecha antes" : null))
+    render(<NovaVotacao aviso={aviso} onSubmit={vi.fn().mockResolvedValue(undefined)} onCancel={() => {}} />)
+    // One day by default: before the account can vote.
+    expect(screen.getByRole("status").textContent).toBe("fecha antes")
+    const duracao = screen.getAllByLabelText(strings.votacao.duracaoLabel).find((el) => el.tagName === "INPUT") as HTMLElement
+    await user.clear(duracao)
+    await user.type(duracao, "6")
+    expect(screen.queryByRole("status")).toBeNull()
+  })
+
+  it("no warning without the shell's rule (a private community)", () => {
+    render(<NovaVotacao aviso={() => null} onSubmit={vi.fn().mockResolvedValue(undefined)} onCancel={() => {}} />)
+    expect(screen.queryByRole("status")).toBeNull()
+  })
+})

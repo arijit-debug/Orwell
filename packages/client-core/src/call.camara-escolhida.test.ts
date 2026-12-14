@@ -187,3 +187,26 @@ describe("a câmara escolhida", () => {
     expect(captura.pedidos).toHaveLength(1)
   })
 })
+
+describe("the camera in a group voice room (1.4.13)", () => {
+  it("opens at most 854x480 at 24 fps, whatever quality is chosen, with the chosen camera", async () => {
+    const call = new Call(ponte())
+    call.videoDeviceId = "cam-1"
+    call.videoQuality = "1080p"
+    await call.join(CANAL, { video: true, room: "voz" })
+
+    expect(captura.pedidos[0]?.video).toEqual({
+      width: { ideal: 854, max: 854 },
+      height: { ideal: 480, max: 480 },
+      frameRate: { ideal: 24, max: 24 },
+      deviceId: { exact: "cam-1" },
+    })
+  })
+
+  it("a direct call keeps the chosen quality", async () => {
+    const call = new Call(ponte())
+    call.videoQuality = "1080p"
+    await call.join(CANAL, { video: true })
+    expect(captura.pedidos[0]?.video).toEqual({ width: { ideal: 1920 }, height: { ideal: 1080 } })
+  })
+})

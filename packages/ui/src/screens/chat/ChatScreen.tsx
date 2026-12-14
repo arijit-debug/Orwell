@@ -36,6 +36,7 @@ import type { AvisoDaChamada, CaminhoDeMedia } from "../../lib/estadoDaChamada.j
 import { CallPanel } from "../call/CallPanel.js"
 import { ApresentacaoOficial } from "./ApresentacaoOficial.js"
 import { NotasDeVersao } from "./NotasDeVersao.js"
+import { Vagas } from "./Vagas.js"
 import { ContextMenu } from "../overlays/ContextMenu.js"
 import { DenunciarSheet } from "./DenunciarSheet.js"
 import { PedidoCard } from "./PedidoCard.js"
@@ -112,6 +113,7 @@ export function ChatScreen({
   onShareScreen,
   cameraOff,
   onToggleCamera,
+  onLigarCamara,
   outbox,
   surda = false,
   onSend,
@@ -128,6 +130,8 @@ export function ChatScreen({
   connection,
   connectionDetail,
   onPrompt,
+  onExplorar,
+  oficialNoExplorar = false,
   canCreateChannel = true,
   onConvidar,
   hasStoredHistory,
@@ -141,6 +145,7 @@ export function ChatScreen({
   oficial = false,
   publicoNoExplorar = false,
   notasDeVersao = false,
+  vagas = false,
   roleFor,
   fundador,
   apelidoDe,
@@ -280,6 +285,8 @@ export function ChatScreen({
   /** The camera state lives in `App`, so the keyboard shortcut and button touch the same thing. */
   cameraOff?: boolean | undefined
   onToggleCamera?: (() => void) | undefined
+  /** A group voice room call with no camera yet (1.4.13): "Turn on camera" in the call bar. See `CallPanel`. */
+  onLigarCamara?: (() => void) | undefined
   /** Unconfirmed sends for the active channel. */
   outbox: OutboxEntry[]
   /** This device cannot read the active room (1.3.25, P5). See `bridge.on.surdez`. */
@@ -307,6 +314,10 @@ export function ChatScreen({
   connection: ConnectionState
   connectionDetail: string | null
   onPrompt: (prompt: "channel") => void
+  /** Explore is on this server (1.4.13): the empty screen offers it. Absent: no Explore offer. */
+  onExplorar?: (() => void) | undefined
+  /** The official community is listed in Explore: the empty screen says so in one line. */
+  oficialNoExplorar?: boolean | undefined
   /** `false`: the account created all the channels it may (1.3.26); the empty screen has no "Create channel". */
   canCreateChannel?: boolean | undefined
   /**
@@ -346,6 +357,12 @@ export function ChatScreen({
    * name. See `ehSalaDeAnuncios` in `lib/oficial.ts`.
    */
   notasDeVersao?: boolean
+  /**
+   * The open room is the "Join us" room of the official channel (1.4.13): it
+   * shows the volunteer roles page instead of conversation and has no text
+   * input. Decided in the shell, like `notasDeVersao`. See `ehSalaDeVagas`.
+   */
+  vagas?: boolean
   /** The bug report room for this channel, if it exists. See `ApresentacaoOficial`. */
   /** The role of each person in this channel. See `MemberPanel`. */
   /** Someone's role, color and group, all from the same place. See `MemberPanel`. */
@@ -827,7 +844,7 @@ export function ChatScreen({
     conversation, and the AFK room do not allow writing, and the gesture does
     not appear.
     */
-  const responderAqui = !notasDeVersao && !escritaTrancada && !salaAfkAberta ? onResponder : undefined
+  const responderAqui = !notasDeVersao && !vagas && !escritaTrancada && !salaAfkAberta ? onResponder : undefined
   /*
     React where a reply is possible, for the same reasons: release notes, a locked
     conversation and the AFK room take nothing new. A message without `id`
@@ -1204,6 +1221,7 @@ export function ChatScreen({
           onShareScreen={onShareScreen}
           cameraOff={cameraOff}
           onToggleCamera={onToggleCamera}
+          {...(onLigarCamara ? { onLigarCamara } : {})}
           onLeave={() => void bridge.call.leave()}
           modo={naSala ? "sala" : "faixa"}
           {...(tituloDaChamada ? { titulo: tituloDaChamada } : {})}
@@ -1296,6 +1314,8 @@ export function ChatScreen({
           {!ecraLargo && <BarraDoHistorico estado={historicoDosIrmaos} />}
           {notasDeVersao ? (
             <NotasDeVersao />
+          ) : vagas ? (
+            <Vagas />
           ) : (
           /* The conversation and the pinned bar share the `timeline` area: the bar
              is a line in the flow, above the scroller, never over the text. The
@@ -1392,6 +1412,11 @@ export function ChatScreen({
             <div className="chat-escrita-trancada">
               <span role="status">{strings.novidades.soLeitura}</span>
             </div>
+          ) : vagas ? (
+            /* Read-only too, with its own reason. See `Vagas`. */
+            <div className="chat-escrita-trancada">
+              <span role="status">{strings.vagas.soLeitura}</span>
+            </div>
           ) : escritaTrancada ? (
             /*
               The locked input bar, in place of the box and not instead of it.
@@ -1460,8 +1485,11 @@ export function ChatScreen({
         </>
       ) : (
         <EmptyState
-          title={strings.chat.emptyTitle}
-          body={strings.chat.emptyBody}
+          /* With Explore on the server (1.4.13), the newcomer's two ways in: find one, or create one. */
+          title={onExplorar ? strings.chat.emptyTitleExplore : strings.chat.emptyTitle}
+          body={onExplorar ? strings.chat.emptyBodyExplore : strings.chat.emptyBody}
+          nota={onExplorar && oficialNoExplorar ? strings.chat.emptyOficialNoExplorar : undefined}
+          segunda={onExplorar ? { label: strings.chat.emptyExplore, onClick: onExplorar } : undefined}
           action={canCreateChannel ? { label: strings.chat.emptyAction, onClick: () => onPrompt("channel") } : undefined}
         />
       )}

@@ -225,7 +225,22 @@ function contestacaoGuardada(linha: { motivo: string | null } | undefined): EloD
 
 type Resposta = { ok: true } | { ok: false; code: CodigoDeRecusaDoExplorar; retryAfterMs?: number }
 
-export function registarExplorar(app: FastifyInstance, deps: { store: Store; config: ServerConfig; nonces: NoncesVistos; agora?: () => number }): () => void {
+export function registarExplorar(
+  app: FastifyInstance,
+  deps: {
+    store: Store
+    config: ServerConfig
+    nonces: NoncesVistos
+    agora?: () => number
+    /**
+     * The public community this server keeps (1.4.13), when it keeps one: page 1 of the
+     * index carries it as `oficial`, its address and member count. Not a listing (no
+     * signature, no invite link, no slot of the 4, no staff hiding): the server is its
+     * authority by design, the same that announces it in `hello.ok`.
+     */
+    salaPublica?: { readonly canal: string; membros(): number } | undefined
+  },
+): () => void {
   const agora = deps.agora ?? Date.now
   const anuncios = deps.store.explorar
   const ligado = () => deps.config.explorar === true
@@ -393,7 +408,8 @@ export function registarExplorar(app: FastifyInstance, deps: { store: Store; con
         fundador: deps.store.claimantOf(linha.channel) ?? "",
       }
     })
-    const corpo = { total, paginas: Math.max(1, Math.ceil(total / EXPLORAR_POR_PAGINA)), anuncios: lista }
+    const oficial = pagina === 1 && deps.salaPublica && deps.salaPublica.canal !== "" ? { canal: deps.salaPublica.canal, membros: deps.salaPublica.membros() } : null
+    const corpo = { total, paginas: Math.max(1, Math.ceil(total / EXPLORAR_POR_PAGINA)), anuncios: lista, ...(oficial ? { oficial } : {}) }
     const etag = `"${createHash("sha256").update(JSON.stringify(corpo)).digest("base64url").slice(0, 27)}"`
     reply.header("cache-control", "public, max-age=60").header("etag", etag)
     if (request.headers["if-none-match"] === etag) return reply.code(304).send()

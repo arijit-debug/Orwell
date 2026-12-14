@@ -18,7 +18,10 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-export const FOLHAS = ["marketplaceScreen.css", "explorarScreen.css"]
+// 1.4.13: the feed views too (friends feed and community feed rooms: Focus,
+// Grid, List, the conversation, the view switcher, "Next in this room").
+// 1.4.13: the "Join us" room (the volunteer roles page).
+export const FOLHAS = ["marketplaceScreen.css", "explorarScreen.css", "vistasDoFeed.css", "salaDeVagas.css"]
 export const NOME_DA_SAIDA = "aurora.espacos.gen.css"
 const ESCOPO = ':root[data-theme="aurora"]'
 
@@ -49,7 +52,11 @@ function regras(css) {
   return saida
 }
 
-/** Only padding and margin; a selector already scoped to a theme is that theme's, and stays out. */
+/**
+ * Only padding, margin and max-width; a selector already scoped to a theme is that theme's, and stays out.
+ * max-width since 1.4.13: the skin's `.card { max-width: 600px }` weighs the same as the feed's
+ * `.feed-foco .foco-publicacao { max-width: none }` and comes later, so the Focus post stayed narrow.
+ */
 export function gerar(lerFolha) {
   const blocos = []
   for (const nome of FOLHAS) {
@@ -57,7 +64,7 @@ export function gerar(lerFolha) {
       const espacos = body
         .split(";")
         .map((d) => d.trim())
-        .filter((d) => /^(padding|margin)(-[a-z-]+)?\s*:/.test(d))
+        .filter((d) => /^(padding|margin)(-[a-z-]+)?\s*:|^max-width\s*:/.test(d))
       if (espacos.length === 0) continue
       const seletores = selector
         .split(",")

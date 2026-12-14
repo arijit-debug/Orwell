@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react"
-import { bytesQueAindaCabem, dobrarSalaDeFeed, publicacoesDaSala, type EntradaDaSala, type PoderDaEquipa } from "@enclave/client-core"
+import {
+  bytesQueAindaCabem,
+  dobrarSalaDeFeed,
+  PUBLIC_POST_PAYLOAD_MAX_BYTES,
+  publicacoesDaSala,
+  type EntradaDaSala,
+  type PoderDaEquipa,
+} from "@enclave/client-core"
 import type { RichDoc } from "@enclave/protocol"
 import { useBridge } from "../../App.js"
 import type { Profile } from "../../bridge.js"
@@ -12,7 +19,7 @@ import { useTelemovel } from "../../hooks/useTelemovel.js"
 import { ImageIcon, LockIcon } from "../../icons.js"
 import { usePrefs } from "../../hooks/usePrefs.js"
 import { prepararImagem } from "../../lib/compressao/index.js"
-import { IMAGE_BUDGETS, orcamentoDaImagem } from "../../lib/images.js"
+import { IMAGE_BUDGETS, orcamentoDaImagem, type ImageBudget } from "../../lib/images.js"
 import { textoSimples, vazio } from "../../lib/editorRico/modelo.js"
 import { copiarTexto } from "../../lib/copiar.js"
 import { leituraParaEnviar } from "../../lib/editorRico/publicar.js"
@@ -33,6 +40,24 @@ import { usePostActions } from "./usePostActions.js"
 
 /** Photos in one room post: the same cap as a feed post. */
 const IMAGENS_MAX_SALA = 4
+
+/**
+ * The budget of one photo in a post of the official community (1.4.13): what the
+ * signed event still holds, never more than a feed photo. The MLS budget
+ * (`orcamentoDaImagem`) is 400 KB per photo, four times the whole public event,
+ * so every photo made a post the server refuses.
+ */
+function publicPhotoBudget(used: number): ImageBudget | null {
+  const room = bytesQueAindaCabem(used, "image/webp", PUBLIC_POST_PAYLOAD_MAX_BYTES)
+  if (room <= 0) return null
+  const { post } = IMAGE_BUDGETS
+  return { ...post, maxBytes: Math.min(post.maxBytes, room), maxBytesAnimado: Math.min(post.maxBytesAnimado, room) }
+}
+
+/** What a public post's text already takes in the signed body: UTF-8 bytes, caption, formatting and tags. */
+function publicTextBytes(doc: RichDoc): number {
+  return new TextEncoder().encode(JSON.stringify({ ...leituraParaEnviar(doc), tags: extractTags(textoSimples(doc)) })).length
+}
 
 /**
  * A community feed room (feed plan, section 12; slice J): the second host of
@@ -138,12 +163,18 @@ export function SalaDeFeed({
     if (espaco <= 0 || escolhidas.length === 0) return
     setAPreparar(true)
     try {
-      let gasto = JSON.stringify(textoSimples(doc)).length + imagens.reduce((total, inline) => total + inline.length, 0)
+      const cap = publica ? PUBLIC_POST_PAYLOAD_MAX_BYTES : undefined
+      let gasto = (publica ? publicTextBytes(doc) : JSON.stringify(textoSimples(doc)).length) + imagens.reduce((total, inline) => total + inline.length, 0)
       const novas: string[] = []
       for (const ficheiro of escolhidas.slice(0, espaco)) {
-        const imagem = await prepararImagem(ficheiro, orcamentoDaImagem(ficheiro, gasto, IMAGE_BUDGETS.post), { original: prefs.enviarOriginais })
+        const budget = publica ? publicPhotoBudget(gasto) : orcamentoDaImagem(ficheiro, gasto, IMAGE_BUDGETS.post)
+        if (budget === null) {
+          toast(strings.social.imagesNoRoom, "error")
+          break
+        }
+        const imagem = await prepararImagem(ficheiro, budget, { original: prefs.enviarOriginais })
         const mediaType = imagem.dataUrl.slice(5, imagem.dataUrl.indexOf(";")) || "image/*"
-        if (imagem.bytes > bytesQueAindaCabem(gasto, mediaType)) {
+        if (imagem.bytes > bytesQueAindaCabem(gasto, mediaType, cap)) {
           toast(strings.social.imagesNoRoom, "error")
           break
         }

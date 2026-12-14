@@ -7,6 +7,7 @@ import type { ChannelRoom, EnclaveBridge, PostExtras } from "./bridge.js"
 import { App } from "./App.js"
 import { electronFalso } from "./hooks/electronFalso.js"
 import { DM_CLOSED_KEY } from "./lib/directs.js"
+import { chaveDaVista } from "./lib/vistaDoFeed.js"
 import { shortAddress } from "./lib/format.js"
 import { strings } from "./strings.js"
 import { comLacosDoNucleo } from "./testes/lacosDoNucleo.js"
@@ -169,6 +170,9 @@ function makeBridge(
 }
 
 describe("Shell — publicar no Social consta do perfil", () => {
+  // These read the feed in Focus (one post and its author at a time); Grid is the default since 1.4.13.
+  beforeEach(() => localStorage.setItem(chaveDaVista(ME), "foco"))
+
   it("um post publicado aparece no feed e na grelha do perfil", async () => {
     const user = userEvent.setup()
     render(<App bridge={makeBridge()} />)
@@ -230,6 +234,9 @@ describe("Shell — publicar no Social consta do perfil", () => {
  * asks anything of the server.
  */
 describe("Shell — visitar o perfil de outra pessoa", () => {
+  // These read the feed in Focus (one post and its author at a time); Grid is the default since 1.4.13.
+  beforeEach(() => localStorage.setItem(chaveDaVista(ME), "foco"))
+
   const ANA = "@ana:casa.pt"
   const FEED_ANA = MURAL_DA_ANA
 

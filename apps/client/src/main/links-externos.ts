@@ -68,3 +68,30 @@ export function enderecoParaAbrirFora(url: string, servidorDaConta: string | nul
   if (lido.pathname === "/app/emparelhar") return null
   return lido.href
 }
+
+/** Orwell's own address: the "Apply" buttons of the "Join us" room (1.4.13) write to it. */
+const CORREIO_DA_ORWELL = "orwell.eu@proton.me"
+
+/**
+ * The mail link to pass to the mail program, or `null`.
+ *
+ * Only a `mailto:` to Orwell's own address, with a subject and a body at most:
+ * the "Apply" buttons of the "Join us" room are such links, and the window
+ * navigates to them. A second recipient (in the address, or in `cc`, `bcc`
+ * or `to`) is refused, and so is any other address: a mail link from a
+ * message still opens nothing, as `enderecoParaAbrirFora` says.
+ */
+export function correioDeOrwell(url: string): string | null {
+  let lido: URL
+  try {
+    lido = new URL(url)
+  } catch {
+    return null
+  }
+  if (lido.protocol !== "mailto:") return null
+  if (decodeURIComponent(lido.pathname).toLowerCase() !== CORREIO_DA_ORWELL) return null
+  for (const chave of lido.searchParams.keys()) {
+    if (chave.toLowerCase() !== "subject" && chave.toLowerCase() !== "body") return null
+  }
+  return lido.href
+}

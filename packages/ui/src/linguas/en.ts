@@ -420,6 +420,8 @@ export const en: Traducao = {
     people: "Friends",
     settings: "Settings",
     explore: "Explore",
+    /** The rail button of Explore, as label and tooltip (1.4.13): its own button, named in full. */
+    exploreCommunities: "Explore communities",
     marketplace: "Marketplace",
     support: "Support Orwell on Ko-fi",
     menu: "Open the side panel",
@@ -541,6 +543,12 @@ export const en: Traducao = {
     emptyBody:
       "Only the members of a channel can read it. The server cannot read it.",
     emptyAction: "Create channel",
+    /* With Explore on the server (1.4.13): a newcomer with no community has two ways in. */
+    emptyTitleExplore: "Find or create a community",
+    emptyBodyExplore: "Communities are private. Founders can list theirs in Explore from Properties.",
+    emptyExplore: "Explore communities",
+    /** Only when the official community really is listed in Explore: nothing lists it automatically. */
+    emptyOficialNoExplorar: "The official Orwell community is in Explore.",
     copyText: "Copy text",
     textCopied: "text copied",
     /* Three states, three sentences. See the Portuguese note and
@@ -696,6 +704,12 @@ export const en: Traducao = {
   novidades: {
     titulo: "Release notes",
     soLeitura: "This room is read-only. It shows the release notes of each version.",
+  },
+
+  /* The "Join us" room of the official community (1.4.13). The page itself is in English only, as approved. */
+  vagas: {
+    titulo: "Join us",
+    soLeitura: "This room is read-only. It shows the volunteer roles. To apply, write to us by email.",
   },
 
   embaixador: {
@@ -1016,7 +1030,7 @@ export const en: Traducao = {
     screenAria: (sharing: boolean): string => (sharing ? "Sharing screen. Stop sharing." : "Share screen."),
     shareScreenBySfu: "This call carries voice only.",
     shareScreenByPeople: (limite: number, _porServidor = false): string =>
-      `With ${limite} or more people in the call, you cannot share your screen.`,
+      `With more than ${limite} people in the call, you cannot share your screen.`,
     sharingOf: (name: string): string => `${name} is sharing their screen`,
     screenOf: (name: string): string => `${name}'s screen`,
     screenSelf: "Your screen",
@@ -1573,13 +1587,31 @@ export const en: Traducao = {
 
   /** A new account in its first days (1.3.26). See `anti-abuso.ts` in the protocol. */
   contaNova: {
-    aviso: "Your account is new. Some features open in 24 h.",
+    aviso: "Your account is new. Some features are limited for a few days.",
     avisoNaSala:
       "Your account is new. Some features open in 24 h. In the common room, links show as plain text, and you cannot send images, files or GIFs.",
     ritmo: (segundos: number) =>
       `Your account is new. In the common room, you can send 3 messages, and then 1 message every ${segundos} seconds. The app sends your message soon.`,
     naFila: "Joining the common room… Many people joined in the last hour. The app joins when there is space.",
     anexosEscondidos: "Images, files and link cards are hidden. The account of the author is new.",
+    /* Each limit of a new account, named, with when it ends (1.4.13). See `lib/limitesDaContaNova.ts`. */
+    verLimites: "See the limits",
+    limitesTitulo: "Limits of a new account",
+    limitesLead: "These limits stop spam. They end on their own.",
+    limites: {
+      horas: (n: number): string => (n === 1 ? "1 hour" : `${n} hours`),
+      dias: (n: number): string => (n === 1 ? "1 day" : `${n} days`),
+      anexos: (quando: string): string => `Images, files and GIFs in the official community: you can send them in ${quando}.`,
+      ligacoes: (quando: string): string => `Links in the official community show as plain text for ${quando}.`,
+      ritmoDoPrimeiroDia: (s24: number, ate24: string, s72: number, depois: string): string =>
+        `Messages in the official community: 1 every ${s24} seconds for ${ate24}, then 1 every ${s72} seconds for another ${depois}.`,
+      ritmo: (s72: number, quando: string): string => `Messages in the official community: 1 every ${s72} seconds for ${quando}.`,
+      directas: (quando: string): string =>
+        `Messages to a person who is not your friend: send a friend request first. This ends in ${quando}.`,
+      pessoas: (quando: string): string => `Friend requests, invites and new conversations: a few each day. This ends in ${quando}.`,
+      comunidades: (quando: string): string => `New communities and rooms: fewer than usual. This ends in ${quando}.`,
+      votos: (quando: string): string => `Votes in polls of the official community: you can vote in ${quando}.`,
+    },
   },
 
   notifCenter: {
@@ -2242,6 +2274,8 @@ export const en: Traducao = {
     feedNote: "This room has posts only, with no chat. People who can write in the room post; moderators pin, hide and lock comments.",
     kindPolls: "Polls",
     pollsNote: "This room has polls only, with no chat. Each poll has its own comments. People who can write in the room create polls.",
+    kindVagas: "Join us",
+    vagasNote: "This room shows the volunteer roles page, with no chat. It is read-only for everyone.",
     ticketsNote:
       "Each request for help is a ticket, with its own status.",
     note: "Hiding a room only tidies the list. All members of the channel can read it.",
@@ -2783,6 +2817,10 @@ export const en: Traducao = {
 
   votacao: {
     semVotoContaNova: "You can vote 5 days after you create your account.",
+    /* The New poll sheet, in the official community only (1.4.13). */
+    avisoContasNovas: "In the official community, accounts younger than 5 days cannot vote.",
+    avisoNaoPodesVotar: (quando: string): string =>
+      `In the official community, accounts younger than 5 days cannot vote. You can vote in ${quando}, and this poll closes before that.`,
     criar: "Create poll",
     titulo: "New poll",
     perguntaLabel: "Question",
@@ -3378,7 +3416,7 @@ export const en: Traducao = {
     sort: { tendencias: "Trending", novas: "New", membros: "Most members" },
     members: (n: number): string => (n === 1 ? "About 1 member" : `About ${n.toLocaleString("en-GB")} members`),
     emptyTitle: "No public communities yet",
-    emptyBody: "A founder or an administrator can add one in the community's properties.",
+    emptyBody: "Communities are private. Founders can list theirs in Explore from Properties.",
     noMatchTitle: "No community matches",
     noMatchBody: "Check the spelling or try another word.",
     errorTitle: "Explore did not open",
@@ -3389,6 +3427,8 @@ export const en: Traducao = {
     close: "Close",
     report: "Report",
     switchLabel: "Explore or Marketplace",
+    /** The official community's card (1.4.13): kept by the server, public on purpose. */
+    oficialDescricao: "The official Orwell community. It is public: everyone on this server can read it.",
     /* The community properties, Invites tab (1.4.9). The privacy wording lives only in `privacy`, so it can change in one place. */
     linksTitle: "Invite links",
     linksLead: "A link lets a person join at once, even when nobody from the community is online.",
@@ -3405,9 +3445,16 @@ export const en: Traducao = {
     stateHidden: "Orwell hid this listing.",
     stateContested: "The person who published this lost the role or left the community. Publish it again to keep it in Explore.",
     toggle: "Show this community in Explore",
-    confirmTitle: "Make this community public?",
-    privacy:
-      "Everyone can see, and the server can read: the name, the description and about how many members there are. Your address is stored with the listing as the person who published it. Anyone with the link can see who the members are, and the listing shows the link to everyone. Messages and rooms stay encrypted.",
+    /* The confirmation before a listing goes public (1.4.13): each point's first sentence in bold, and a box to tick. */
+    confirmTitle: "Before you make this community public",
+    confirmPoints: [
+      ["Anyone can find it.", "The name, description, icon and approximate member count become public in Explore."],
+      ["Anyone with the invite link can see who the members are."],
+      ["Messages, rooms and calls stay end-to-end encrypted.", "Only the listing is public."],
+      ["No sexual content.", "Communities with sexual or sexually suggestive content cannot be listed in Explore. Listings that break this rule are removed, and repeated cases can lead to a ban."],
+      ["You are responsible for what the listing shows.", "Keep the name, description and icon suitable for everyone."],
+    ],
+    confirmCheck: "I understand, and this community has no sexual content.",
     descriptionLabel: "Description for Explore",
     slots: (usadas: number): string => `You have ${usadas} of 4 public communities.`,
     makePublic: "Make public",
@@ -4166,7 +4213,10 @@ export const errosEn: Record<string, FraseDeErro> = {
           : detalhe["code"] === "pub-tipo"
             ? "The Orwell channel does not take this kind of message."
             : "The Orwell channel did not accept this message. Try again.",
-  "public-event-too-large": "This message is too large for the Orwell channel. Send a smaller file.",
+  "public-event-too-large": (detalhe: DetalheDoErro): string =>
+    typeof detalhe["max"] === "number"
+      ? `This is too large for the Orwell channel. The maximum is ${Math.round(detalhe["max"] / 1024)} KB, text and photos together.`
+      : "This message is too large for the Orwell channel. Send a smaller file.",
   "this server has no public room": "This server has no Orwell channel.",
   "could not join the voice room": "You could not join this voice room. Try again.",
   "you may not ban this person here": "You cannot ban this person in this channel.",

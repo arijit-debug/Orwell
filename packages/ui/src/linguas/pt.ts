@@ -625,6 +625,8 @@ export const pt = {
     people: "Amigos",
     settings: "Configurações",
     explore: "Explorar",
+    /** The rail button of Explore, as label and tooltip (1.4.13): its own button, named in full. */
+    exploreCommunities: "Explorar comunidades",
     marketplace: "Marketplace",
     support: "Apoiar o Orwell no Ko-fi",
     menu: "Abrir o painel lateral",
@@ -847,6 +849,12 @@ export const pt = {
     voiceRoomJoin: "Entrar na chamada",
     emptyTitle: "Começa por criar uma comunidade",
     emptyBody: "Só os membros de uma comunidade a podem ler. Nem o servidor lê.",
+    /* With Explore on the server (1.4.13): a newcomer with no community has two ways in. */
+    emptyTitleExplore: "Encontra ou cria uma comunidade",
+    emptyBodyExplore: "As comunidades são privadas. Quem funda uma pode mostrá-la no Explorar, nas Propriedades.",
+    emptyExplore: "Explorar comunidades",
+    /** Only when the official community really is listed in Explore: nothing lists it automatically. */
+    emptyOficialNoExplorar: "A comunidade oficial do Orwell está no Explorar.",
     emptyAction: "Criar comunidade",
     copyText: "Copiar texto",
     textCopied: "texto copiado",
@@ -1250,6 +1258,12 @@ export const pt = {
   novidades: {
     titulo: "Release notes",
     soLeitura: "Esta sala é só para ler. Aqui ficam as release notes de cada versão.",
+  },
+
+  /* The "Join us" room of the official community (1.4.13). The page itself is in English only, as approved. */
+  vagas: {
+    titulo: "Join us",
+    soLeitura: "Esta sala é só para ler. Aqui ficam as vagas de voluntariado. Para te candidatares, escreve-nos por email.",
   },
 
   /*
@@ -1764,7 +1778,7 @@ export const pt = {
      * `porServidor` stays in the signature for its callers.
      */
     shareScreenByPeople: (limite: number, _porServidor = false): string =>
-      `Com ${limite} ou mais pessoas na chamada, não é possível partilhar o ecrã.`,
+      `Com mais de ${limite} pessoas na chamada, não é possível partilhar o ecrã.`,
     /**
      * Who is sharing, next to the name.
      *
@@ -2757,13 +2771,31 @@ export const pt = {
 
   /** A new account in its first days (1.3.26). See `anti-abuso.ts` in the protocol. */
   contaNova: {
-    aviso: "A tua conta é nova. Algumas funções abrem daqui a 24 h.",
+    aviso: "A tua conta é nova. Algumas funções estão limitadas durante alguns dias.",
     avisoNaSala:
       "A tua conta é nova. Algumas funções abrem daqui a 24 h. Na sala comum, as ligações aparecem como texto e não podes enviar imagens, ficheiros nem GIFs.",
     ritmo: (segundos: number) =>
       `A tua conta é nova. Na sala comum, podes enviar 3 mensagens e depois 1 mensagem a cada ${segundos} segundos. A app envia a tua mensagem daqui a pouco.`,
     naFila: "A entrar na sala comum… Entraram muitas pessoas na última hora. A app entra quando houver lugar.",
     anexosEscondidos: "As imagens, os ficheiros e os cartões de ligações estão escondidos. A conta de quem escreveu é nova.",
+    /* Each limit of a new account, named, with when it ends (1.4.13). See `lib/limitesDaContaNova.ts`. */
+    verLimites: "Ver os limites",
+    limitesTitulo: "Limites de uma conta nova",
+    limitesLead: "Estes limites param o spam. Acabam sozinhos.",
+    limites: {
+      horas: (n: number): string => (n === 1 ? "1 hora" : `${n} horas`),
+      dias: (n: number): string => (n === 1 ? "1 dia" : `${n} dias`),
+      anexos: (quando: string): string => `Imagens, ficheiros e GIFs na comunidade oficial: podes enviá-los daqui a ${quando}.`,
+      ligacoes: (quando: string): string => `As ligações na comunidade oficial aparecem como texto durante ${quando}.`,
+      ritmoDoPrimeiroDia: (s24: number, ate24: string, s72: number, depois: string): string =>
+        `Mensagens na comunidade oficial: 1 a cada ${s24} segundos durante ${ate24}, depois 1 a cada ${s72} segundos durante mais ${depois}.`,
+      ritmo: (s72: number, quando: string): string => `Mensagens na comunidade oficial: 1 a cada ${s72} segundos durante ${quando}.`,
+      directas: (quando: string): string =>
+        `Mensagens a quem não é teu amigo: envia primeiro um pedido de amizade. Isto acaba daqui a ${quando}.`,
+      pessoas: (quando: string): string => `Pedidos de amizade, convites e conversas novas: poucos por dia. Isto acaba daqui a ${quando}.`,
+      comunidades: (quando: string): string => `Comunidades e salas novas: menos do que o normal. Isto acaba daqui a ${quando}.`,
+      votos: (quando: string): string => `Votos nas votações da comunidade oficial: podes votar daqui a ${quando}.`,
+    },
   },
 
   notifCenter: {
@@ -3786,6 +3818,8 @@ export const pt = {
     kindPolls: "Votações",
     /* A polls room is a text room underneath: an older version shows it as a conversation. */
     pollsNote: "Aqui só há votações, sem conversa. Cada votação tem os seus comentários. Quem pode escrever na sala cria votações.",
+    kindVagas: "Join us",
+    vagasNote: "Esta sala mostra a página das vagas de voluntariado, sem conversa. É só para ler, para todos.",
     /* Said where it is chosen, because that is where the choice goes wrong. A
        tickets room is a text room underneath: whoever uses an older version
        sees it as a conversation, and loses nothing of what was said there. */
@@ -4589,6 +4623,10 @@ export const pt = {
   votacao: {
     /* An account younger than 5 days (17/11/2026): the options are off, and this says why. */
     semVotoContaNova: "Só podes votar 5 dias depois de criares a conta.",
+    /* The New poll sheet, in the official community only (1.4.13). */
+    avisoContasNovas: "Na comunidade oficial, as contas com menos de 5 dias não votam.",
+    avisoNaoPodesVotar: (quando: string): string =>
+      `Na comunidade oficial, as contas com menos de 5 dias não votam. Podes votar daqui a ${quando}, e esta votação fecha antes disso.`,
     /** The entry in the `+` menu, in the conversation, and the feed button. */
     criar: "Criar votação",
     titulo: "Nova votação",
@@ -5368,7 +5406,7 @@ export const pt = {
     sort: { tendencias: "Em alta", novas: "Novas", membros: "Mais membros" },
     members: (n: number): string => (n === 1 ? "Cerca de 1 membro" : `Cerca de ${n} membros`),
     emptyTitle: "Ainda não há comunidades públicas",
-    emptyBody: "Um fundador ou um administrador pode pôr uma comunidade aqui, nas propriedades da comunidade.",
+    emptyBody: "As comunidades são privadas. Quem funda uma pode mostrá-la no Explorar, nas Propriedades.",
     noMatchTitle: "Nenhuma comunidade corresponde",
     noMatchBody: "Confirma a escrita ou experimenta outra palavra.",
     errorTitle: "O Explorar não abriu",
@@ -5379,7 +5417,9 @@ export const pt = {
     close: "Fechar",
     report: "Denunciar",
     switchLabel: "Explorar ou Marketplace",
-    /* The properties, Invites tab (1.4.9). The privacy wording lives only in `privacy`. */
+    /** The official community's card (1.4.13): kept by the server, public on purpose. */
+    oficialDescricao: "A comunidade oficial do Orwell. É pública: toda a gente neste servidor a pode ler.",
+    /* The properties, Invites tab (1.4.9). The confirmation wording lives in `confirmTitle`, `confirmPoints` and `confirmCheck` (1.4.13). */
     linksTitle: "Ligações de convite",
     linksLead: "Uma ligação deixa uma pessoa entrar logo, mesmo sem ninguém da comunidade online.",
     linkCreate: "Criar ligação de convite",
@@ -5395,12 +5435,19 @@ export const pt = {
     stateHidden: "A Orwell escondeu este anúncio.",
     stateContested: "Quem publicou isto perdeu o cargo ou saiu da comunidade. Publica de novo para o manter no Explorar.",
     toggle: "Mostrar esta comunidade no Explorar",
-    confirmTitle: "Tornar esta comunidade pública?",
-    privacy:
-      "Todos podem ver, e o servidor pode ler: o nome, a descrição e cerca de quantos membros há. O teu endereço fica guardado com o anúncio, como quem o publicou. Quem tiver a ligação pode ver quem são os membros, e o anúncio mostra a ligação a todos. As mensagens e as salas continuam cifradas.",
+    /* The confirmation before a listing goes public (1.4.13): each point's first sentence in bold, and a box to tick. */
+    confirmTitle: "Antes de tornares esta comunidade pública",
+    confirmPoints: [
+      ["Qualquer pessoa a pode encontrar.", "O nome, a descrição, o ícone e o número aproximado de membros ficam públicos no Explorar."],
+      ["Quem tiver o link de convite pode ver quem são os membros."],
+      ["As mensagens, as salas e as chamadas continuam cifradas de ponta a ponta.", "Só a ficha é pública."],
+      ["Sem conteúdo sexual.", "As comunidades com conteúdo sexual ou sexualmente sugestivo não podem aparecer no Explorar. As fichas que não cumpram esta regra são retiradas, e a repetição pode levar a um banimento."],
+      ["És responsável pelo que a ficha mostra.", "O nome, a descrição e o ícone têm de ser adequados para todos."],
+    ] as [string, string?][],
+    confirmCheck: "Percebo, e esta comunidade não tem conteúdo sexual.",
     descriptionLabel: "Descrição para o Explorar",
     slots: (usadas: number): string => `Tens ${usadas} de 4 comunidades públicas.`,
-    makePublic: "Tornar público",
+    makePublic: "Tornar pública",
     cancel: "Cancelar",
     removeConfirm: "Tirar do Explorar? O anúncio é apagado do servidor. Os membros ficam.",
     remove: "Tirar do Explorar",
@@ -6160,7 +6207,10 @@ export const errosPt: Record<string, FraseDeErro> = {
           : detalhe["code"] === "pub-tipo"
             ? "A comunidade do Orwell não aceita este tipo de mensagem."
             : "A comunidade do Orwell não aceitou esta mensagem. Tenta outra vez.",
-  "public-event-too-large": "Esta mensagem é grande demais para a comunidade do Orwell. Envia um ficheiro mais pequeno.",
+  "public-event-too-large": (detalhe: DetalheDoErro): string =>
+    typeof detalhe["max"] === "number"
+      ? `Isto é grande demais para a comunidade do Orwell. O máximo é ${Math.round(detalhe["max"] / 1024)} KB, com o texto e as fotografias.`
+      : "Esta mensagem é grande demais para a comunidade do Orwell. Envia um ficheiro mais pequeno.",
   "this server has no public room": "Este servidor não tem comunidade do Orwell.",
   "could not join the voice room": "Não conseguiste entrar nesta sala de voz. Tenta outra vez.",
   "you may not ban this person here": "Não podes banir esta pessoa nesta comunidade.",

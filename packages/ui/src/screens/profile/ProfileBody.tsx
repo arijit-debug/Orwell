@@ -42,11 +42,78 @@ function rowThumbOf(payload: ChatMessage["payload"]): MediaItem | undefined {
   return undefined
 }
 
-/** The thumbnail of a tile: the `inline`, or the store thumbnail. Without bytes, `vazio`. */
-function Capa({ item, className, vazio }: { item: MediaItem | undefined; className?: string; vazio: React.ReactNode }): React.JSX.Element {
-  const { src } = useMedia(item ?? {}, { visivel: item !== undefined, tamanho: "mini" })
-  if (!src) return <>{vazio}</>
-  return <img {...(className ? { className } : {})} src={src} alt="" loading="lazy" />
+/**
+ * Where a tile's small image is, as `useMedia` reads it. The vault keeps a
+ * video poster and an evicted marker's thumbnail (`miniInline`) as `{ ref }`;
+ * live they come as a data URL. An image by reference gives its own `mini`.
+ * Null: this item carries no small image at all.
+ */
+function fonteDaCapa(item: MediaItem, video: boolean): MediaItem | null {
+  if (!video && !item.evicted) return item
+  const pequena: unknown = video ? item.poster : item.miniInline
+  // Only an image thumbnail goes into a `src`: the vault is lenient.
+  if (typeof pequena === "string") return pequena.startsWith("data:image/") ? { inline: pequena } : null
+  const ref = typeof pequena === "object" && pequena !== null ? (pequena as { ref?: unknown }).ref : undefined
+  return typeof ref === "string" ? { ref } : null
+}
+
+/**
+ * A photo or video tile. It shows the thumbnail; while the bytes come, a
+ * loading tile; when this device has none, a video stays a video tile (its
+ * badge says so) and a picture says it is stored on another device. Never the
+ * caption alone: that read as a text post (seen in 1.4.12).
+ */
+function LadrilhoDeMedia({
+  item,
+  video,
+  caixa,
+  contagem,
+  nome,
+  onOpen,
+}: {
+  item: MediaItem
+  video: boolean
+  caixa: number
+  contagem: number
+  nome: string
+  onOpen: () => void
+}): React.JSX.Element {
+  const fonte = fonteDaCapa(item, video)
+  const { src, estado } = useMedia(fonte ?? {}, { visivel: fonte !== null, tamanho: "mini" })
+  const aCarregar = !src && fonte !== null && estado === "a-carregar"
+  const capa = src ? (
+    <img src={src} alt="" loading="lazy" />
+  ) : aCarregar ? (
+    <span className="skeleton post-tile-a-carregar" aria-hidden="true" />
+  ) : video ? (
+    <span className="post-tile-sem-miniatura" aria-hidden="true" />
+  ) : (
+    <span className="post-tile-noutro-aparelho">{strings.media.noutroAparelho}</span>
+  )
+  return (
+    <button
+      type="button"
+      className="post-tile"
+      style={{ aspectRatio: String(caixa) }}
+      title={strings.profile.openPost}
+      {...(aCarregar ? { "aria-busy": true } : {})}
+      onClick={onOpen}
+    >
+      {capa}
+      {video && (
+        <span className="post-tile-video" aria-hidden="true">
+          {formatarDuracao(item.duration ?? 0)}
+        </span>
+      )}
+      {/* Only from the second on: a "1" on top of each tile would be noise. */}
+      {contagem > 1 && (
+        <span className="post-tile-contagem" aria-hidden="true">
+          {contagem}
+        </span>
+      )}
+      <span className="sr-only">{nome}</span>
+    </button>
+  )
 }
 
 /**
@@ -283,24 +350,9 @@ export function GrelhaDoPerfil({
                 </div>
               )
             }
-            const miniatura: MediaItem | undefined = capa.video ? (typeof capa.item.poster === "string" ? { inline: capa.item.poster } : undefined) : capa.item
             return (
               <div key={post.payload.id} role="listitem" className="fila-celula" style={estilo}>
-                <button type="button" className="post-tile" style={{ aspectRatio: String(caixa) }} title={strings.profile.openPost} onClick={() => onOpenPost(post)}>
-                  <Capa item={miniatura} vazio={<span className="post-tile-sem-imagem">{postTitleOf(post.payload)}</span>} />
-                  {capa.video && (
-                    <span className="post-tile-video" aria-hidden="true">
-                      {formatarDuracao(capa.item.duration ?? 0)}
-                    </span>
-                  )}
-                  {/* Only from the second on: a "1" on top of each tile would be noise. */}
-                  {contagem > 1 && (
-                    <span className="post-tile-contagem" aria-hidden="true">
-                      {contagem}
-                    </span>
-                  )}
-                  <span className="sr-only">{nome}</span>
-                </button>
+                <LadrilhoDeMedia item={capa.item} video={capa.video} caixa={caixa} contagem={contagem} nome={nome} onOpen={() => onOpenPost(post)} />
               </div>
             )
           })}

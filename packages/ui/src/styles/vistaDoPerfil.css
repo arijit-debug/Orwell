@@ -130,6 +130,38 @@
   max-width: none;
 }
 
+/*
+  A media tile without its thumbnail yet (seen in 1.4.12): never the
+  caption alone, which read as a text post. Loading: the skeleton pulse, the
+  whole tile. A video with no poster here: a dark tile, its duration badge on
+  top. A picture this device does not have: the "stored on another device"
+  sentence.
+*/
+.post-tile > .post-tile-a-carregar,
+.post-tile > .post-tile-sem-miniatura {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.post-tile > .post-tile-sem-miniatura {
+  background: var(--bg-deep);
+}
+
+.post-tile > .post-tile-noutro-aparelho {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  color: var(--text-dim);
+  font-size: var(--font-xs);
+  text-align: center;
+  overflow: hidden;
+}
+
 /* The About page: a reading column, like a blog post. */
 .perfil-sobre {
   display: flex;

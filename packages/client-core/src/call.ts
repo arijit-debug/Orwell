@@ -1984,7 +1984,8 @@ export class Call extends Emitter<CallEvents> {
        * and forgetting it because it is unplugged once would be deciding for
        * them.
        */
-      const semCamaraEscolhida = this.#video ? videoConstraints(this.videoQuality) : false
+      // In a group voice room the camera is the small one (1.4.13): 854x480 at 24 fps, whatever the setting says.
+      const semCamaraEscolhida = this.#video ? (this.#room !== "" ? CAPTURA_DA_CAMARA_NA_SALA : videoConstraints(this.videoQuality)) : false
       const camaraEscolhida = this.#video && this.videoDeviceId ? this.videoDeviceId : ""
       // In "auto" the `videoConstraints` returns `true`, which takes no fields: the
       // `exact` goes alone, and the browser picks the quality.
@@ -6124,7 +6125,8 @@ once, and it left.
         // the voice, it is the `getUserMedia` of always, and the engine only sends
         // it on the air if the router takes it.
         this.#local?.getVideoTracks()[0] ?? null,
-        { tomar: opcoes.tomar === true },
+        // A group voice room: the camera goes out small (1.4.13).
+        { tomar: opcoes.tomar === true, camaraNaSala: this.#room !== "" },
       )
       this.emit("diagnostic", { code: "call-sfu-ligado", detail: motor.ambito ?? "" })
     } catch (erro) {
@@ -6449,6 +6451,17 @@ function novoJoinId(): string {
 export const TAMANHO_DO_ECRA = { largura: 1280, altura: 720 } as const
 
 /** Resolution requested from the browser. It gives what it can, never more than this. */
+/**
+ * The camera capture in a group voice room (1.4.13): at most 854x480 at 24 fps. The
+ * sender caps the encoding too (`codificacaoDaCamaraNaSala` in `call-sfu.ts`), so a camera
+ * that ignores `max` still goes out small.
+ */
+const CAPTURA_DA_CAMARA_NA_SALA: MediaTrackConstraints = {
+  width: { ideal: 854, max: 854 },
+  height: { ideal: 480, max: 480 },
+  frameRate: { ideal: 24, max: 24 },
+}
+
 function videoConstraints(quality: "auto" | "360p" | "720p" | "1080p"): MediaTrackConstraints {
   switch (quality) {
     case "360p":

@@ -7,16 +7,22 @@ function memoria(): Pick<Storage, "getItem" | "setItem"> & { dados: Map<string, 
 }
 
 describe("vistaDoFeed: the chosen view stays on this device, per account", () => {
-  it("is Focus when nothing was chosen", () => {
-    expect(VISTA_POR_OMISSAO).toBe("foco")
-    expect(lerVista("@ana:s", memoria())).toBe("foco")
+  it("is Grid when nothing was chosen (1.4.13)", () => {
+    expect(VISTA_POR_OMISSAO).toBe("grelha")
+    expect(lerVista("@ana:s", memoria())).toBe("grelha")
+  })
+
+  it("a stored choice still wins over the default", () => {
+    const m = memoria()
+    guardarVista("@ana:s", "foco", m)
+    expect(lerVista("@ana:s", m)).toBe("foco")
   })
 
   it("keeps one choice per account", () => {
     const m = memoria()
-    guardarVista("@ana:s", "grelha", m)
-    expect(lerVista("@ana:s", m)).toBe("grelha")
-    expect(lerVista("@rui:s", m)).toBe("foco")
+    guardarVista("@ana:s", "lista", m)
+    expect(lerVista("@ana:s", m)).toBe("lista")
+    expect(lerVista("@rui:s", m)).toBe("grelha")
     expect(m.dados.has(chaveDaVista("@ana:s"))).toBe(true)
     expect(chaveDaVista("@ana:s")).toBe("orwell:feed:vista:@ana:s")
   })
@@ -24,7 +30,7 @@ describe("vistaDoFeed: the chosen view stays on this device, per account", () =>
   it("reads an unknown stored value as the default", () => {
     const m = memoria()
     m.dados.set(chaveDaVista("@ana:s"), "carrossel")
-    expect(lerVista("@ana:s", m)).toBe("foco")
+    expect(lerVista("@ana:s", m)).toBe("grelha")
   })
 
   it("never throws when storage is blocked", () => {
@@ -36,7 +42,7 @@ describe("vistaDoFeed: the chosen view stays on this device, per account", () =>
         throw new Error("blocked")
       },
     }
-    expect(lerVista("@ana:s", partido)).toBe("foco")
+    expect(lerVista("@ana:s", partido)).toBe("grelha")
     expect(() => guardarVista("@ana:s", "lista", partido)).not.toThrow()
   })
 
@@ -44,6 +50,6 @@ describe("vistaDoFeed: the chosen view stays on this device, per account", () =>
     const m = memoria()
     guardarVista(null, "lista", m)
     expect(m.dados.size).toBe(0)
-    expect(lerVista(null, m)).toBe("foco")
+    expect(lerVista(null, m)).toBe("grelha")
   })
 })

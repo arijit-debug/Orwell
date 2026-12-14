@@ -7,6 +7,8 @@ import { Call, type Participant } from "@enclave/client-core"
 import type { EnclaveBridge, Profile } from "../../bridge.js"
 import { PESSOAS_COM_ECRA, type UserAddress } from "@enclave/protocol"
 import { strings } from "../../strings.js"
+import { en } from "../../linguas/en.js"
+import { pt } from "../../linguas/pt.js"
 import { CallPanel } from "./CallPanel.js"
 
 /**
@@ -402,6 +404,12 @@ describe("CallPanel — o botão de partilhar", () => {
     expect(screen.queryByText(strings.call.shareScreenBySfu)).toBeNull()
   })
 
+
+  it("the cap note says the limit the rule allows: 6 people fit, so it is more than 6 (1.4.13)", () => {
+    // Fits while people <= cap (\`cabeNaChamada\`): six people can share, seven cannot.
+    expect(pt.call.shareScreenByPeople(6)).toBe("Com mais de 6 pessoas na chamada, não é possível partilhar o ecrã.")
+    expect(en.call!.shareScreenByPeople!(6)).toBe("With more than 6 people in the call, you cannot share your screen.")
+  })
 
   it("numa chamada por SFU o tecto é outro, e a frase também", () => {
     /*

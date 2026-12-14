@@ -994,3 +994,105 @@ export function CoffeeIcon(props: IconProps): React.JSX.Element {
     </Svg>
   )
 }
+
+/* The role icons of the "Join us" page (1.4.13), in the same 24 px grid and stroke as the rest. */
+
+/** Mobile developers: a phone, the device (not the handset of `TelefoneIcon`). */
+export function PhoneDeviceIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 18h2" />
+    </Svg>
+  )
+}
+
+/** Financial advisors and fundraising: a coin. */
+export function CoinIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5V8M12 16v1.5" />
+    </Svg>
+  )
+}
+
+/** Translators: the globe. */
+export function GlobeIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z" />
+    </Svg>
+  )
+}
+
+/** Community moderators: a shield with a tick. */
+export function ShieldIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </Svg>
+  )
+}
+
+/** Designers: a pen. */
+export function PenIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M4 20l4-1 11-11-3-3L5 16z" />
+      <path d="M14 6l3 3" />
+    </Svg>
+  )
+}
+
+/** Legal advisors: the scales. */
+export function ScaleIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M12 4v16M7 20h10M5 8h14M5 8l-2.5 6a2.5 2.5 0 0 0 5 0zM19 8l-2.5 6a2.5 2.5 0 0 0 5 0z" />
+    </Svg>
+  )
+}
+
+/** Infrastructure and self-hosting: two server units. */
+export function ServerIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="4" width="16" height="7" rx="1.5" />
+      <rect x="4" y="13" width="16" height="7" rx="1.5" />
+      <path d="M8 7.5h.01M8 16.5h.01" />
+    </Svg>
+  )
+}
+
+/** Marketing, social media and video: a megaphone. */
+export function MegaphoneIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M4 10v4h3l6 4V6L7 10z" />
+      <path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11" />
+    </Svg>
+  )
+}
+
+/** Writers and documentation: a book. */
+export function BookIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
+      <path d="M5 17a3 3 0 0 1 3-3h9" />
+    </Svg>
+  )
+}
+
+/** Accessibility testers: the accessibility figure. */
+export function AccessibilityIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="4.5" r="1.5" />
+      <path d="M5 8l7 1.5L19 8M12 9.5V14l-3 6M12 14l3 6" />
+    </Svg>
+  )
+}

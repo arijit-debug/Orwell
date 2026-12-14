@@ -6,8 +6,9 @@ import { localeDaLingua } from "../../lib/format.js"
 /**
  * The Invites tab of a community's properties (1.4.9): invite links that work with nobody
  * online, and the community's place in Explore. Shown only to its founder and administrators
- * (`canManage`, by this device's state). The privacy wording is `strings.explore.privacy`, one
- * place, so its wording can change there.
+ * (`canManage`, by this device's state). The confirmation before a listing goes public is
+ * `strings.explore.confirmTitle`, `confirmPoints` and `confirmCheck`, one place, so its wording can
+ * change there. Make public stays off until the box is ticked (1.4.13).
  */
 export function SeccaoConvites({
   channel,
@@ -31,6 +32,8 @@ export function SeccaoConvites({
   const [estado, setEstado] = useState<ExploreState | null | undefined>(undefined)
   const [livres, setLivres] = useState<number | null>(null)
   const [confirmar, setConfirmar] = useState(false)
+  /** The box under the points: "I understand, and this community has no sexual content." (1.4.13). */
+  const [entendido, setEntendido] = useState(false)
   const [tirar, setTirar] = useState(false)
   const [descricao, setDescricao] = useState((description ?? "").slice(0, 300))
   const [erro, setErro] = useState<string | null>(null)
@@ -138,7 +141,13 @@ export function SeccaoConvites({
               checked={publico}
               disabled={ocupado || noLimite}
               aria-describedby={`${base}-limite`}
-              onChange={() => (publico ? setTirar(true) : setConfirmar(true))}
+              onChange={() => {
+                if (publico) setTirar(true)
+                else {
+                  setEntendido(false)
+                  setConfirmar(true)
+                }
+              }}
             />{" "}
             {text.toggle}
           </label>
@@ -150,15 +159,25 @@ export function SeccaoConvites({
           {confirmar && (
             <section role="dialog" aria-labelledby={`${base}-confirmar`} className="explorar-folha">
               <h4 id={`${base}-confirmar`}>{text.confirmTitle}</h4>
-              <p>{text.privacy}</p>
+              <ul className="explorar-avisos">
+                {text.confirmPoints.map(([primeira, resto]) => (
+                  <li key={primeira}>
+                    <strong>{primeira}</strong>
+                    {resto ? ` ${resto}` : ""}
+                  </li>
+                ))}
+              </ul>
               <label>
                 {text.descriptionLabel}
                 <textarea maxLength={300} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
               </label>
+              <label className="explorar-entendido">
+                <input type="checkbox" checked={entendido} onChange={(e) => setEntendido(e.target.checked)} /> {text.confirmCheck}
+              </label>
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={ocupado}
+                disabled={ocupado || !entendido}
                 onClick={() =>
                   void agir(async () => {
                     await explore.publish(channel, { description: descricao })

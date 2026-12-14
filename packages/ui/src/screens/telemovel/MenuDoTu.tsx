@@ -1,10 +1,13 @@
 import { AvisosDoCarril, descricaoDoCarril } from "../../components/AvisosDoCarril.js"
-import { CoffeeIcon, FeedIcon, GearIcon, PersonIcon } from "../../icons.js"
+import { CoffeeIcon, FeedIcon, GearIcon, MarketplaceIcon, PersonIcon } from "../../icons.js"
 import { SUPPORT_LINK } from "../../lib/support.js"
 import { strings } from "../../strings.js"
 
-/** The screens the "Tu" tab pushes: the desktop rail's Profile, Feed and Settings. */
-export type EcraDoTu = "perfil" | "social" | "config"
+/**
+ * The screens the "Tu" tab pushes: the desktop rail's Profile, Feed and Settings, and the
+ * Marketplace when Explore has its tab (1.4.13).
+ */
+export type EcraDoTu = "perfil" | "social" | "config" | "marketplace"
 
 /**
  * The list of the "Tu" tab (option B, 20/11/2026).
@@ -20,7 +23,10 @@ export function MenuDoTu({
   comentarios,
   onAbrir,
   onSupport,
+  comMarketplace = false,
 }: {
+  /** Explore has its own tab on this server (1.4.13): the Marketplace is an entry here, after Feed. */
+  comMarketplace?: boolean
   /** The account card, mounted by the shell (`cartaoDaConta` in `App`). */
   cartao: React.ReactNode
   /** Comments on my posts that wait for me: the Feed's pastille on the rail. */
@@ -33,6 +39,7 @@ export function MenuDoTu({
   const entradas: { ecra: EcraDoTu; nome: string; icone: React.JSX.Element; avisos?: typeof avisosDoMural }[] = [
     { ecra: "perfil", nome: strings.telemovel.perfil, icone: <PersonIcon size={20} /> },
     { ecra: "social", nome: strings.telemovel.mural, icone: <FeedIcon size={20} />, avisos: avisosDoMural },
+    ...(comMarketplace ? [{ ecra: "marketplace" as const, nome: strings.telemovel.marketplace, icone: <MarketplaceIcon size={20} /> }] : []),
     { ecra: "config", nome: strings.telemovel.definicoes, icone: <GearIcon size={20} /> },
   ]
   return (

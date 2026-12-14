@@ -32,6 +32,7 @@ export class SalaComumMls {
       ligacoes: () => this.ligacoes,
       eComunidade: (canal) => porta.tipoDoCanal(canal) === "sala" && canal !== porta.commonRoom() && !porta.vozPublica().eVoz(canal),
       canais: () => porta.channels(),
+      salaComum: () => porta.commonRoom() || null,
       agendar: (fn, ms) => void soltar(setTimeout(fn, ms)),
       buscar: (...a) => fetch(...a),
     })

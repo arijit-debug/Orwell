@@ -146,14 +146,15 @@ describe("ProfileScreen — as fotografias em mosaico", () => {
     expect(document.querySelector(".post-tile > img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA")
   })
 
-  it("uma imagem despejada do cofre deixa o quadrado com o nome, e não um buraco", () => {
-    // The archive drops bytes to stay small, and the publication still exists. This is
-    // what the list test protected; it protects it here, because this is where a
-    // publication with an image now goes.
+  it("uma imagem despejada do cofre deixa o quadrado, que diz onde a imagem está, e não um buraco", () => {
+    // The archive drops bytes to stay small, and the publication still exists. The tile
+    // stays, and says the picture is on another device: the caption alone read as a
+    // text post (seen in 1.4.12). The name stays for screen readers.
     mount([post("p1", { caption: "tinha foto", media: [{ evicted: true, name: "praia.png" }] })])
 
     expect(document.querySelector(".post-grid")).toBeTruthy()
-    expect(document.querySelector(".post-tile-sem-imagem")?.textContent).toContain("tinha foto")
+    expect(document.querySelector(".post-tile .post-tile-noutro-aparelho")?.textContent).toBe(strings.media.noutroAparelho)
+    expect(document.querySelector(".post-tile .sr-only")?.textContent).toContain("tinha foto")
   })
 
   it("a contagem só aparece a partir da segunda fotografia", () => {

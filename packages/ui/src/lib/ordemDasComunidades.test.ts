@@ -57,4 +57,20 @@ describe("the order of the communities (1.4.6)", () => {
     expect(moverParaOLugarDe([A, B, C, D], A, D)).toEqual([B, C, D, A])
     expect(moverParaOLugarDe([A, B, C, D], D, B)).toEqual([A, D, B, C])
   })
+
+  it("with no order stored, the official community comes first (1.4.13)", () => {
+    expect(ordenarComunidades([A, B, C], undefined, C)).toEqual([C, A, B])
+    expect(ordenarComunidades([A, B, C], "", B)).toEqual([B, A, C])
+  })
+
+  it("the official community the account is not in changes nothing", () => {
+    expect(ordenarComunidades([A, B], undefined, D)).toEqual([A, B])
+    expect(ordenarComunidades([A, B], undefined, null)).toEqual([A, B])
+  })
+
+  it("once the person reordered the rail, the person's order wins, the official community included", () => {
+    expect(ordenarComunidades([A, B, C], valorDaOrdem([A, C, B]), C)).toEqual([A, C, B])
+    // An order stored before the official community was joined: it comes after the listed ones.
+    expect(ordenarComunidades([A, B, C], valorDaOrdem([B, A]), C)).toEqual([B, A, C])
+  })
 })

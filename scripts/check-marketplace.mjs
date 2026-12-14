@@ -19,6 +19,9 @@
  * - The public Orwell community is never offered to a bot.
  * - Themes (1.4.11): Aurora is a colour tile; Apply and Remove change the
  *   theme at once; Settings keeps Dark, Light, System and a line to Themes.
+ * - Phone with Explore on the server (1.4.13): Explore is a tab, so there is
+ *   no Marketplace tab; the Marketplace is a line of You, before Ko-fi. The
+ *   `-explore` runs check that path; the others are a server without Explore.
  *
  * jsdom has no layout and no stylesheet. This mounts the real `App` with a
  * stub bridge and the real stylesheet. No server, no account.
@@ -67,7 +70,16 @@ const INSTALADOS = [
 ]
 const ok = async () => ({ ok: true })
 const nada = () => () => {}
+// \`?explore\`: a server with Explore on (1.4.13: on a phone the Marketplace moves into You).
+const EXPLORE = location.search.includes("explore")
+  ? { explore: {
+      available: async () => true, index: async () => ({ listings: [], rejected: 0 }), join: async () => "", canManage: async () => false,
+      stateOf: async () => null, freeSlots: async () => 4, publish: ok, withdraw: ok, linkCreate: async () => "", linkJoin: async () => "",
+      linkRevoke: ok, links: async () => [], report: ok,
+    } }
+  : {}
 const bridge = {
+  ...EXPLORE,
   vault: { status: async () => ({ exists: true, supportsOsProtection: true }), unlock: ok, create: ok, lock: ok, destroy: ok },
   identity: { load: async () => ({ address: EU, accountId: "eu" }), create: async () => ({ address: EU, accountId: "eu" }) },
   session: { connect: ok, capabilities: async () => ["mls"], setVisible: ok, commonRoom: async () => PUBLICA },
@@ -210,7 +222,32 @@ const RUNS = [
   { name: "chromium-1280", engine: "chromium", context: { viewport: { width: 1280, height: 800 } }, phone: false },
   { name: "chromium-390", engine: "chromium", context: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, phone: true },
   { name: "webkit-390", engine: "webkit", context: { ...pw.devices["iPhone 13"], viewport: { width: 390, height: 844 } }, phone: true },
+  { name: "chromium-390-explore", engine: "chromium", context: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, phone: true, explore: true },
+  { name: "webkit-390-explore", engine: "webkit", context: { ...pw.devices["iPhone 13"], viewport: { width: 390, height: 844 } }, phone: true, explore: true },
 ]
+
+/** The page, with `?web` (the browser) and `?explore` (a server with Explore) as the run asks. */
+const pageUrl = (run, web = false) => {
+  const flags = [web ? "web" : "", run.explore ? "explore" : ""].filter(Boolean)
+  return `file://${join(BUILD, "index.html")}${flags.length ? `?${flags.join("&")}` : ""}`
+}
+
+/**
+ * Opens the Marketplace. Computer: the rail button. Phone without Explore: its tab.
+ * Phone with Explore (1.4.13): no Marketplace tab; You > Marketplace.
+ */
+async function openMarketplace(page, run, tap) {
+  const tabs = page.locator("nav.separadores")
+  if (!run.phone) return tap(page.getByRole("button", { name: "Marketplace" }).first())
+  if (!run.explore) return tap(tabs.getByRole("button", { name: /^Marketplace/ }))
+  await tabs.getByRole("button", { name: /^Explorar/ }).waitFor({ timeout: 10_000 })
+  check(`${run.name}: Explore is a tab and the Marketplace is not`, (await tabs.getByRole("button", { name: /^Marketplace/ }).count()) === 0)
+  await tap(tabs.getByRole("button", { name: /^Tu/ }))
+  await settle(page)
+  const line = page.locator(".menu-do-tu-lista").getByRole("button", { name: "Marketplace", exact: true })
+  check(`${run.name}: You has a Marketplace line`, (await line.count()) === 1)
+  await tap(line)
+}
 
 for (const run of RUNS) {
   const browser = await pw[run.engine].launch({ headless: true })
@@ -218,7 +255,7 @@ for (const run of RUNS) {
   const page = await ctx.newPage()
   const errors = []
   page.on("pageerror", (e) => errors.push(String(e)))
-  await page.goto(`file://${join(BUILD, "index.html")}`)
+  await page.goto(pageUrl(run))
   await page.waitForSelector(run.phone ? ".app.telemovel" : ".app", { timeout: 15_000 })
   await settle(page)
   const tap = (locator, options = {}) => (run.phone ? locator.tap(options) : locator.click(options))
@@ -245,8 +282,7 @@ for (const run of RUNS) {
   }
 
   // The Marketplace.
-  if (run.phone) await tap(page.locator("nav.separadores").getByRole("button", { name: /^Marketplace/ }))
-  else await tap(page.getByRole("button", { name: "Marketplace" }).first())
+  await openMarketplace(page, run, tap)
   await settle(page)
   await tap(page.getByRole("tab", { name: "Bots" }).first())
   await settle(page)
@@ -399,11 +435,10 @@ for (const run of RUNS) {
   }
 
   // The browser page: a bot that reads the web opens the rule and the downloads, never an error.
-  await page.goto(`file://${join(BUILD, "index.html")}?web`)
+  await page.goto(pageUrl(run, true))
   await page.waitForSelector(run.phone ? ".app.telemovel" : ".app", { timeout: 15_000 })
   await settle(page)
-  if (run.phone) await tap(page.locator("nav.separadores").getByRole("button", { name: /^Marketplace/ }))
-  else await tap(page.getByRole("button", { name: "Marketplace" }).first())
+  await openMarketplace(page, run, tap)
   await settle(page)
   await tap(page.locator(".marketplace-panel:not([hidden])").getByRole("button", { name: "Feeds RSS", exact: true }))
   const folha = page.getByRole("dialog").filter({ hasText: "Só podes configurar este bot na app do Orwell." })

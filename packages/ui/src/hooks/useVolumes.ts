@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { PREFS_EVENT, readPrefs } from "./usePrefs.js"
 
 /**
@@ -105,21 +105,62 @@ export function useVolumeDeSaida(): number {
   return valor
 }
 
+/**
+ * ONE store of volumes for the whole app, the call's (GitHub issue #9, 1.4.13).
+ *
+ * Each `useVolumes` held its own copy, read once at mount. The call box in the
+ * sidebar is mounted for the whole call, silent while the voice room is on screen:
+ * a volume chosen on the panel reached the disk and the panel, never the box. Open a
+ * text room, the panel unmounts, the box takes the sound and plays its stale copy
+ * (100 %); back in the voice room the panel reads the disk and the volume "comes
+ * back". Now every element that plays the call reads the same store and hears each
+ * change at once, on every screen.
+ *
+ * The disk stays the source (`readVolumes`): the snapshot is parsed again only when
+ * the stored text changed, so a store cleared or written elsewhere is seen too. When
+ * storage refuses, the last choice stays in memory for this session.
+ */
+const ouvintes = new Set<() => void>()
+let texto: string | null | undefined
+let emMemoria = new Map<string, number>()
+
+function lerTexto(): string | null | undefined {
+  try {
+    return localStorage.getItem(VOLUMES_KEY)
+  } catch {
+    return undefined
+  }
+}
+
+function retrato(): Map<string, number> {
+  const agora = lerTexto()
+  if (agora === undefined || agora === texto) return emMemoria
+  texto = agora
+  emMemoria = readVolumes()
+  return emMemoria
+}
+
+function subscrever(ouvinte: () => void): () => void {
+  ouvintes.add(ouvinte)
+  return () => ouvintes.delete(ouvinte)
+}
+
 export function useVolumes(): {
   volumes: Map<string, number>
   volumeDe: (endereco: string) => number
   definirVolume: (endereco: string, valor: number) => void
 } {
-  const [volumes, setVolumes] = useState<Map<string, number>>(readVolumes)
+  const volumes = useSyncExternalStore(subscrever, retrato, retrato)
 
   const definirVolume = useCallback((endereco: string, valor: number) => {
-    // Merged against what is ON DISK, not against this copy, for the same reason
-    // as `choose` in preferences: the panel and dock both read from this record,
-    // and a stale copy here would erase the choice made on the other side.
-    const seguinte = new Map(readVolumes())
+    // Merged against what is ON DISK, not against a copy, for the same reason as
+    // `choose` in preferences: a stale copy would erase a choice made elsewhere.
+    const seguinte = new Map(retrato())
     seguinte.set(endereco, valor)
     writeVolumes(seguinte)
-    setVolumes(seguinte)
+    emMemoria = seguinte
+    texto = lerTexto()
+    for (const ouvinte of [...ouvintes]) ouvinte()
   }, [])
 
   const volumeDe = useCallback((endereco: string) => volumes.get(endereco) ?? VOLUME_NORMAL, [volumes])

@@ -72,6 +72,7 @@ export function CallPanel({
   onShareScreen,
   cameraOff: cameraOffDeCima,
   onToggleCamera,
+  onLigarCamara,
   onLeave,
   caminho = null,
   aviso = null,
@@ -155,6 +156,12 @@ export function CallPanel({
   /** When they come from above, they decide; without them the panel keeps the camera itself. */
   cameraOff?: boolean | undefined
   onToggleCamera?: (() => void) | undefined
+  /**
+   * A group voice room call with no camera yet (1.4.13): "Turn on camera", next to the
+   * screen. The shell joins the same room again with the camera (small: 854x480 at 24 fps,
+   * `codificacaoDaCamaraNaSala`). Absent: no offer (no video path, or a direct call).
+   */
+  onLigarCamara?: (() => void) | undefined
   onLeave: () => void
   /**
    * The media path for this call. Comes from the shell, which reads it from
@@ -851,6 +858,23 @@ export function CallPanel({
             onClick={() => setFolhaDeAudio(true)}
           >
             <MusicaIcon size={20} />
+          </button>
+        )}
+
+        {!hasCamera && onLigarCamara && !semVoz && (
+          <button
+            type="button"
+            className={fraseDoSilencio ? "call-btn off bloqueado" : "call-btn off"}
+            data-tip={fraseDoSilencio ?? strings.call.cameraOn}
+            aria-label={strings.call.cameraOn}
+            aria-pressed={false}
+            {...(fraseDoSilencio ? { "aria-disabled": "true" as const, "aria-describedby": idDoSilencio } : {})}
+            onClick={() => {
+              if (fraseDoSilencio) return
+              onLigarCamara()
+            }}
+          >
+            <CameraIcon size={20} off />
           </button>
         )}
 

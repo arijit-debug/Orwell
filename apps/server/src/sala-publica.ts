@@ -685,6 +685,11 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
     return Math.min(this.#config.paginaBytes, PAGINA_PUBLICA_MAX_BYTES)
   }
 
+  /** How many members the room has, for the official entry in Explore (1.4.13). */
+  membros(): number {
+    return this.#totalDeMembros()
+  }
+
   /** Members of the room; until the cutover, with the old MLS room's (1.4.1). See `SQL_MEMBROS_COM_A_SALA_ANTIGA`. */
   #totalDeMembros(agora = Date.now()): number {
     if (this.salaAntigaAberta(agora)) {

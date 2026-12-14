@@ -305,7 +305,7 @@ export interface TransporteDeMedia {
      * reads and refuses when it exceeds the source cap, see `#orcamentoExcedido`
      * in `media.ts`.
      */
-    encodings?: { maxBitrate?: number }[]
+    encodings?: { maxBitrate?: number; maxFramerate?: number; scaleResolutionDownBy?: number }[]
     /**
      * What this producer is, for who created it.
      *
@@ -583,6 +583,35 @@ export const TECTO_POR_FONTE: Record<"camara" | "ecra", number> = {
   ecra: TECTO_DO_ECRA,
 }
 
+/**
+ * The camera in a group voice room (1.4.13): small frames, to keep the server output small.
+ *
+ * A room call sends each camera to everyone in it, so the output is
+ * `bitrate x people x cameras`. The sender caps itself: at most 854x480, 24 frames per
+ * second, 600 kbit/s, half the direct-call camera (`TECTO_DA_CAMARA`, 720p at 1.2 Mbit/s),
+ * which the server still accepts. Under load the browser lowers it further on its own
+ * (bandwidth estimation, and voice ahead of video, `prioridade.ts`). The server keeps its own
+ * limit of 4 cameras per call (`CAMARAS_POR_AMBITO`). The screen keeps its quality.
+ */
+export const TECTO_DA_CAMARA_NA_SALA = 600_000
+export const FPS_DA_CAMARA_NA_SALA = 24
+/** 854x480, by the long and the short side, so a portrait phone camera fits too. */
+export const LADOS_DA_CAMARA_NA_SALA = { longo: 854, curto: 480 } as const
+
+/** The encoding of a camera in a group voice room, for a track of this size (`getSettings()`). */
+export function codificacaoDaCamaraNaSala(tamanho: { width?: number | undefined; height?: number | undefined }): {
+  maxBitrate: number
+  maxFramerate: number
+  scaleResolutionDownBy: number
+} {
+  const { width, height } = tamanho
+  const escala =
+    width && height
+      ? Math.max(1, Math.max(width, height) / LADOS_DA_CAMARA_NA_SALA.longo, Math.min(width, height) / LADOS_DA_CAMARA_NA_SALA.curto)
+      : 1
+  return { maxBitrate: TECTO_DA_CAMARA_NA_SALA, maxFramerate: FPS_DA_CAMARA_NA_SALA, scaleResolutionDownBy: escala }
+}
+
 /** An incoming stream, already decrypted, and who it's from. */
 export interface FluxoRecebido {
   address: UserAddress
@@ -811,6 +840,9 @@ export class MotorSfu {
    */
   #geracao = 0
 
+  /** This call is in a group voice room: the camera is the small one (`codificacaoDaCamaraNaSala`, 1.4.13). */
+  #camaraNaSala = false
+
   constructor(private readonly deps: DependenciasDoMotorSfu) {
     // Someone's video decryption came back: their image needs a keyframe.
     deps.cifra.aoVoltarOVideo = (address) => this.#videoVoltou(address)
@@ -877,10 +909,11 @@ export class MotorSfu {
     ambito: string,
     faixa: MediaStreamTrack | null,
     camara: MediaStreamTrack | null = null,
-    opcoes: { tomar?: boolean } = {},
+    opcoes: { tomar?: boolean; camaraNaSala?: boolean } = {},
   ): Promise<void> {
     this.#canal = canal
     this.#ambito = ambito
+    this.#camaraNaSala = opcoes.camaraNaSala === true
     // This mount has a generation number, and it uses that number to know whether it still matters when it returns from each wait. See `#geracao`.
     const geracao = ++this.#geracao
     const aindaNesta = (): boolean => geracao === this.#geracao
@@ -1285,7 +1318,9 @@ export class MotorSfu {
           ? { codecOptions: { ...OPCOES_DA_MUSICA } }
           : opcoes.somDoEcra
             ? { codecOptions: { ...OPCOES_DO_SOM_DO_ECRA } }
-            : { encodings: [{ maxBitrate: opcoes.tectoDaImagem ?? TECTO_POR_FONTE[fonte] }] }),
+            : fonte === "camara" && this.#camaraNaSala
+              ? { encodings: [codificacaoDaCamaraNaSala(faixa.getSettings?.() ?? {})] }
+              : { encodings: [{ maxBitrate: opcoes.tectoDaImagem ?? TECTO_POR_FONTE[fonte] }] }),
       appData: { fonte },
       // Step 2. Synchronously: nothing here can wait, because after this line the handler creates the offer and the thread can go.
       onRtpSender: (nascido) => {

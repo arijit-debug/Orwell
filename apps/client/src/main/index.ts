@@ -108,7 +108,7 @@ import {
 } from "./ecra.js"
 import { CANAIS_DA_PERMISSAO_DE_MEDIA, criarPermissaoDeMedia } from "./permissao-de-media.js"
 import { preVisualizarLink } from "./link-preview.js"
-import { enderecoParaAbrirFora } from "./links-externos.js"
+import { correioDeOrwell, enderecoParaAbrirFora } from "./links-externos.js"
 import { ligarOverlayDeJogo } from "./overlay-janela.js"
 import { ligarSfu, type RegistarPedido } from "./sfu.js"
 import { DesktopVaultBackend, escreverInteiro } from "./vault-backend.js"
@@ -724,6 +724,9 @@ function createWindow(): BrowserWindow {
   window.webContents.on("will-navigate", (event, url) => {
     if (url === window.webContents.getURL()) return
     event.preventDefault()
+    // The "Apply" buttons of the "Join us" room (1.4.13): Orwell's address only, to the mail program.
+    const correio = correioDeOrwell(url)
+    if (correio) void shell.openExternal(correio)
   })
 
   /*

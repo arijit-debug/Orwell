@@ -136,3 +136,64 @@ describe("Explore screen (T48-T51)", () => {
     expect(screen.getByText(strings.denunciar.enviada)).toBeTruthy()
   })
 })
+
+describe("the official community in Explore (1.4.13)", () => {
+  const OFICIAL = { canal: "!orwell:x", membros: 1234 }
+
+  it("is first, marked official, with its name, description and count; Join subscribes and then opens it", async () => {
+    const onEntrarNoOficial = vi.fn(async () => {})
+    const onAbrir = vi.fn()
+    await act(async () => {
+      render(
+        <Explorar
+          explore={ponte(LISTA, { index: vi.fn(async () => ({ listings: LISTA, rejected: 0, oficial: OFICIAL })) })}
+          isMember={() => false}
+          onOpen={onAbrir}
+          onEntrarNoOficial={onEntrarNoOficial}
+        />,
+      )
+    })
+    const cartoes = [...document.querySelectorAll(".marketplace-grid > li")]
+    expect(cartoes[0]?.classList.contains("explorar-oficial")).toBe(true)
+    const oficial = cartoes[0] as HTMLElement
+    expect(oficial.textContent).toContain("Orwell")
+    expect(oficial.textContent).toContain(strings.explore.oficialDescricao)
+    expect(oficial.textContent).toContain("Cerca de 1234 membros")
+    expect(oficial.querySelector(".selo-oficial")).not.toBeNull()
+    // No report for it: the server is its authority.
+    expect(oficial.textContent).not.toContain(strings.explore.report)
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: `${strings.explore.join} Orwell` }))
+    })
+    expect(onEntrarNoOficial).toHaveBeenCalledTimes(1)
+    expect(onAbrir).toHaveBeenCalledWith(OFICIAL.canal)
+  })
+
+  it("already a member: Open", async () => {
+    const onAbrir = vi.fn()
+    await act(async () => {
+      render(
+        <Explorar
+          explore={ponte([], { index: vi.fn(async () => ({ listings: [], rejected: 0, oficial: OFICIAL })) })}
+          isMember={(c) => c === OFICIAL.canal}
+          onOpen={onAbrir}
+          onEntrarNoOficial={vi.fn(async () => {})}
+        />,
+      )
+    })
+    fireEvent.click(screen.getByRole("button", { name: `${strings.explore.open} Orwell` }))
+    expect(onAbrir).toHaveBeenCalledWith(OFICIAL.canal)
+    // With no other listing, the empty line still says communities are private.
+    expect(document.body.textContent).toContain(strings.explore.emptyBody)
+  })
+
+  it("a server without it, or a host that cannot join it: no official card", async () => {
+    await abrir(ponte(LISTA))
+    expect(document.querySelector(".explorar-oficial")).toBeNull()
+    cleanup()
+    await act(async () => {
+      render(<Explorar explore={ponte(LISTA, { index: vi.fn(async () => ({ listings: LISTA, rejected: 0, oficial: OFICIAL })) })} isMember={() => false} onOpen={vi.fn()} />)
+    })
+    expect(document.querySelector(".explorar-oficial")).toBeNull()
+  })
+})

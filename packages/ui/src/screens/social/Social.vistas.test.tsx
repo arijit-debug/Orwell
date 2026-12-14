@@ -64,7 +64,21 @@ function Harness({ feed, messages }: { feed: ChatMessage[]; messages?: ChatMessa
 const DOZE = Array.from({ length: 12 }, (_, i) => post(`p${i}`, i % 2 === 0 ? "@ana:s" : "@rui:s", `Texto ${i}`, i + 1))
 
 describe("Social: the view switcher", () => {
-  it("opens in Focus by default, with the newest post selected", () => {
+  it("opens in Grid by default, with no stored choice (1.4.13)", () => {
+    render(<Harness feed={DOZE} />)
+    expect(screen.getByRole("radio", { name: strings.feed.grelha }).getAttribute("aria-checked")).toBe("true")
+    expect(screen.getByRole("list", { name: strings.feed.grelha })).toBeTruthy()
+  })
+
+  it("opening a tile shows the post in Focus, and the stored choice stays untouched", () => {
+    render(<Harness feed={DOZE} />)
+    fireEvent.click(screen.getByRole("button", { name: strings.feed.abrir("Rui", "Texto 1") }))
+    expect(screen.getByRole("radio", { name: strings.feed.foco }).getAttribute("aria-checked")).toBe("true")
+    expect(localStorage.getItem(chaveDaVista("@me:s"))).toBeNull()
+  })
+
+  it("a stored Focus still wins over the Grid default", () => {
+    localStorage.setItem(chaveDaVista("@me:s"), "foco")
     render(<Harness feed={DOZE} />)
     expect(screen.getByRole("radio", { name: strings.feed.foco }).getAttribute("aria-checked")).toBe("true")
     const foco = screen.getByRole("article", { name: /Texto 0/ })
@@ -103,6 +117,8 @@ describe("Social: the view switcher", () => {
 })
 
 describe("Social: Focus view", () => {
+  beforeEach(() => localStorage.setItem(chaveDaVista("@me:s"), "foco"))
+
   it("shows the next eight posts in the filmstrip, and a click selects one", () => {
     render(<Harness feed={DOZE} />)
     const faixa = screen.getByRole("list", { name: strings.feed.proximasDosAmigos })

@@ -97,6 +97,14 @@ describe("public room: signed events", () => {
     const grande = mensagem("x".repeat(15_000))
     grande.attachments = [{ name: "a.png", mediaType: "image/png", inline: `data:image/png;base64,${"A".repeat(EVENTO_PUBLICO_MAX_BYTES)}` }]
     expect(() => assinarEventoPublico(ana, corpo(ana, grande))).toThrow("public-event-too-large")
+    // The error carries the cap, so the app can say the limit (1.4.13).
+    let detalhe: unknown
+    try {
+      assinarEventoPublico(ana, corpo(ana, grande))
+    } catch (erro) {
+      detalhe = (erro as Error).cause
+    }
+    expect(detalhe).toEqual({ max: EVENTO_PUBLICO_MAX_BYTES })
     const pequeno = assinarEventoPublico(ana, corpo(ana, mensagem("olá")))
     expect(await verificarEventoPublico(pequeno, { maxBytes: 64 })).toEqual({ ok: false, razao: "grande" })
   })

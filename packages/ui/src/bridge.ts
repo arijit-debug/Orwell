@@ -2418,7 +2418,8 @@ export interface InviteLinkInfo {
 
 export interface ExploreBridge {
   available: () => Promise<boolean>
-  index: () => Promise<{ listings: ExploreListing[]; rejected: number }>
+  /** `oficial` (1.4.13): the server's public community, pinned first; not a signed listing. Absent on older servers. */
+  index: () => Promise<{ listings: ExploreListing[]; rejected: number; oficial?: { canal: string; membros: number } }>
   /** Joins at once, by the listing's invite link. Returns the channel. */
   join: (listing: ExploreListing) => Promise<string>
   canManage: (channel: string) => Promise<boolean>

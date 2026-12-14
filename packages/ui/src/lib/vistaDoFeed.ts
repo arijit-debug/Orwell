@@ -13,7 +13,8 @@
 export const VISTAS_DO_FEED = ["foco", "grelha", "lista"] as const
 export type VistaDoFeed = (typeof VISTAS_DO_FEED)[number]
 
-export const VISTA_POR_OMISSAO: VistaDoFeed = "foco"
+/** Grid since 1.4.13; a stored choice still wins. */
+export const VISTA_POR_OMISSAO: VistaDoFeed = "grelha"
 
 export function chaveDaVista(conta: string): string {
   return `orwell:feed:vista:${conta}`

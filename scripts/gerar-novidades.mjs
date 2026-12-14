@@ -97,6 +97,8 @@ const ESTILO = `
 .novidades .tipo-nova { color: var(--presenca); }
 .novidades .tipo-melhoria { color: var(--accent); }
 .novidades .tipo-fix { color: var(--rosa); }
+.novidades .todas { margin: 14px 0 0; font-size: 13px; }
+.novidades .todas a { color: var(--accent); }
 @media (max-width: 480px) { .novidades li { flex-direction: column; gap: 2px; } .novidades .tipo { width: auto; } }
 `.trim()
 
@@ -112,9 +114,17 @@ function validarItem(item, versao) {
   return item
 }
 
-/** The content: the style and the article. Most recent first, in JSON order. */
+/** Every older version, on the public repository (the app shows only the newest). */
+export const TODAS_AS_VERSOES = "https://github.com/magnuslab-sudo/Orwell/releases"
+
+/**
+ * The content: the style and the article. Since 1.4.13 only the NEWEST version
+ * (the first JSON entry), then a link to all releases on GitHub. The JSON keeps
+ * the whole history; every entry is still validated, so a broken old note fails here.
+ */
 export function gerarMiolo(novidades, raiz) {
-  const seccoes = novidades.map((entrada) => {
+  for (const entrada of novidades) entrada.itens.forEach((item) => validarItem(item, entrada.versao))
+  const seccoes = novidades.slice(0, 1).map((entrada) => {
     const itens = entrada.itens
       .map((item) => validarItem(item, entrada.versao))
       .map((item, i) => ({ item, i }))
@@ -137,6 +147,7 @@ export function gerarMiolo(novidades, raiz) {
     `  <h1>Release notes</h1>`,
     `  <p class="subtitulo">${escapar(subtitulo(raiz))}</p>`,
     ...seccoes,
+    `  <p class="todas"><a href="${TODAS_AS_VERSOES}" target="_blank" rel="noopener noreferrer">All releases</a></p>`,
     `</article>`,
   ].join("\n")
 }

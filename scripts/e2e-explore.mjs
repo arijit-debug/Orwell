@@ -10,7 +10,7 @@
  *     and presses Join: it is a member at once (the community is in its list).
  *  2. Layout of the Explore screen at 1280, 390 and 320 px: no horizontal page scroll and no
  *     element of the screen wider than the window.
- *  3. Phone (390 px): the Explore tab, and the switch Explore | Marketplace goes both ways.
+ *  3. Phone (390 px, 1.4.13): the Explore tab with no switch; Tu > Marketplace, and back to Tu.
  *  4. Chromium only, two real tabs of the same profile: tab B waits, takes over, and its
  *     Explore shows the listing as already joined ("Abrir").
  * At the end Ana comes back and counts the members: herself and one per engine.
@@ -90,7 +90,7 @@ const cartao = (page) => page.locator(".explorar-cartao", { has: page.getByRole(
 async function abrirExplorar(page) {
   const telemovel = (await page.locator(".app.telemovel").count()) > 0
   if (telemovel) await page.locator(".separadores").getByRole("button", { name: "Explorar", exact: true }).click({ timeout: 10_000 })
-  else await page.getByRole("button", { name: "Explorar", exact: true }).first().click({ timeout: 10_000 })
+  else await page.getByRole("button", { name: "Explorar comunidades", exact: true }).first().click({ timeout: 10_000 })
   await page.locator(".marketplace-main").first().waitFor({ timeout: 15_000 })
 }
 
@@ -143,7 +143,7 @@ try {
       await page.getByRole("button", { name: "Configurações", exact: true }).first().waitFor({ timeout: 90_000 })
 
       // 1. Explore, the listing, Join.
-      await page.getByRole("button", { name: "Explorar", exact: true }).first().waitFor({ timeout: 30_000 })
+      await page.getByRole("button", { name: "Explorar comunidades", exact: true }).first().waitFor({ timeout: 30_000 })
       await abrirExplorar(page)
       const visto = await cartao(page).waitFor({ timeout: 30_000 }).then(() => true, () => false)
       check(`${motor}: o Explorar mostra a comunidade da Ana`, visto)
@@ -174,16 +174,32 @@ try {
           `scrollWidth ${medida.rolagem}, janela ${medida.largura}; ${medida.largos.join("; ")}`,
         )
         await page.screenshot({ path: join(CAPTURAS, `explore-${motor}-${largura}.png`), fullPage: true })
+        // 1.4.13: on a computer Explore is its own page, as the Marketplace: no channel column
+        // ("Settings", "Add friends") on its left, and the page starts right after the rail.
+        if (largura === 1280) {
+          const coluna = await page.locator("aside.sidebar").count()
+          const [rail, pagina] = [await page.locator(".rail").first().boundingBox(), await page.locator("main.marketplace-main").first().boundingBox()]
+          check(`${motor} 1280px: sem coluna dos canais ao lado do Explorar`, coluna === 0, String(coluna))
+          check(`${motor} 1280px: o Explorar começa logo a seguir ao carril`, rail !== null && pagina !== null && pagina.x - (rail.x + rail.width) < 2, JSON.stringify({ rail, pagina }))
+        }
 
-        // 3. The phone switch, both ways (390 only).
+        // 3. The phone (390 only, 1.4.13): Explore is its own tab, with no switch; the Marketplace is an entry of Tu.
         if (largura === 390) {
-          const troca = page.locator(".troca-explorar")
-          check(`${motor} 390px: a troca Explorar | Marketplace está no ecrã`, await troca.isVisible().catch(() => false))
-          await troca.getByRole("tab", { name: "Marketplace", exact: true }).click({ timeout: 10_000 })
-          const noMarketplace = await until(async () => (await page.locator(".troca-explorar [role=tab][aria-selected=true]").innerText()) === "Marketplace", 10_000)
-          check(`${motor} 390px: a troca leva ao Marketplace`, noMarketplace && (await page.locator(".explorar-cartao").count()) === 0)
-          await page.locator(".troca-explorar").getByRole("tab", { name: "Explorar", exact: true }).click({ timeout: 10_000 })
-          check(`${motor} 390px: e volta ao Explorar`, await cartao(page).waitFor({ timeout: 15_000 }).then(() => true, () => false))
+          check(`${motor} 390px: sem troca Explorar | Marketplace`, (await page.locator(".troca-explorar, [role=tablist][aria-label='Explorar ou Marketplace']").count()) === 0)
+          const separadores = page.locator("nav.separadores")
+          check(
+            `${motor} 390px: cinco separadores, o segundo é Explorar`,
+            JSON.stringify(await separadores.getByRole("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")))) ===
+              JSON.stringify(["Comunidades", "Explorar", "Mensagens", "Amigos", "Tu"]),
+          )
+          await separadores.getByRole("button", { name: "Tu", exact: true }).click({ timeout: 10_000 })
+          await page.locator(".menu-do-tu-lista").getByRole("button", { name: "Marketplace", exact: true }).click({ timeout: 10_000 })
+          const noMarketplace = await page.getByRole("heading", { level: 1, name: "Marketplace" }).waitFor({ timeout: 10_000 }).then(() => true, () => false)
+          check(`${motor} 390px: o Tu abre o Marketplace`, noMarketplace && (await page.locator(".explorar-cartao").count()) === 0)
+          await page.locator(".ecra-empurrado").getByRole("button", { name: "Voltar", exact: true }).first().click({ timeout: 10_000 })
+          check(`${motor} 390px: e Voltar regressa ao Tu`, await page.locator(".menu-do-tu-lista").waitFor({ timeout: 10_000 }).then(() => true, () => false))
+          await separadores.getByRole("button", { name: "Explorar", exact: true }).click({ timeout: 10_000 })
+          check(`${motor} 390px: e o separador Explorar volta ao Explorar`, await cartao(page).waitFor({ timeout: 15_000 }).then(() => true, () => false))
         }
       }
       check(`${motor}: nenhum erro na página`, erros.length === 0, erros.slice(0, 3).join(" | "))

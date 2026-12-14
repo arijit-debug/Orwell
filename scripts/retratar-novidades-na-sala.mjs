@@ -107,7 +107,8 @@ await page.evaluate(() => window.__ligar())
 await page.waitForTimeout(200)
 await page.locator(".channel-row button").first().click()
 await page.waitForSelector(".room-row", { timeout: 10_000 })
-await page.locator(".room-row", { hasText: "anúncios" }).first().click()
+// The app opens in English (the default since 1.4.10): the official room is shown as "announcements".
+await page.locator(".room-row", { hasText: "announcements" }).first().click()
 await page.waitForSelector(".notas-de-versao", { timeout: 10_000 })
 await page.evaluate(() => document.fonts.ready)
 await page.waitForTimeout(400)
@@ -122,21 +123,24 @@ const m = await page.evaluate(() => {
     subtitulo: sombra?.querySelector(".subtitulo")?.textContent,
     seccoes: sombra?.querySelectorAll(".versao").length ?? 0,
     primeira: sombra?.querySelector(".versao .numero")?.textContent,
+    todas: [...(sombra?.querySelectorAll("a") ?? [])].map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("target")]),
     rola: vista.scrollHeight > vista.clientHeight && getComputedStyle(vista).overflowY === "auto",
     dentro: caixa.left >= main.left - 0.5 && caixa.right <= main.right + 0.5 && caixa.bottom <= main.bottom + 0.5,
     composer: document.querySelector(".chat-composer") !== null,
     trancada: document.querySelector(".chat-escrita-trancada")?.textContent ?? "",
-    fundo: getComputedStyle(sombra.querySelector(".versao")).backgroundColor,
+    // The page has no background of its own: the text colour is var(--texto) from the document (a dark skin gives light text, never the default black).
+    fundo: getComputedStyle(sombra.querySelector(".novidades")).color,
     pagina: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }
 })
 
 check("sem erros na página", erros.length === 0, erros.join(" | "))
-check("o título e o subtítulo", m.titulo === "Release notes" && /^Orwell versão \S+ \d+\.\d+$/.test(m.subtitulo ?? ""), `${m.titulo} / ${m.subtitulo}`)
-check("uma secção por versão, a mais recente em cima", m.seccoes >= 2 && m.primeira !== undefined, `${m.seccoes} secções, primeira ${m.primeira}`)
+check("o título e o subtítulo", m.titulo === "Release notes" && /^Orwell version \S+ \d+\.\d+$/.test(m.subtitulo ?? ""), `${m.titulo} / ${m.subtitulo}`)
+check("só a versão mais recente (1.4.13)", m.seccoes === 1 && m.primeira !== undefined, `${m.seccoes} secções, primeira ${m.primeira}`)
+check('depois, "All releases" para o GitHub numa janela nova', JSON.stringify(m.todas) === JSON.stringify([["All releases", "https://github.com/magnuslab-sudo/Orwell/releases", "_blank"]]), JSON.stringify(m.todas))
 check("a página rola dentro da área da conversa", m.rola && m.dentro)
 check("sem barra de escrita, com a frase de só ler", !m.composer && m.trancada.length > 0, m.trancada)
-check("os tokens da pele chegam dentro da sombra", m.fundo !== "rgba(0, 0, 0, 0)", m.fundo)
+check("os tokens da pele chegam dentro da sombra", m.fundo !== "" && m.fundo !== "rgb(0, 0, 0)", m.fundo)
 check("a página não rola de lado", m.pagina <= 0, String(m.pagina))
 
 await page.screenshot({ path: join(CAPTURAS, "novidades-na-sala-1280.png") })

@@ -11,6 +11,8 @@ import {
   type ProdutorDeMedia,
   type SinalizacaoSfu,
   type TransporteDeMedia,
+  TECTO_DA_CAMARA_NA_SALA,
+  codificacaoDaCamaraNaSala,
 } from "./call-sfu.js"
 import { CifraDeMedia, type MaterialDeChave } from "./media-sframe.js"
 
@@ -1327,6 +1329,25 @@ describe("a câmara e o ecrã", () => {
     // The cap goes in ENCODING not in codec, which is where VP8 states it, and it
     // is the number the server reads and rejects when it exceeds.
     expect(dispositivo.transportes[0]!.codificacoes).toEqual([[{ maxBitrate: TECTO_DA_CAMARA }]])
+  })
+
+  it("in a group voice room the camera is capped at 480p, 24 fps and 600 kbit/s (1.4.13)", async () => {
+    const { motor, dispositivo } = montar()
+    const camara = { kind: "video", enabled: true, stop: () => {}, getSettings: () => ({ width: 1280, height: 720 }) } as unknown as MediaStreamTrack
+    await motor.entrar("#c:s", "a".repeat(43), faixa(), camara, { camaraNaSala: true })
+    // 720 / 480 = 1.5: whatever the camera gives, the encoder sends at most 480 lines.
+    expect(dispositivo.transportes[0]!.codificacoes).toEqual([[{ maxBitrate: TECTO_DA_CAMARA_NA_SALA, maxFramerate: 24, scaleResolutionDownBy: 1.5 }]])
+    expect(TECTO_DA_CAMARA_NA_SALA).toBeLessThanOrEqual(700_000)
+    expect(TECTO_DA_CAMARA_NA_SALA).toBeGreaterThanOrEqual(500_000)
+  })
+
+  it("a camera already at 480 lines or less is not scaled; with no size, scale stays 1", () => {
+    expect(codificacaoDaCamaraNaSala({ width: 854, height: 480 })).toEqual({ maxBitrate: TECTO_DA_CAMARA_NA_SALA, maxFramerate: 24, scaleResolutionDownBy: 1 })
+    expect(codificacaoDaCamaraNaSala({ width: 640, height: 360 }).scaleResolutionDownBy).toBe(1)
+    expect(codificacaoDaCamaraNaSala({}).scaleResolutionDownBy).toBe(1)
+    // A portrait phone camera: long side against 854, short side against 480 (720/480 = 1.5).
+    expect(codificacaoDaCamaraNaSala({ width: 720, height: 1280 }).scaleResolutionDownBy).toBe(1.5)
+    expect(codificacaoDaCamaraNaSala({ width: 1920, height: 1080 }).scaleResolutionDownBy).toBe(2.25)
   })
 
   it("não tenta a câmara contra um servidor que só encaminha voz", async () => {

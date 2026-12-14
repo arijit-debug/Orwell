@@ -8,6 +8,7 @@ import { strings, traduzirErro } from "../../strings.js"
 import { TextoDeErro } from "../../components/TextoDeErro.js"
 import type { ChannelRole } from "../../bridge.js"
 import { EscolhaDeQuemEscreve } from "./QuemEscreve.js"
+import { LAYOUT_DE_VAGAS, NOME_DA_SALA_DE_VAGAS } from "../../lib/oficial.js"
 
 /**
  * Create a room inside a channel.
@@ -32,6 +33,7 @@ export function NewRoom({
   semVotacoes = false,
   feedPublico = false,
   semFeed = false,
+  comVagas = false,
 }: {
   onSubmit: (next: {
     room: string
@@ -75,6 +77,13 @@ export function NewRoom({
   semVotacoes?: boolean | undefined
   feedPublico?: boolean | undefined
   semFeed?: boolean | undefined
+  /**
+   * The "Join us" type (1.4.13): the volunteer roles page, offered in the official
+   * community only (`ehSalaDeVagas`). A text room with `layout: "vagas"`, born
+   * read-only for everyone: an older app reads a text room, and with no one
+   * allowed to write it stays an empty room there, never a chat.
+   */
+  comVagas?: boolean | undefined
 }): React.JSX.Element {
   const heading = useId()
   const [name, setName] = useState("")
@@ -91,7 +100,7 @@ export function NewRoom({
    * Here at the top it is a single choice because for whoever creates the room,
    * it is a single choice: nobody wants to decide twice what the room is.
    */
-  const [escolha, setEscolha] = useState<"text" | "voice" | "tickets" | "polls" | "feed">("text")
+  const [escolha, setEscolha] = useState<"text" | "voice" | "tickets" | "polls" | "feed" | "vagas">("text")
   const kind = escolha === "voice" ? "voice" : "text"
   /** "AFK room": voice room only. See `SalaAfk` in the protocol. */
   const [afk, setAfk] = useState(false)
@@ -131,6 +140,8 @@ export function NewRoom({
       ...(escolha === "polls" ? { layout: "polls" } : {}),
       // A feed room (slice J): a text room drawn as a feed. Older clients read a text room.
       ...(escolha === "feed" ? { layout: "feed" } : {}),
+      // Read-only for everyone, and not a choice: nobody writes on the roles page. Admins keep writing, as always.
+      ...(escolha === "vagas" ? { layout: LAYOUT_DE_VAGAS, ...(cargos !== undefined ? { soLeitura: { soLeitura: true, quemEscreve: [] } } : {}) } : {}),
       ...(escolha === "voice" && afk && minutosAfk !== undefined ? { afk: { minutos: minutosAfk } } : {}),
       ...((escolha === "text" || escolha === "polls" || escolha === "feed") && cargos !== undefined && soLeitura.soLeitura ? { soLeitura } : {}),
       ...(privada !== undefined ? { privada: eprivada } : {}),
@@ -234,6 +245,20 @@ export function NewRoom({
                 {strings.newRoom.kindPolls}
               </Button>
             )}
+            {comVagas && (
+              <Button
+                type="button"
+                ariaLabel={strings.newRoom.kindVagas}
+                variant={escolha === "vagas" ? "primary" : "ghost"}
+                onClick={() => {
+                  setEscolha("vagas")
+                  // The name that also finds the room in an app that only knows it by name.
+                  if (!name.trim()) setName(NOME_DA_SALA_DE_VAGAS)
+                }}
+              >
+                {strings.newRoom.kindVagas}
+              </Button>
+            )}
             {!semFeed && (
               <Button
                 type="button"
@@ -257,6 +282,7 @@ export function NewRoom({
         )}
         {escolha === "tickets" && <p className="hint">{strings.newRoom.ticketsNote}</p>}
         {escolha === "polls" && <p className="hint">{strings.newRoom.pollsNote}</p>}
+        {escolha === "vagas" && <p className="hint">{strings.newRoom.vagasNote}</p>}
         {escolha === "feed" && <p className="hint">{feedPublico ? strings.feed.publicRoomNotice : strings.newRoom.feedNote}</p>}
         {escolha === "voice" && minutosAfk !== undefined && (
           <>

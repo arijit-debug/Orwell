@@ -1,3 +1,4 @@
+import { EVENTO_PUBLICO_MAX_BYTES } from "@enclave/protocol"
 import { MAX_SEALED_BYTES } from "./session.js"
 
 /**
@@ -58,6 +59,21 @@ const RESERVA_ESTRUTURA = 4096
 export const PAYLOAD_MAX_CHARS = Math.floor(MAX_SEALED_BYTES / 4) * 3 - RESERVA_ESTRUTURA
 
 /**
+ * Room for the room's draft in ONE signed event of the official community
+ * (1.4.13): the payload's own bytes, as UTF-8 of the canonical body.
+ *
+ * A public post is not an MLS message. It goes in clear and signed, and the
+ * whole body is capped at `EVENTO_PUBLICO_MAX_BYTES` (96 KiB), about a
+ * seventieth of `PAYLOAD_MAX_CHARS`. A composer that budgets a photo against
+ * the MLS frame makes a post every server refuses (1.4.12). The reserve holds
+ * the envelope (`v`, `canal`, `autor`, `ap`, `n`, `em`, `k`) and the fields
+ * of the post around its text and photos: id, room, time, and each
+ * attachment's keys and name.
+ */
+const PUBLIC_EVENT_RESERVE = 2048
+export const PUBLIC_POST_PAYLOAD_MAX_BYTES = EVENTO_PUBLICO_MAX_BYTES - PUBLIC_EVENT_RESERVE
+
+/**
  * The exact length of a file data URL, without building it.
  *
  * `data:` + type + `;base64,` + base64 of bytes. Computing this before reading
@@ -79,11 +95,14 @@ export function caracteresDeDataUrl(bytes: number, mediaType: string): number {
  * Returns the smaller of the two caps, because failing either one is failure:
  * the schema cap, which would reject the attachment on validation, and the frame
  * cap, which the server would reject by closing the connection.
+ *
+ * `cap` is the payload cap of where the message goes: the MLS frame by
+ * default, `PUBLIC_POST_PAYLOAD_MAX_BYTES` for a post in the official community.
  */
-export function bytesQueAindaCabem(ocupado: number, mediaType: string): number {
+export function bytesQueAindaCabem(ocupado: number, mediaType: string, cap: number = PAYLOAD_MAX_CHARS): number {
   const prefixo = "data:".length + mediaType.length + ";base64,".length
   const porEsquema = INLINE_MAX_CHARS - prefixo
-  const porMoldura = PAYLOAD_MAX_CHARS - ocupado - prefixo
+  const porMoldura = cap - ocupado - prefixo
   const base64 = Math.min(porEsquema, porMoldura)
   if (base64 <= 0) return 0
   // Base64 moves in groups of four characters per three bytes. Rounding down to

@@ -31,10 +31,25 @@ export function lerOrdem(valor: string | undefined): string[] {
   return [...new Set(valor.split(" ").filter((chave) => chave.length > 0))]
 }
 
-/** The communities in the person's order; those with no place keep the core's order, after the others. */
-export function ordenarComunidades(comunidades: readonly string[], valor: string | undefined): string[] {
+/**
+ * The communities in the person's order; those with no place keep the core's order, after the others.
+ *
+ * With no order stored, the official community (`oficial`, the one the server
+ * announces as common) comes first (1.4.13). Once the person
+ * reorders the rail, the stored order is the only order, the official
+ * community included: it is a preference of the account, so this holds on
+ * every device of the account.
+ */
+export function ordenarComunidades(
+  comunidades: readonly string[],
+  valor: string | undefined,
+  oficial: string | null = null,
+): string[] {
   const ordem = lerOrdem(valor)
-  if (ordem.length === 0) return [...comunidades]
+  if (ordem.length === 0) {
+    if (oficial === null || !comunidades.includes(oficial)) return [...comunidades]
+    return [oficial, ...comunidades.filter((canal) => canal !== oficial)]
+  }
   const posicao = new Map(ordem.map((chave, indice) => [chave, indice]))
   const comLugar: { canal: string; lugar: number }[] = []
   const semLugar: string[] = []

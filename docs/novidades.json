@@ -1,5 +1,84 @@
 [
   {
+    "versao": "1.4.13",
+    "nome": "Verbum",
+    "data": "2026-12-14",
+    "itens": [
+      {
+        "tipo": "nova",
+        "texto": "Group voice rooms have a camera button. Video goes at 480p (24 fps, up to 600 kbit/s), shows in small tiles and never opens in full screen. Up to 4 cameras per call."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Join us: a new room in the official Orwell community lists the roles where you can help, and how to apply."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Explore has its own button on the rail and its own tab on phones. The official community is the first entry in Explore, marked as official."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "On a computer, Explore uses the full width, with no channel column beside it."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Before a community goes public in Explore, the founder or administrator reads what becomes public and the content rule (no sexual content), and ticks a box to confirm."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "On phones with Explore, the Marketplace is in You."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "With no community yet, the empty screen offers Explore communities and Create community."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "The official community comes first on the communities rail until you reorder the rail."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Polls: the 5-day account age applies only in the official community. In other communities every member can vote at once."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "The new-account notice opens a list of each limit and when it ends."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Release notes in the app show the newest version, with a link to all releases on GitHub."
+      },
+      {
+        "tipo": "fix",
+        "texto": "On a computer, the notifications offer is a banner under the conversation header. It never covers Invite."
+      },
+      {
+        "tipo": "fix",
+        "texto": "A volume you set for a person in a call stays when you move to another room or screen (GitHub issue #9)."
+      },
+      {
+        "tipo": "fix",
+        "texto": "On a profile's Posts tab, photo and video posts show their thumbnail. Videos used to show only a dark card with the caption."
+      },
+      {
+        "tipo": "fix",
+        "texto": "Photos in feed rooms of the official community now fit the size of a public post, so the post goes through."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "The friends feed and feed rooms open in the Grid view, unless you already chose a view."
+      },
+      {
+        "tipo": "fix",
+        "texto": "In the Aurora theme, feed views keep the same spacing as in the Dark theme."
+      },
+      {
+        "tipo": "fix",
+        "texto": "When a call is too big for screen sharing, the note now gives the limit correctly: more than 6 people, not 6 or more."
+      }
+    ]
+  },
+  {
     "versao": "1.4.12",
     "nome": "Verbum",
     "data": "2026-12-11",

@@ -439,6 +439,48 @@
   color: var(--danger);
 }
 
+/*
+ * "Turn on notifications" on a computer (1.4.13): a banner at the top of the
+ * conversation, under its header, not a card in the corner. The corner is where
+ * the member panel keeps "Invite…", and a new founder's first job is to invite.
+ * Centred in the window, at most 520 px wide: between the column of communities
+ * (312 px) and the member panel at 1280 px and wider. Nothing else moves.
+ */
+.app:not(.telemovel) ~ .cartao-de-avisos,
+.app:not(.telemovel) .cartao-de-avisos {
+  top: calc(48px + var(--space-3));
+  bottom: auto;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 2 * var(--space-4)));
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+}
+
+.app:not(.telemovel) ~ .cartao-de-avisos .cartao-aparelho-novo-cabeca,
+.app:not(.telemovel) .cartao-de-avisos .cartao-aparelho-novo-cabeca,
+.app:not(.telemovel) ~ .cartao-de-avisos .field-note,
+.app:not(.telemovel) .cartao-de-avisos .field-note {
+  grid-column: 1;
+}
+
+.app:not(.telemovel) ~ .cartao-de-avisos .cartao-aparelho-novo-botoes,
+.app:not(.telemovel) .cartao-de-avisos .cartao-aparelho-novo-botoes {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+}
+
+.app:not(.telemovel) ~ .cartao-de-avisos .cartao-aparelho-novo-icone,
+.app:not(.telemovel) .cartao-de-avisos .cartao-aparelho-novo-icone {
+  width: 32px;
+  height: 32px;
+}
+
 /* On the phone, above the bar of tabs. */
 .app.telemovel ~ .cartao-aparelho-novo,
 .app.telemovel .cartao-aparelho-novo {

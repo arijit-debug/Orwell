@@ -100,3 +100,31 @@ export function ehCanalOficial(
   if (!channel || !commonRoom) return false
   return channel === commonRoom
 }
+
+/**
+ * The layout of the volunteer roles room (1.4.13): `channel.meta.layout` of a
+ * text room the founder of the official community makes with "Join us" in New
+ * room. An older app does not know it and reads a text room (`RoomGlyph`).
+ */
+export const LAYOUT_DE_VAGAS = "vagas"
+
+/** The room's name, as New room suggests it and as people read it. With a space: the identifier is the plumbing, never shown. */
+export const NOME_DA_SALA_DE_VAGAS = "Join us"
+
+/** The names the room can have without the layout, as the release notes room is known by name. "join-us" too, as a name is also written. */
+export const NOMES_DA_SALA_DE_VAGAS: readonly string[] = ["join us", "join-us"]
+
+/**
+ * Is this room the "Join us" room? Text only, by layout or by name.
+ *
+ * The room only, and the channel is the caller's: like `ehSalaDeAnuncios`, it
+ * counts only in the official channel (`ehCanalOficial`). Anywhere else the same
+ * name and layout are a normal room, so nobody gets a page in Orwell's voice
+ * by copying them.
+ */
+export function ehSalaDeVagas(sala: { kind: "text" | "voice"; name: string; layout?: string | undefined }): boolean {
+  if (sala.kind !== "text") return false
+  if (sala.layout === LAYOUT_DE_VAGAS) return true
+  const normal = sala.name.toLowerCase().trim().replace(/\s+/g, " ")
+  return NOMES_DA_SALA_DE_VAGAS.includes(normal)
+}

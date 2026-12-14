@@ -40,8 +40,9 @@ the code, mostly in Portuguese.
    another.
 3. **Forward secrecy and post-compromise security** for keys in transit. A
    removed member reads nothing from the next epoch on.
-4. **Post-quantum key exchange** for new sessions: the default suite is
-   `MLS_256_XWING_CHACHA20POLY1305_SHA512_Ed25519` (`packages/crypto/src/suite.ts`).
+4. **Post-quantum key exchange**: every MLS group uses the hybrid X-Wing suite
+   `MLS_256_XWING_CHACHA20POLY1305_SHA512_Ed25519` (`packages/crypto/src/suite.ts`),
+   X25519 combined with ML-KEM-768. Since 1.4.12 it is the only suite a client offers.
 5. **Opaque channel addresses.** The database does not name who talks to whom or
    what a room is called.
 6. **No identity data.** An account is a hash of a key. No name, email, phone or
@@ -1592,8 +1593,9 @@ Every device verifies each listing before showing it; a changed listing is dropp
 - **Redaction is a request.** Nothing erases bytes from someone else's disk.
 - **Local history is protected only by the vault**, as strong as the passphrase
   or OS store behind it.
-- **Post-quantum protection covers new sessions only**, not anything exchanged
-  under the classical fallback suite.
+- **Older devices may still advertise a classical suite.** Leaves from before
+  1.4.12 also list the X25519-only suite, but they support X-Wing, the suite
+  their groups already use, and nothing selects the classical one.
 - **Live presence is relayed to channel-mates.** Memory only, no history, not
   federated. From 1.4.5 the members joined to the public common room count as
   channel-mates (offline when one leaves or is banned); invisible accounts are

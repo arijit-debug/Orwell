@@ -160,7 +160,7 @@ import { criarVigiaDasChamadas, type ChamadaPerdida } from "./lib/chamadasPerdid
 import { useAvisoDeAmigo } from "./components/AvisosDeAmigos.js"
 import { AvisoDoEnvioDaApp } from "./components/BarraDoHistorico.js"
 import { comentariosPorAtender, engagementOf } from "./screens/social/engagement.js"
-import { ehCanalOficial, ehSalaDeAnuncios, NOME_CANAL_OFICIAL } from "./lib/oficial.js"
+import { ehCanalOficial, ehSalaDeAnuncios, ehSalaDeVagas, NOME_CANAL_OFICIAL } from "./lib/oficial.js"
 import { corDosPapeis, hexDaCor } from "./lib/roleColours.js"
 import { rotuloDoFundador } from "./lib/fundador.js"
 import { CARGO_FUNDADOR as CARGO_FUNDADOR_UI, cargosParaMencionar, grupoDoMembro, tintaDoCargo } from "./lib/estiloDoCargo.js"
@@ -202,6 +202,9 @@ import { FaixaDoFicheiroContext } from "./components/FaixaDoFicheiro.js"
 import { activeAccountId, forgetAccountName, rememberAccountName } from "./lib/accountNames.js"
 import { CartaoDeAparelhoNovo } from "./components/CartaoDeAparelhoNovo.js"
 import { PropostaDeAvisos } from "./components/PropostaDeAvisos.js"
+import { LimitesDaContaNova } from "./components/LimitesDaContaNova.js"
+import { avisoDaNovaVotacao, regraDaIdadeNoCanal } from "./lib/idadeParaVotar.js"
+import type { ContaNovaNaPonte } from "./hooks/useContaNova.js"
 import { APARELHOS_MUDARAM, FICHEIRO_GUARDADO, ficheiroPorTratar, marcarFicheiroTratado } from "./lib/ficheiroDaConta.js"
 import { SalaDeFeed } from "./screens/social/SalaDeFeed.js"
 import { Social } from "./screens/social/Social.js"
@@ -1500,7 +1503,7 @@ function Shell({
   /** "Tu": the screen pushed over its list (Profile, Feed or Settings), and whether it is open. */
   const [tuAberto, setTuAberto] = useState(false)
   /** The screen "Tu" shows when its tab is chosen: the last one opened. */
-  const [ecraDoTu, setEcraDoTu] = useState<"perfil" | "social" | "config">("perfil")
+  const [ecraDoTu, setEcraDoTu] = useState<"perfil" | "social" | "config" | "marketplace">("perfil")
   /** Messages' open direct conversation, kept while Friends is on screen. */
   const directaGuardada = useRef<string | null>(null)
   /** Each tab's scroll positions, kept while another tab is on screen. */
@@ -1519,6 +1522,15 @@ function Shell({
    */
   /** Explore (1.4.9): drawn only when the host has it and the server announces it. */
   const [exploreOn, setExploreOn] = useState(false)
+  /** The sheet of new-account limits (1.4.13): what the bridge said at login, while it is open. */
+  const [limitesDaConta, setLimitesDaConta] = useState<ContaNovaNaPonte | null>(null)
+  const abrirLimitesRef = useRef<() => void>(() => {})
+  abrirLimitesRef.current = () => {
+    void bridge.session.contaNova?.().then((conta) => setLimitesDaConta(conta), () => {})
+  }
+  /** The same, for `setView`, which is stable. */
+  const exploreOnRef = useRef(exploreOn)
+  exploreOnRef.current = exploreOn
   /** The Marketplace tab to open on, once: Themes from the Settings line (1.4.11). Cleared when the person leaves. */
   const [abaDoMarketplace, setAbaDoMarketplace] = useState<"themes" | null>(null)
   const setView = useCallback(
@@ -1535,8 +1547,14 @@ function Shell({
       if (origem === "separador") return
       if (vista === "chat") setConversaNoTelemovel(true)
       else if (vista === "pessoas") setSeparadorEscolhido("amigos")
-      // The Marketplace is a list of its own: nothing to push over it.
-      else if (vista !== "marketplace" && vista !== "explorar") setTuAberto(true)
+      /*
+        Explore is a list of its own: nothing to push over it. The Marketplace is
+        one too while it has its own tab; with Explore on the server it is a
+        screen of "Tu" (1.4.13), pushed over that list.
+      */
+      else if (vista === "marketplace") {
+        if (exploreOnRef.current) setTuAberto(true)
+      } else if (vista !== "explorar") setTuAberto(true)
     },
     [fecharPessoa],
   )
@@ -1564,9 +1582,9 @@ function Shell({
   const separador: Separador =
     view === "chat"
       ? "comunidades"
-      : view === "explorar" || (view === "marketplace" && exploreOn)
+      : view === "explorar"
         ? "explorar"
-        : view === "marketplace"
+        : view === "marketplace" && !exploreOn
         ? "marketplace"
         : view === "pessoas"
         ? directa !== null || separadorEscolhido === "mensagens"
@@ -1626,8 +1644,8 @@ function Shell({
 
   /* "Tu" opens on the last of its screens. */
   useEffect(() => {
-    if (view === "perfil" || view === "social" || view === "config") setEcraDoTu(view)
-  }, [view])
+    if (view === "perfil" || view === "social" || view === "config" || (view === "marketplace" && exploreOn)) setEcraDoTu(view)
+  }, [view, exploreOn])
   /* A tab that comes back has its lists where they were. */
   useLayoutEffect(() => {
     if (!telemovel) return
@@ -2870,6 +2888,28 @@ function Shell({
   }, [connection, exploreOn, chaveDosCanais, address, bridge.explore, pushNotification])
 
   /**
+   * Whether the official community is in Explore (1.4.13), for the empty screen of a
+   * newcomer who is not in it. Read, never assumed: the server gives it in the index
+   * (`oficial`) only when it keeps the public community.
+   */
+  const [oficialNoExplorar, setOficialNoExplorar] = useState(false)
+  useEffect(() => {
+    const explore = bridge.explore
+    if (connection !== "online" || !exploreOn || !explore || !commonRoom || channels.includes(commonRoom)) {
+      setOficialNoExplorar(false)
+      return
+    }
+    let vivo = true
+    explore.index().then(
+      (indice) => vivo && setOficialNoExplorar(indice.oficial?.canal === commonRoom),
+      () => vivo && setOficialNoExplorar(false),
+    )
+    return () => {
+      vivo = false
+    }
+  }, [connection, exploreOn, commonRoom, channels, bridge.explore])
+
+  /**
    * Opening the bell marks what it shows as read (27/11/2026), like an open
    * channel: the badge goes out at once, and what arrives while it stays open is
    * read too, but only while the page is visible.
@@ -3731,6 +3771,8 @@ function Shell({
       pushToast(
         frase ?? (decision.level === "error" ? translateError(decision.detail) : decision.detail),
         decision.level,
+        // "Your account is new" (1.4.13): the limits, named, one tap away.
+        status.code === "new-account" ? { rotulo: strings.contaNova.verLimites, fazer: () => abrirLimitesRef.current() } : undefined,
       )
       return
     }
@@ -5812,9 +5854,13 @@ function Shell({
     [active, trazerTudoDoCofre, pushToast],
   )
 
-  /** The 5-day rule: the signed ages of the open channel's voters. See `useIdadesDosVotantes`. */
+  /**
+   * The 5-day rule: the signed ages of the open channel's voters. See `useIdadesDosVotantes`.
+   * Only in the official community (1.4.13, `regraDaIdadeNoCanal`): elsewhere no age is asked and every vote counts.
+   */
+  const regraDaIdadeAqui = regraDaIdadeNoCanal(active, commonRoom)
   const { idades, regraDaIdade } = useIdadesDosVotantes({
-    ler: bridge.votacoes?.idadeDaConta,
+    ler: regraDaIdadeAqui ? bridge.votacoes?.idadeDaConta : undefined,
     active,
     address,
     messages,
@@ -5822,7 +5868,7 @@ function Shell({
   })
   const podeContarVoto = useMemo(
     () =>
-      !bridge.votacoes?.idadeDaConta || regraDaIdade === false
+      !regraDaIdadeAqui || !bridge.votacoes?.idadeDaConta || regraDaIdade === false
         ? undefined
         : (quem: string, at: number): boolean => {
             const criadaEm = idades.get(quem)
@@ -5830,7 +5876,7 @@ function Shell({
             // could date its vote 5 days ahead and count today.
             return criadaEm !== undefined && podeVotarPelaIdade(criadaEm, at) && at <= Date.now() + 60_000
           },
-    [bridge, regraDaIdade, idades],
+    [bridge, regraDaIdadeAqui, regraDaIdade, idades],
   )
   /** This account, younger than 5 days: the options are off, with the reason. */
   const semVoto = useMemo(() => {
@@ -7417,9 +7463,11 @@ function Shell({
       ordenarComunidades(
         channels.filter((channel) => !isFeed(channel) && !isDirect(channel) && !bridge.channels.privadas?.paiDe(channel)),
         ordemDasComunidades,
+        // The official community first until the person reorders the rail (1.4.13).
+        commonRoom,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the bridge is stable
-    [channels, ordemDasComunidades],
+    [channels, ordemDasComunidades, commonRoom],
   )
   /** A new order of the communities, as shown: into the account (end-to-end encrypted, to the other devices). */
   const guardarOrdemDasComunidades = useCallback((lista: readonly string[]) => {
@@ -10131,6 +10179,22 @@ function Shell({
       onShareScreen={pedirPartilhaDeEcra}
       cameraOff={cameraOff}
       onToggleCamera={alternarCamara}
+      /*
+        The camera in a group voice room (1.4.13): the same room again, with the camera.
+        Only when the call has a video path (the router takes video: the same answer as the
+        screen). The engine sends it small (854x480, 24 fps, 600 kbit/s); the server allows 4.
+      */
+      {...(callChannel !== null && callRoom !== "" && bridge.call.podePartilharEcra
+        ? {
+            onLigarCamara: () => {
+              const canal = callChannel
+              const sala = callRoom
+              void juntarAChamada(canal, { room: sala, video: true }).catch((error: Error) => {
+                if (error.message !== CHAMADA_NAO_TOMADA) pushToast(traduzirErro(error), "error")
+              })
+            },
+          }
+        : {})}
       members={membrosDaSalaAberta}
       membersState={membersState}
       onRetryMembers={retryMembers}
@@ -10152,6 +10216,8 @@ function Shell({
       activeRoom={activeRoom}
       onPrompt={setPrompt}
       canCreateChannel={canCreateChannel}
+      /* A newcomer with no community (1.4.13): Explore as a way in, when the server has it. */
+      {...(exploreOn && bridge.explore ? { onExplorar: () => setView("explorar"), oficialNoExplorar } : {})}
       /* The single sheet for inviting, with this conversation's channel filled in. The
          member header and footer open it the same way. */
       onConvidar={(modo) => {
@@ -10185,6 +10251,9 @@ function Shell({
         salaAberta?.kind === "text" &&
         ehSalaDeAnuncios(salaAberta.name)
       }
+      /* The "Join us" room of the official channel (1.4.13): the volunteer roles page.
+         By its layout or its name, and only in the official channel. */
+      vagas={active !== null && oficialFor(active) && salaAberta !== undefined && ehSalaDeVagas(salaAberta)}
       /* The two call facts that the core only told the log. */
       caminhoDeMedia={caminhoDeMedia}
       avisoDeChamada={avisoDeChamada}
@@ -10418,6 +10487,13 @@ function Shell({
         ? empurrado(ecra, <BarraDoTelemovel titulo={nomesDoTu[view]} onVoltar={voltarNoTelemovel} />)
         : ecra
 
+  /**
+   * The Marketplace on the phone with Explore on the server (1.4.13): a screen of
+   * "Tu", pushed over its list. Its bar back goes inside its own <main> (`antes`), which
+   * covers the whole screen. Otherwise, as it is.
+   */
+  const noNoTuSeExplorar = (ecra: React.JSX.Element): React.JSX.Element => (telemovel && exploreOn ? empurrado(ecra) : ecra)
+
   /** The bar of tabs: on a list, never over a conversation or a person's page. */
   const mostrarSeparadores = telemovel && !naConversa && !pessoa
 
@@ -10479,11 +10555,11 @@ function Shell({
     )
 
   /*
-    The destinations with no channel column: Friends (it has its own) and the
-    Marketplace (12/2026), a page of its own with a horizontal menu. The column
-    has no branch for the Marketplace, so it drew "Settings" with "Add friends".
+    The destinations with no channel column: Friends (it has its own), the
+    Marketplace (12/2026) and Explore (1.4.13), pages of their own. The column
+    has no branch for them, so it drew "Settings" with "Add friends".
   */
-  const semBarraDeCanais = view === "pessoas" || view === "marketplace"
+  const semBarraDeCanais = view === "pessoas" || view === "marketplace" || view === "explorar"
 
   return (
     // Each screen's "No connection" banner reads the button and the outage time
@@ -10546,9 +10622,9 @@ function Shell({
           {exploreOn && (
             <button
               className={view === "explorar" ? "rail-btn active" : "rail-btn"}
-              data-tip={strings.rail.explore}
+              data-tip={strings.rail.exploreCommunities}
               data-tip-side="right"
-              aria-label={strings.rail.explore}
+              aria-label={strings.rail.exploreCommunities}
               aria-current={view === "explorar" ? "page" : undefined}
               onClick={() => setView("explorar")}
             >
@@ -10683,6 +10759,7 @@ function Shell({
             cartao={cartaoDaConta}
             comentarios={comentariosNoMural}
             onAbrir={(ecra) => setView(ecra)}
+            comMarketplace={exploreOn}
             {...(bridge.openSupport ? { onSupport: () => void bridge.openSupport!().catch(() => {}) } : {})}
           />
         )}
@@ -10813,9 +10890,10 @@ function Shell({
           <>
             <Explorar
               /* Inside the screen's main: beside it, the full-screen main covered the switch on a phone (1.4.11). */
-              {...(telemovel ? { antes: <TrocaExplorarMarketplace view="explorar" onEscolher={(v) => setView(v, "separador")} /> } : {})}
               explore={bridge.explore}
               isMember={(c) => channels.includes(c)}
+              /* The official community, pinned first (1.4.13): joined the way sign-up does. */
+              {...(bridge.session.escolherSalaComum ? { onEntrarNoOficial: () => bridge.session.escolherSalaComum!(true).then(() => {}) } : {})}
               onOpen={(c) => {
                 setCanal(c)
                 setView("chat")
@@ -10823,9 +10901,10 @@ function Shell({
             />
           </>
         ) : view === "marketplace" ? (
-          <>
+          noNoTuSeExplorar(
             <Marketplace
-              {...(telemovel && exploreOn ? { antes: <TrocaExplorarMarketplace view="marketplace" onEscolher={(v) => setView(v, "separador")} /> } : {})}
+              /* With Explore, a screen of "Tu" on the phone (1.4.13): the bar back to its list. */
+              {...(telemovel && exploreOn ? { antes: <BarraDoTelemovel titulo={strings.telemovel.marketplace} onVoltar={voltarNoTelemovel} /> } : {})}
               communities={marketplaceCommunities}
               telemovel={telemovel}
               {...(abaDoMarketplace ? { initialSection: abaDoMarketplace } : {})}
@@ -10839,8 +10918,8 @@ function Shell({
                     },
                   }
                 : {})}
-            />
-          </>
+            />,
+          )
         ) : view === "config" ? (
           noTu(
           <SettingsScreen
@@ -11332,6 +11411,15 @@ function Shell({
             sends it is the shell, which is the one that knows the channel and room. */}
         {votacaoNoCanal && (
           <NovaVotacao
+            /* Who can vote before it closes (1.4.13): the 5-day rule, in the official community only. */
+            aviso={(fechoEm) =>
+              avisoDaNovaVotacao({
+                oficial: regraDaIdadeNoCanal(votacaoNoCanal, commonRoom),
+                criadaEm: (address !== null ? idades.get(address) : undefined) ?? null,
+                fechoEm,
+                agora: Date.now(),
+              })
+            }
             onSubmit={(votacao) => criarVotacao(votacaoNoCanal, votacao)}
             onCancel={() => setVotacaoNoCanal(null)}
           />
@@ -11357,6 +11445,7 @@ function Shell({
         )}
         {/* "Turn on notifications" (iOS push, 1.4.10): once per device, never over the card above. */}
         {!cartaoDeAparelho && <PropostaDeAvisos bridge={bridge} connection={connection} />}
+        {limitesDaConta && <LimitesDaContaNova conta={limitesDaConta} onFechar={() => setLimitesDaConta(null)} />}
         {folhaDoFicheiro && address && (
           <FolhaDoFicheiroDaConta
             address={address}
@@ -11850,6 +11939,8 @@ function Shell({
             semVotacoes={oficialFor(novaSalaEm)}
             feedPublico={oficialFor(novaSalaEm)}
             semFeed={oficialFor(novaSalaEm) && !publicFeed}
+            /* The "Join us" room (1.4.13) is a page of the official community only. */
+            comVagas={oficialFor(novaSalaEm)}
             /* The room's AFK timeout that the channel already has, or 15. Read-only. */
             {...((bridge.channels.mayEdit?.(novaSalaEm) ?? false)
               ? { minutosAfk: bridge.channels.rooms(novaSalaEm).find((sala) => sala.afk)?.afk?.minutos ?? 15 }
@@ -12136,22 +12227,3 @@ function Shell({
 /** How many alerted ids `idsNoSino` remembers. The bell holds 50; a day of messages fits. */
 const IDS_NO_SINO_MAX = 2_000
 
-/**
- * The switch at the top of the phone's second tab (1.4.9, decision OC2 of the Explore plan): Explore, then
- * the Marketplace. Two tabs of the WAI-ARIA tabs pattern.
- */
-function TrocaExplorarMarketplace({ view, onEscolher }: { view: "explorar" | "marketplace"; onEscolher: (v: "explorar" | "marketplace") => void }): React.JSX.Element {
-  const opcoes = [
-    ["explorar", strings.rail.explore],
-    ["marketplace", strings.rail.marketplace],
-  ] as const
-  return (
-    <div className="marketplace-tabs troca-explorar" role="tablist" aria-label={strings.explore.switchLabel}>
-      {opcoes.map(([id, rotulo]) => (
-        <button key={id} type="button" role="tab" className="marketplace-tab" aria-selected={view === id} tabIndex={view === id ? 0 : -1} onClick={() => onEscolher(id)}>
-          {rotulo}
-        </button>
-      ))}
-    </div>
-  )
-}

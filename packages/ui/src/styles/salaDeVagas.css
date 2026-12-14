@@ -1,0 +1,331 @@
+/* The "Join us" room of the official community (1.4.13): the volunteer roles
+   page, in the conversation's place. See `screens/chat/Vagas.tsx`. Tokens
+   only, so it follows Dark, Light and Aurora; Aurora's spacing comes back in
+   `aurora.espacos.gen.css` (`scripts/gerar-aurora-espacos.mjs`).
+
+   The tier colour is the red, amber and green of the app's text tints, which
+   each theme already tunes for contrast on its own surfaces. */
+
+.vagas {
+  grid-area: timeline;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.vagas-pagina {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-6) var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+/* The hero: calm, warm, and room to breathe. */
+.vagas-heroi {
+  max-width: 68ch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.vagas-heroi p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.vagas-heroi .vagas-sobretitulo {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.vagas-heroi h1 {
+  margin: 0;
+  color: var(--titulo);
+  font-family: var(--fonte-serifa);
+  font-size: clamp(30px, 4.6vw, 44px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.vagas-heroi .vagas-chamada {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* A tier: the dot, the name and the subtitle on one line, the cards under it. */
+.vagas-nivel {
+  --vagas-cor: var(--tinta-red);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.vagas-nivel-2 {
+  --vagas-cor: var(--tinta-amber);
+}
+
+.vagas-nivel-3 {
+  --vagas-cor: var(--tinta-green);
+}
+
+.vagas-nivel-cabeca {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+}
+
+.vagas-ponto {
+  flex: none;
+  align-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--vagas-cor);
+}
+
+.vagas-nivel-cabeca h2,
+.vagas-candidatura h2 {
+  margin: 0;
+  color: var(--titulo);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.vagas-nivel-cabeca p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* Two or three columns on a wide screen, one on a phone: the cards decide by their own minimum. */
+.vagas-grelha {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 14px;
+}
+
+.vagas-grelha > li {
+  display: flex;
+  min-width: 0;
+}
+
+.vagas-cartao {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 20px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  animation: vagas-entrada 480ms var(--ease) both;
+  animation-delay: calc(var(--vagas-ordem, 0) * 40ms);
+}
+
+.vagas-cartao-topo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.vagas-icone {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--vagas-cor);
+  background: color-mix(in srgb, var(--vagas-cor) 16%, transparent);
+}
+
+.vagas-cartao h3 {
+  margin: 0;
+  min-width: 0;
+  color: var(--titulo);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.vagas-posicao {
+  margin-left: auto;
+  flex: none;
+  align-self: flex-start;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vagas-descricao {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* "You:" as a quiet note under the description: a faint wash of the tier
+   colour, because the well token is the card's own colour on Light. */
+.vagas-tu {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--vagas-cor) 9%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* A role paid on results (fundraising): the same size as the note, outlined in the tier colour. */
+.vagas-pago {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--vagas-cor);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.vagas-pago strong,
+.vagas-tu strong {
+  color: var(--vagas-cor);
+  font-weight: 600;
+}
+
+.vagas-candidatar {
+  margin-top: auto;
+  align-self: flex-start;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: filter var(--dur-fast) var(--ease);
+}
+
+.vagas-candidatar:hover {
+  filter: brightness(1.08);
+}
+
+.vagas-candidatar:focus-visible,
+.vagas-candidatura a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* How to apply, and the note that closes the page. */
+.vagas-candidatura {
+  max-width: 720px;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.vagas-candidatura p,
+.vagas-candidatura ul {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.vagas-candidatura ul {
+  padding-left: 20px;
+}
+
+.vagas-candidatura a {
+  color: var(--accent);
+  font-weight: 600;
+  /* The address is a 44 px target on a phone too. */
+  display: inline-block;
+  min-height: 44px;
+  line-height: 44px;
+  margin: -12px 0;
+}
+
+.vagas-candidatura .vagas-nota {
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-style: italic;
+}
+
+/* A phone: the same page, the gutter of the screen and one column. */
+@media (max-width: 640px) {
+  .vagas-pagina {
+    padding: var(--space-5) var(--space-4) var(--space-7);
+    gap: 32px;
+  }
+
+  .vagas-cartao {
+    padding: var(--space-4);
+  }
+
+  .vagas-candidatura {
+    padding: var(--space-5) var(--space-4);
+  }
+}
+
+/* The cards rise into place, once, a few at a time. */
+@keyframes vagas-entrada {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Reduced motion: it still moves, more slowly and without the rise. After
+   `base.css`, whose universal rule sets every duration to near zero. */
+@media (prefers-reduced-motion: reduce) {
+  .vagas-cartao {
+    animation-name: vagas-entrada-suave;
+    animation-duration: 1200ms !important;
+  }
+
+  .vagas-candidatar {
+    transition-duration: 400ms !important;
+  }
+}
+
+@keyframes vagas-entrada-suave {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
