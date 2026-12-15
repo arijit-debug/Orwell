@@ -57,6 +57,7 @@ export {
   type IconeDoCargo,
 } from "./sessao/estiloDoCargo.js"
 export { ERRO_DURACAO_DO_SILENCIO, ERRO_MODO_LENTO, ERRO_NAO_PODE_MODO_LENTO, ERRO_NAO_PODE_SILENCIAR, ERRO_SILENCIADO, type Silenciado } from "./sessao/moderacao.js"
+export { ERROR_MAY_NOT_DELETE_POST } from "./sessao/deletePost.js"
 export * from "./grupos/migracao.js"
 export * from "./votos.js"
 export * from "./videos.js"

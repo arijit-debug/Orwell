@@ -1,6 +1,7 @@
 import { nomeVisivel } from "@enclave/client-core"
 import { strings } from "../strings.js"
 import { shortName } from "./format.js"
+import { registarAvisoMostrado } from "./avisosLidos.js"
 
 /**
  * The in-app notification log, as pure data and pure rules.
@@ -39,6 +40,11 @@ export interface AppNotification {
   actor?: string | undefined
   /** The channel to open when clicked, when there is one. */
   channel?: string | undefined
+  /**
+   * Only in `mention` of a community (1.4.14): the room tag it was written in, so reading
+   * that room (and not another one of the community) reads the entry. See `avisosLidos.ts`.
+   */
+  room?: string | undefined
   /** Only in `report-decision`. */
   decisao?: "suspensa" | "sem-accao" | "escondida" | undefined
   /** Only in `device-new` (1.3.26): the device key that joined the account, for "Remove". */
@@ -346,6 +352,10 @@ export interface SystemNotice {
   title: string
   body: string
   channel?: string | undefined
+  /** The room of the community, for a mention (1.4.14): reading that room closes the notice. */
+  room?: string | undefined
+  /** The time of the message it is about (1.4.14): a read mark at or after it closes the notice. */
+  at?: number | undefined
   /**
    * Can be counted in a visible icon.
    *
@@ -394,6 +404,12 @@ export interface SystemNoticeHost {
    * browser there is no such doubt and no such function.
    */
   windowInFront?: () => boolean
+  /**
+   * Close notices still shown, by id (1.4.14): their conversation was read, here or on another
+   * device of the account. The host also takes them off its badge count. Optional: an older
+   * host lacks it, and its notices stay until the system or the person dismisses them.
+   */
+  close?: (ids: string[]) => void
 }
 
 let host: SystemNoticeHost | null = null
@@ -450,6 +466,8 @@ export function avisosDoSistemaLigados(ligados: boolean): boolean {
 export function showSystemNotice(notice: SystemNotice, open: () => void): CaminhoDoAviso {
   if (host) {
     host.show(notice, open)
+    const fecharNoAnfitriao = host.close
+    if (fecharNoAnfitriao) seguir(notice, { fecharNoAnfitriao })
     return "anfitriao"
   }
   // No host: the browser. Here the permission is the browser's own and may
@@ -479,6 +497,12 @@ export function showSystemNotice(notice: SystemNotice, open: () => void): Caminh
  */
 export type CaminhoDoAviso = "anfitriao" | "pagina" | "worker" | null
 
+/** Keep a notice about a conversation, so reading it closes the notice (`avisosLidos.ts`). */
+function seguir(notice: SystemNotice, como: { fecharNoAnfitriao?: (ids: string[]) => void; fechar?: () => void }): void {
+  if (notice.channel === undefined || notice.at === undefined) return
+  registarAvisoMostrado({ id: notice.id, canal: notice.channel, sala: notice.room, at: notice.at, ...como })
+}
+
 /** The notice from this path already makes sound by itself. */
 export function avisoTemSomProprio(caminho: CaminhoDoAviso): boolean {
   return caminho === "worker"
@@ -507,6 +531,7 @@ function showFromPage(notice: SystemNotice, open: () => void): boolean {
       open()
     }
     if (notice.expiraEmMs) setTimeout(() => shown.close(), notice.expiraEmMs)
+    seguir(notice, { fechar: () => shown.close() })
     return true
   } catch {
     return false
@@ -556,19 +581,20 @@ function showThroughWorker(notice: SystemNotice, open: () => void): void {
           body: notice.body,
           data: { id: token },
           ...(notice.icon ? { icon: notice.icon } : {}),
-          // The tag is what lets us find THIS notice to close it.
-          ...(notice.expiraEmMs ? { tag: token } : {}),
+          // The tag is what lets us find THIS notice to close it: when it expires, or since
+          // 1.4.14 when its conversation is read. The same random symbol: it says nothing.
+          tag: token,
         })
-        if (notice.expiraEmMs) {
-          setTimeout(() => {
-            void registration
-              .getNotifications({ tag: token })
-              .then((avisos) => {
-                for (const aviso of avisos) aviso.close()
-              })
-              .catch(() => {})
-          }, notice.expiraEmMs)
+        const fecharPeloSimbolo = (): void => {
+          void registration
+            .getNotifications({ tag: token })
+            .then((avisos) => {
+              for (const aviso of avisos) aviso.close()
+            })
+            .catch(() => {})
         }
+        seguir(notice, { fechar: fecharPeloSimbolo })
+        if (notice.expiraEmMs) setTimeout(fecharPeloSimbolo, notice.expiraEmMs)
       } catch {
         pendingOpens.delete(token)
       }

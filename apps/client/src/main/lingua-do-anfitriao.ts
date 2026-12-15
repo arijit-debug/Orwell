@@ -2,23 +2,24 @@
  * The language of the main process, and the words it shows itself.
  *
  * This process does not load the UI catalog: it opens windows, the tray and a
- * few dialogs before (or beside) any page. Its words live here, in both
+ * few dialogs before (or beside) any page. Its words live here, in the three
  * languages, English first.
  *
  * Which language: the one the page last showed (`lingua.json`, reported by
  * `lingua:definir`), and before any page, the system by the same rule as the
  * interface (`linguaDoSistema` in `escolha-da-lingua.ts`): Portuguese only when
- * the first system language is Portuguese, English for everything else.
+ * the first system language is Portuguese, Polish only when it is `pl` or
+ * `pl-PL` (1.4.14), English for everything else.
  *
  * No `electron` here, so the rule and the words are measured in a test.
  */
 import { linguaDoSistema } from "../../../../packages/ui/src/escolha-da-lingua.js"
 
-export type LinguaDoAnfitriao = "pt" | "en"
+export type LinguaDoAnfitriao = "pt" | "en" | "pl"
 
 /** The language for this process: what the page said last, else the system. */
 export function linguaDoAnfitriao(guardada: string | null, sistema: readonly string[]): LinguaDoAnfitriao {
-  if (guardada === "pt" || guardada === "en") return guardada
+  if (guardada === "pt" || guardada === "en" || guardada === "pl") return guardada
   return linguaDoSistema(sistema)
 }
 
@@ -122,7 +123,35 @@ const PT: TextosDoAnfitriao = {
   touchIdReason: "mudar a palavra-passe da conta",
 }
 
-/** The words in a language. Anything that is not "pt" is English. */
+const PL: TextosDoAnfitriao = {
+  arranque: {
+    aProcurar: "Szukanie aktualizacji",
+    aDescarregar: (versao) => `Pobieranie wersji ${versao}`,
+    recebidos: (recebidos, total) => `${recebidos} z ${total}`,
+    aPedirAutorizacao: (versao) => `Windows poprosi o zgodę na instalację wersji ${versao}.`,
+    carregaEmSim: 'Kliknij "Tak", aby kontynuować.',
+    aInstalar: (versao) => `Instalowanie wersji ${versao}`,
+    abreDeNovo: "Aplikacja otworzy się ponownie po zakończeniu.",
+    actualizada: (versao) => `Zaktualizowano do wersji ${versao}.`,
+  },
+  bandeja: {
+    porLer: (n) => `Orwell (nieprzeczytane: ${n})`,
+    abrir: "Otwórz Orwell",
+    arrancarComOSistema: "Uruchamiaj z systemem",
+    sair: "Zakończ",
+  },
+  sairComPendentes: {
+    sairNaMesma: "Zakończ mimo to",
+    ficar: "Zostań",
+    mensagem: "Niektóre wiadomości nie zostały jeszcze wysłane. Zakończyć mimo to?",
+    detalhe: "Wiadomości, które czekają na połączenie, przepadną po zamknięciu aplikacji.",
+  },
+  touchIdReason: "zmienić hasło konta",
+}
+
+/** The words in a language. Anything that is not "pt" or "pl" is English. */
 export function textosDoAnfitriao(lingua: string | null | undefined): TextosDoAnfitriao {
-  return lingua === "pt" ? PT : EN
+  if (lingua === "pt") return PT
+  if (lingua === "pl") return PL
+  return EN
 }

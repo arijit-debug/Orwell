@@ -27,6 +27,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { DatabaseSync } from "node:sqlite"
 
+/** A raster image as a data URL: what `icone()` may hand to Explore. */
+const ICONE_RASTER = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/
+
 /**
  * The public common room, server side (1.4.0, decision D1).
  *
@@ -238,6 +241,17 @@ export const ESQUEMA_DA_SALA_PUBLICA = `
     PRIMARY KEY (canal, chave)
   );
   CREATE INDEX IF NOT EXISTS public_message_ids_by_age ON public_message_ids (minuto);
+  -- Where each feed post is (1.4.14): a keyed hash of the post id, without the
+  -- author (a moderator deletes posts of others), to the row that holds it. A
+  -- forged copy of someone else's id makes a second row with the same key.
+  CREATE TABLE IF NOT EXISTS public_post_ids (
+    canal  TEXT NOT NULL,
+    chave  TEXT NOT NULL,
+    seq    INTEGER NOT NULL,
+    minuto INTEGER NOT NULL,
+    PRIMARY KEY (canal, chave, seq)
+  );
+  CREATE INDEX IF NOT EXISTS public_post_ids_by_age ON public_post_ids (minuto);
 `
 
 /** Read the room key from the operator, or from the data directory, or make one. */
@@ -315,6 +329,8 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
   #vozes: Map<string, string> | null = null
   readonly #metricas: MetricasDaSalaPublica = { enviados: 0, recusados: {}, paginas: 0, bytesServidos: 0, maiorTramaBytes: 0, pedidosDeNomes: 0, respostasDeNomes: 0 }
   readonly #pedidosDeNomes = new Map<string, PedidoDeNomesEmCurso<L>>()
+  /** The posts stored before `public_post_ids` existed were indexed (once per process, at the first tombstone). */
+  #legacyPostsIndexed = false
 
   constructor(db: DatabaseSync, porta: PortaDaSalaPublica<L>, config: ConfigDaSalaPublica, chave: Uint8Array) {
     this.#db = db
@@ -412,6 +428,7 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
       )
       .run(this.canal, this.canal, corte)
     this.#db.prepare("DELETE FROM public_message_ids WHERE canal = ? AND minuto < ?").run(this.canal, corte)
+    this.#db.prepare("DELETE FROM public_post_ids WHERE canal = ? AND minuto < ?").run(this.canal, corte)
     return Number(this.#db.prepare("DELETE FROM public_events WHERE canal = ? AND minuto < ?").run(this.canal, corte).changes)
   }
 
@@ -425,6 +442,58 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
     const id = evento.p["id"]
     if (typeof id !== "string" || id === "") return null
     return createHmac("sha256", this.#chave).update(`message-id\n${evento.autor}\n${id}`).digest("base64url")
+  }
+
+  /** The key of a post id in `public_post_ids` (1.4.14): a hash under the room key, without the author. */
+  #postIdKey(id: string): string {
+    return createHmac("sha256", this.#chave).update(`post-id\n${id}`).digest("base64url")
+  }
+
+  /**
+   * The rows a tombstone (`redact`) deletes, judged (1.4.14).
+   *
+   * `null`: the target is no post this server holds (a chat message, or gone
+   * by retention), and the tombstone goes as it always did. A list: the post
+   * rows `author` may delete, its own, or every one in a room where it has
+   * `moderar` (the founder passes). `"refused"`: there are posts with that id
+   * and `author` may delete none of them.
+   */
+  #postRowsToDelete(author: string, target: string): number[] | "refused" | null {
+    this.#indexLegacyPosts()
+    const rows = this.#db
+      .prepare(
+        `SELECT e.seq AS seq, e.corpo AS corpo FROM public_post_ids i
+           JOIN public_events e ON e.canal = i.canal AND e.seq = i.seq
+          WHERE i.canal = ? AND i.chave = ?`,
+      )
+      .all(this.canal, this.#postIdKey(target)) as { seq: number; corpo: Uint8Array }[]
+    const posts = rows
+      .map((row) => ({ seq: row.seq, event: JSON.parse(this.#abrir(row.seq, row.corpo)) as EventoPublico }))
+      .filter(({ event }) => event.p?.t === "post" && event.p["id"] === target)
+    if (posts.length === 0) return null
+    const permissions = this.#lerPermissoes()
+    const deletable = posts
+      .filter(({ event }) => event.autor === author || (permissions.fundador !== null && permissions.poderes(author, String(event.p?.["room"] ?? "")).includes("moderar")))
+      .map(({ seq }) => seq)
+    return deletable.length > 0 ? deletable : "refused"
+  }
+
+  /** Index the feed rows a 1.4.13 server stored without `public_post_ids`. Once per process; they leave by retention. */
+  #indexLegacyPosts(): void {
+    if (this.#legacyPostsIndexed) return
+    const rows = this.#db
+      .prepare(
+        `SELECT seq, minuto, corpo FROM public_events
+          WHERE canal = ? AND feed = 1 AND seq NOT IN (SELECT seq FROM public_post_ids WHERE canal = ?)`,
+      )
+      .all(this.canal, this.canal) as { seq: number; minuto: number; corpo: Uint8Array }[]
+    const insert = this.#db.prepare("INSERT OR IGNORE INTO public_post_ids (canal, chave, seq, minuto) VALUES (?, ?, ?, ?)")
+    for (const row of rows) {
+      const event = JSON.parse(this.#abrir(row.seq, row.corpo)) as EventoPublico
+      const id = event.p?.t === "post" ? event.p["id"] : undefined
+      if (typeof id === "string" && id !== "") insert.run(this.canal, this.#postIdKey(id), row.seq, row.minuto)
+    }
+    this.#legacyPostsIndexed = true
   }
 
   /**
@@ -690,6 +759,25 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
     return this.#totalDeMembros()
   }
 
+  /**
+   * The community's icon, for the official entry in Explore (1.4.14): the `inline` image of
+   * the latest accepted `space.meta` (state key `espaco`). The room is public and this
+   * server reads it already; the icon is what any member sees on the rail. Only a raster
+   * data URL (png, jpeg, webp, gif), never SVG, so nothing active reaches a page. Null when
+   * no banner, or no icon, was ever published.
+   */
+  icone(): string | null {
+    const linha = this.#db.prepare("SELECT seq, corpo FROM public_state WHERE canal = ? AND chave = 'espaco'").get(this.canal) as { seq: number; corpo: Uint8Array } | undefined
+    if (!linha) return null
+    try {
+      const evento = JSON.parse(this.#abrir(linha.seq, linha.corpo)) as EventoPublico
+      const inline = (evento.p as { t?: unknown; icon?: { inline?: unknown } } | undefined)?.icon?.inline
+      return (evento.p as { t?: unknown } | undefined)?.t === "space.meta" && typeof inline === "string" && ICONE_RASTER.test(inline) ? inline : null
+    } catch {
+      return null
+    }
+  }
+
   /** Members of the room; until the cutover, with the old MLS room's (1.4.1). See `SQL_MEMBROS_COM_A_SALA_ANTIGA`. */
   #totalDeMembros(agora = Date.now()): number {
     if (this.salaAntigaAberta(agora)) {
@@ -797,7 +885,25 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
     const minuto = Math.floor(agora / 60_000)
 
     const chaveDaMensagem = this.#chaveDaMensagem(evento)
+    /*
+      A tombstone on a post (1.4.14): judged here, before anything is stored, and
+      the post leaves the disk in the same transaction. Synchronous from here to
+      the commit, so no other send runs in between.
+    */
+    const redactTarget = evento.k === "payload" && evento.p?.t === "redact" && typeof evento.p["target"] === "string" ? evento.p["target"] : null
+    const toDelete = redactTarget === null ? null : this.#postRowsToDelete(quem, redactTarget)
+    if (toDelete === "refused") return recusar({ code: "pub-sem-poder", message: "only the author or someone who moderates the room may delete this post" })
     let seq: number
+    /*
+      Zero what this transaction frees (1.4.14), and only here: retention and
+      every MLS write keep running with secure_delete off. Not just around the
+      deletion: a post's cell is copied whenever a later write of this log
+      rebalances its page, and a copy moved with secure_delete off stays in the
+      page's free space until something overwrites it (measured: the deleted
+      post's sealed bytes were still in the file). Writes of this log zero what
+      they move, so the deletion leaves no copy behind.
+    */
+    this.#db.exec("PRAGMA secure_delete = ON")
     try {
       this.#db.exec("BEGIN IMMEDIATE")
       try {
@@ -842,6 +948,12 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
             .prepare("INSERT INTO public_message_ids (canal, chave, seq, minuto) VALUES (?, ?, ?, ?)")
             .run(this.canal, chaveDaMensagem, seq, minuto)
         }
+        if (post && typeof post.id === "string") {
+          this.#db
+            .prepare("INSERT OR IGNORE INTO public_post_ids (canal, chave, seq, minuto) VALUES (?, ?, ?, ?)")
+            .run(this.canal, this.#postIdKey(post.id), seq, minuto)
+        }
+        if (toDelete !== null) this.#deletePostRows(toDelete)
         if (chave !== null) {
           this.#db
             .prepare(
@@ -878,7 +990,10 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
     } catch (erro) {
       this.#porta.registar(`enclave: public room: store failed (${String(erro)})`)
       return recusar({ code: "pub-assinatura", message: "the event could not be stored" })
+    } finally {
+      this.#db.exec("PRAGMA secure_delete = OFF")
     }
+    if (toDelete !== null) this.#flushLogAfterDelete()
     if (permissoes) permissoes.aplicar(evento)
     if (this.#vozes && evento.k === "payload" && evento.p?.t === "channel.meta") this.#notarSala(this.#vozes, evento)
     this.#metricas.enviados += 1
@@ -887,6 +1002,31 @@ export class SalaPublicaDoServidor<L extends LigacaoDaSalaPublica> implements Vi
     if (evento.k === "ban" && evento.banido === true && evento.alvo !== undefined) {
       this.#expulsarBanido(evento.alvo)
       this.#difundirMembro(evento.alvo, false)
+    }
+  }
+
+  /**
+   * Delete post rows, their photos inline with them. Inside the caller's
+   * transaction, which runs with `secure_delete` on (see `#enviarEvento`), so
+   * the sealed bytes do not stay on free pages of the file.
+   */
+  #deletePostRows(seqs: readonly number[]): void {
+    for (const seq of seqs) {
+      this.#db.prepare("DELETE FROM public_events WHERE canal = ? AND seq = ?").run(this.canal, seq)
+      this.#db.prepare("DELETE FROM public_post_ids WHERE canal = ? AND seq = ?").run(this.canal, seq)
+    }
+  }
+
+  /**
+   * After a deletion: move the write-ahead log into the file and empty it, so
+   * the frame that first wrote the post is not left in the log. Best effort:
+   * a reader holding the log open makes it partial, and the next one finishes it.
+   */
+  #flushLogAfterDelete(): void {
+    try {
+      this.#db.exec("PRAGMA wal_checkpoint(TRUNCATE)")
+    } catch (error) {
+      this.#porta.registar(`enclave: public room: checkpoint after a deletion failed (${String(error)})`)
     }
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { accaoDaEquipa, dobrarSalaDeFeed, publicacoesDaSala, type EntradaDaSala } from "./salaDeFeed.js"
+import { accaoDaEquipa, dobrarSalaDeFeed, mayDeleteRoomPost, publicacoesDaSala, type EntradaDaSala } from "./salaDeFeed.js"
 
 const CANAL = "!comunidade:x"
 const DONO = "@dono:x"
@@ -63,5 +63,60 @@ describe("community feed rooms: staff acts, judged by every receiver", () => {
     const pin = accaoDaEquipa("a", { pin: { pinned: true } }, 7)
     expect(pin).toMatchObject({ t: "post.reaction", target: "a", emoji: "", at: 7, remove: false, pin: { pinned: true } })
     expect(accaoDaEquipa("a", { mod: { action: "lock-comments" } }, 8)).toMatchObject({ emoji: "", mod: { action: "lock-comments" } })
+  })
+})
+
+/**
+ * Deleting a post in a feed room (1.4.14): a `redact` on the post id, the same
+ * tombstone chat messages use. Judged by every receiver: the author's own, or
+ * one from someone with `moderar` in the room. Anyone else's changes nothing.
+ */
+describe("community feed rooms: deleting a post", () => {
+  const tombstone = (sender: string, target: string): EntradaDaSala => e(sender, { t: "redact", id: `r${seq}`, target: target, redactedAt: seq })
+  const ids = (entries: EntradaDaSala[], veEscondidas = false): unknown[] =>
+    publicacoesDaSala(entries, "mural", dobrarSalaDeFeed(entries, pode), { veEscondidas }).map((p) => p.payload["id"])
+
+  it("the author deletes their own post: it leaves for everyone, staff included", () => {
+    const entries = [post("a", "mural"), post("b", "mural"), tombstone(ANA, "a")]
+    expect(dobrarSalaDeFeed(entries, pode).deleted.has(`${ANA} a`)).toBe(true)
+    expect(ids(entries)).toEqual(["b"])
+    expect(ids(entries, true)).toEqual(["b"])
+  })
+
+  it("a moderator deletes someone else's post", () => {
+    expect(ids([post("a", "mural"), post("b", "mural"), tombstone(MOD, "b")])).toEqual(["a"])
+  })
+
+  it("someone without `moderar` cannot delete another person's post (a forged tombstone changes nothing)", () => {
+    const other = "@other:x"
+    expect(ids([post("a", "mural"), tombstone(other, "a"), tombstone(DONO, "a")])).toEqual(["a"])
+  })
+
+  it("the tombstone holds when it arrives before the post (recovered history)", () => {
+    const entries = [tombstone(ANA, "a"), post("a", "mural")]
+    expect(ids(entries)).toEqual([])
+  })
+
+  it("an author's tombstone deletes only their own post with that id, a moderator's every post with it", () => {
+    const other = "@other:x"
+    const entries = [post("a", "mural"), post("a", "mural", other), tombstone(other, "a")]
+    expect(publicacoesDaSala(entries, "mural", dobrarSalaDeFeed(entries, pode), { veEscondidas: false }).map((p) => p.sender)).toEqual([ANA])
+    expect(ids([...entries, tombstone(MOD, "a")])).toEqual([])
+  })
+
+  it("a judge that throws counts as no: a moderator's tombstone then deletes nothing", () => {
+    const broken = (): boolean => {
+      throw new Error("no state")
+    }
+    const entries = [post("a", "mural"), tombstone(MOD, "a")]
+    expect(publicacoesDaSala(entries, "mural", dobrarSalaDeFeed(entries, broken), { veEscondidas: false })).toHaveLength(1)
+  })
+
+  it("who may delete a post: its author, or whoever moderates the room", () => {
+    const target = post("a", "mural")
+    expect(mayDeleteRoomPost(target, ANA, pode)).toBe(true)
+    expect(mayDeleteRoomPost(target, MOD, pode)).toBe(true)
+    expect(mayDeleteRoomPost(target, DONO, pode)).toBe(false)
+    expect(mayDeleteRoomPost(target, null, pode)).toBe(false)
   })
 })

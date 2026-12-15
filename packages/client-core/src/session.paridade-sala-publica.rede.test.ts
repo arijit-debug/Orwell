@@ -127,6 +127,7 @@ const LEITURAS: Linha[] = [
   ["cancelarAnexo", "x", 0],
   ["instantaneoPorPedir"],
   ["mayModerate"],
+  ["mayDeletePost", ""],
   ["history"],
   ["temConversaArquivada"],
   ["reaccoesGuardadas"],
@@ -182,6 +183,8 @@ const ACCOES: Linha[] = [
   { method: "postNaSala", call: (c) => c.ana.session.postNaSala(c.sala, "", "olá"), expect: refuses(/this room is not a feed room in the public community$/) },
   { method: "accaoNaSalaDeFeed", call: (c) => c.ana.session.accaoNaSalaDeFeed(c.sala, "", c.alvo, { pin: { pinned: true } }), expect: refuses(SEM_PUBLICACOES) },
   { method: "deleteComment", call: (c) => c.ana.session.deleteComment(c.sala, "x"), expect: WORKS },
+  // Deleting a post of a feed room (1.4.14) is a `redact`, which the public room carries; the server judges it.
+  { method: "deletePostInRoom", call: (c) => c.ana.session.deletePostInRoom(c.sala, "", c.alvo), expect: WORKS },
   // State: roles, rooms, categories, meta, nicknames, tickets.
   { method: "defineRole", call: (c) => c.ana.session.defineRole(c.sala, { role: "par", name: "Par", powers: [], rank: 1 }), expect: WORKS },
   { method: "assignRoles", call: (c) => c.ana.session.assignRoles(c.sala, c.bruno.address, ["par"]), expect: WORKS },

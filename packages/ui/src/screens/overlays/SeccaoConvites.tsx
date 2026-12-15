@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useId, useState } from "react"
-import type { ExploreBridge, ExploreState, InviteLinkInfo } from "../../bridge.js"
-import { strings, translateError } from "../../strings.js"
+import type { AparelhoDaConta, EnclaveBridge, ExploreBridge, ExploreState, InviteLinkInfo } from "../../bridge.js"
+import { useConfirmar } from "../../hooks/useConfirmar.js"
+import { strings, traduzirErro, translateError } from "../../strings.js"
 import { localeDaLingua } from "../../lib/format.js"
+import { nomeDoAparelho } from "../../lib/nomeDoAparelho.js"
+
+/** The core's refusal when the old device is one of this account's (Error 393): `cause.devices` has the device keys. */
+const APARELHO_ANTIGO = "a device of this account cannot check invite links yet"
 
 /**
  * The Invites tab of a community's properties (1.4.9): invite links that work with nobody
@@ -9,12 +14,18 @@ import { localeDaLingua } from "../../lib/format.js"
  * (`canManage`, by this device's state). The confirmation before a listing goes public is
  * `strings.explore.confirmTitle`, `confirmPoints` and `confirmCheck`, one place, so its wording can
  * change there. Make public stays off until the box is ticked (1.4.13).
+ *
+ * Error 393: a device of this account still says it runs an older Orwell, so the
+ * invite-link gate is closed. The message names the device, and "Revoke" under it is the
+ * same question and the same removal as Settings, Devices. After it, the person presses
+ * the button again.
  */
 export function SeccaoConvites({
   channel,
   explore,
   exploreOn,
   description,
+  devices,
 }: {
   channel: string
   explore: ExploreBridge
@@ -22,6 +33,8 @@ export function SeccaoConvites({
   exploreOn: boolean
   /** The community's own description, to prefill the listing's. */
   description?: string | undefined
+  /** The devices of this account and their removal (`bridge.pairing`), to name and revoke the old one of Error 393. */
+  devices?: Pick<NonNullable<EnclaveBridge["pairing"]>, "devices" | "revoke"> | undefined
 }): React.JSX.Element | null {
   const text = strings.explore
   const base = useId()
@@ -38,8 +51,39 @@ export function SeccaoConvites({
   const [descricao, setDescricao] = useState((description ?? "").slice(0, 300))
   const [erro, setErro] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  /** The devices of this account that keep the gate closed (Error 393), as the account names them. */
+  const [antigos, setAntigos] = useState<AparelhoDaConta[]>([])
+  const perguntar = useConfirmar()
 
-  const mostrarErro = (e: unknown): void => setErro(translateError((e as Error)?.message ?? String(e), (e as Error)?.cause))
+  const mostrarErro = async (e: unknown): Promise<void> => {
+    const mensagem = (e as Error)?.message ?? String(e)
+    const causa = (e as Error)?.cause as { devices?: unknown } | undefined
+    if (mensagem !== APARELHO_ANTIGO) return setErro(translateError(mensagem, causa))
+    const chaves = Array.isArray(causa?.devices) ? causa.devices.map(String) : []
+    const meus = ((await devices?.devices().catch(() => null)) ?? []).filter((a) => !a.esteAparelho && chaves.includes(a.deviceKey))
+    setAntigos(meus)
+    setErro(translateError(mensagem, { ...causa, device: meus.map(nomeDoAparelho).join(", ") }))
+  }
+
+  /** The same question and the same removal as Settings, Devices. Then the person tries again. */
+  const revogar = (aparelho: AparelhoDaConta): void => {
+    const remover = devices?.revoke
+    if (!remover) return
+    void perguntar({ titulo: strings.settings.revokeTitle, corpo: strings.settings.revokeBody, verbo: strings.settings.revoke, destructive: true }).then(async (sim) => {
+      if (!sim) return
+      setOcupado(true)
+      try {
+        await remover(aparelho.deviceKey)
+        const restam = antigos.filter((a) => a.deviceKey !== aparelho.deviceKey)
+        setAntigos(restam)
+        setErro(restam.length === 0 ? null : translateError(APARELHO_ANTIGO, { device: restam.map(nomeDoAparelho).join(", ") }))
+      } catch (e) {
+        setErro(traduzirErro(e))
+      } finally {
+        setOcupado(false)
+      }
+    })
+  }
 
   const carregar = useCallback(async () => {
     const sim = await explore.canManage(channel).catch(() => false)
@@ -58,11 +102,12 @@ export function SeccaoConvites({
   const agir = async (fn: () => Promise<unknown>): Promise<void> => {
     setOcupado(true)
     setErro(null)
+    setAntigos([])
     try {
       await fn()
       await carregar()
     } catch (e) {
-      mostrarErro(e)
+      await mostrarErro(e)
     } finally {
       setOcupado(false)
     }
@@ -73,6 +118,26 @@ export function SeccaoConvites({
   const publico = estado !== null && estado !== undefined
   const usadas = livres === null ? null : 4 - livres
   const noLimite = livres === 0 && !publico
+
+  /*
+    The error, and "Revoke" for each old device of this account (Error 393). Inside the open
+    sheet when there is one: the sheet covers the tab, and an error under it was not seen.
+  */
+  const avisos = (
+    <>
+      {erro && (
+        <p role="alert" className="hint">
+          {erro}
+        </p>
+      )}
+      {devices?.revoke &&
+        antigos.map((aparelho) => (
+          <button key={aparelho.deviceKey} type="button" className="btn" disabled={ocupado} onClick={() => revogar(aparelho)}>
+            {`${strings.settings.revoke} ${nomeDoAparelho(aparelho)}`}
+          </button>
+        ))}
+    </>
+  )
 
   return (
     <div className="seccao-convites">
@@ -174,6 +239,7 @@ export function SeccaoConvites({
               <label className="explorar-entendido">
                 <input type="checkbox" checked={entendido} onChange={(e) => setEntendido(e.target.checked)} /> {text.confirmCheck}
               </label>
+              {avisos}
               <button
                 type="button"
                 className="btn btn-primary"
@@ -195,6 +261,7 @@ export function SeccaoConvites({
           {tirar && (
             <section role="dialog" aria-label={text.remove} className="explorar-folha">
               <p>{text.removeConfirm}</p>
+              {avisos}
               <button
                 type="button"
                 className="btn btn-primary"
@@ -215,11 +282,7 @@ export function SeccaoConvites({
           )}
         </>
       )}
-      {erro && (
-        <p role="alert" className="hint">
-          {erro}
-        </p>
-      )}
+      {!confirmar && !tirar && avisos}
     </div>
   )
 }

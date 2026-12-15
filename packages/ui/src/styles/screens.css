@@ -1299,28 +1299,43 @@
  * `pulse` is the same rhythm the rest of the app uses for "this is happening
  * now" (the call ringing, the connection being born).
  */
-.room-glyph.room-live {
-  color: var(--accent);
+/* The voice room dot (1.4.14, owner). Free: a fluorescent green with a soft glow.
+   In use: a REC red that pulses slowly, like a camera's recording light. The
+   state is also in the row's accessible name ("free" / "in use, N people"). */
+.room-glyph.room-voz-livre {
+  color: var(--voz-livre);
   opacity: 1;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--voz-livre) 70%, transparent));
 }
 
-.room-glyph.room-live svg {
-  animation: pulse 1.8s ease-in-out infinite;
+.room-glyph.room-voz-rec {
+  color: var(--voz-rec);
+  opacity: 1;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--voz-rec) 55%, transparent));
 }
 
-/* With less motion the room keeps pulsing, at twice the duration and lighter:
-   the opacity only drops to 0.65, not to 0.3. The rule is that nothing
-   stops, it just moves slower. Up to 1.3.7 this was `animation: none`. The
-   `!important` is against the universal rule in `base.css`. */
+.room-glyph.room-voz-rec svg {
+  animation: rec 2.4s ease-in-out infinite;
+}
+
+/* With less motion the REC keeps pulsing, at twice the duration and lighter:
+   the opacity only drops to 0.6. The rule is that nothing stops, it just moves
+   slower. The `!important` is against the universal rule in `base.css`. */
 @media (prefers-reduced-motion: reduce) {
-  .room-glyph.room-live svg {
-    animation: pulse-calmo 3.6s ease-in-out infinite !important;
+  .room-glyph.room-voz-rec svg {
+    animation: rec-calmo 4.8s ease-in-out infinite !important;
   }
 }
 
-@keyframes pulse-calmo {
+@keyframes rec {
   50% {
-    opacity: 0.65;
+    opacity: 0.3;
+  }
+}
+
+@keyframes rec-calmo {
+  50% {
+    opacity: 0.6;
   }
 }
 

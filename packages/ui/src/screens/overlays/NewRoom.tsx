@@ -9,6 +9,7 @@ import { TextoDeErro } from "../../components/TextoDeErro.js"
 import type { ChannelRole } from "../../bridge.js"
 import { EscolhaDeQuemEscreve } from "./QuemEscreve.js"
 import { LAYOUT_DE_VAGAS, NOME_DA_SALA_DE_VAGAS } from "../../lib/oficial.js"
+import { RoomGlyph } from "../../components/SidebarIcons.js"
 
 /**
  * Create a room inside a channel.
@@ -210,13 +211,14 @@ export function NewRoom({
            * appeared while writing that test. See `SettingsScreen`, which has
            * the same pattern and is still broken, it is in `PENDENTES`.
            */}
-          <div className="kind-choice">
+          <div className="kind-choice kind-choice-glyphs">
             <Button
               type="button"
               ariaLabel={strings.newRoom.kindText}
               variant={escolha === "text" ? "primary" : "ghost"}
               onClick={() => setEscolha("text")}
             >
+              <RoomGlyph kind="text" size={14} />
               {strings.newRoom.kindText}
             </Button>
             <Button
@@ -225,6 +227,7 @@ export function NewRoom({
               variant={escolha === "voice" ? "primary" : "ghost"}
               onClick={() => setEscolha("voice")}
             >
+              <RoomGlyph kind="voice" size={14} />
               {strings.newRoom.kindVoice}
             </Button>
             <Button
@@ -233,6 +236,7 @@ export function NewRoom({
               variant={escolha === "tickets" ? "primary" : "ghost"}
               onClick={() => setEscolha("tickets")}
             >
+              <RoomGlyph kind="text" layout="tickets" size={14} />
               {strings.newRoom.kindTickets}
             </Button>
             {!semVotacoes && (
@@ -242,6 +246,7 @@ export function NewRoom({
                 variant={escolha === "polls" ? "primary" : "ghost"}
                 onClick={() => setEscolha("polls")}
               >
+                <RoomGlyph kind="text" layout="polls" size={14} />
                 {strings.newRoom.kindPolls}
               </Button>
             )}
@@ -256,6 +261,7 @@ export function NewRoom({
                   if (!name.trim()) setName(NOME_DA_SALA_DE_VAGAS)
                 }}
               >
+                <RoomGlyph kind="text" layout={LAYOUT_DE_VAGAS} size={14} />
                 {strings.newRoom.kindVagas}
               </Button>
             )}
@@ -266,6 +272,7 @@ export function NewRoom({
                 variant={escolha === "feed" ? "primary" : "ghost"}
                 onClick={() => setEscolha("feed")}
               >
+                <RoomGlyph kind="text" layout="feed" size={14} />
                 {strings.newRoom.kindFeed}
               </Button>
             )}

@@ -3661,6 +3661,16 @@ describe("gateway: tecto dos pedidos de lugar", () => {
     return client
   }
 
+  /** A seated member, online and subscribed: somebody to hear a seat request. */
+  async function membroDe(...canais: string[]): Promise<TestClient> {
+    const conta = generateIdentity(HOME)
+    for (const canal of canais) enclave.store.subscribe(canal, conta.address)
+    const lig = await entrar(conta)
+    lig.send({ t: "channel.subscribe", channels: canais })
+    await lig.sync()
+    return lig
+  }
+
   it("um canal: o sétimo pedido no mesmo minuto não chega a ninguém", async () => {
     const canal = moradaDeSala(HOME)
     const quem = generateIdentity(HOME)
@@ -3681,7 +3691,7 @@ describe("gateway: tecto dos pedidos de lugar", () => {
   }, 30_000)
 
   // A-076: the per-minute caps were far above what a client sends, so they never bound.
-  it("one device in one channel: three requests go out, then one per back-off wait, with retryAfterMs", async () => {
+  it("one device in one channel: three heard requests go out, then one per back-off wait, with retryAfterMs", async () => {
     const espera = Gateway.PEDIDO_EM_RECUO_MS
     Gateway.PEDIDO_EM_RECUO_MS = 400
     try {
@@ -3690,31 +3700,89 @@ describe("gateway: tecto dos pedidos de lugar", () => {
       const lig = await entrar(quem)
       lig.send({ t: "channel.subscribe", channels: [canal] })
       await lig.sync()
+      // A member who hears each request: only a request somebody else heard counts (Erro 612, 14/12/2026).
+      const outro = moradaDeSala(HOME)
+      const membro = await membroDe(canal, outro)
       const recibo = async () => {
         lig.send({ t: "channel.rejoin.request", channel: canal })
         return lig.nextOf("channel.rejoin.sent")
       }
-      for (let i = 0; i < Gateway.PEDIDOS_SEGUIDOS; i++) expect((await recibo()).ouviram).toBe(1)
+      for (let i = 0; i < Gateway.PEDIDOS_SEGUIDOS; i++) expect((await recibo()).ouviram).toBe(2)
       const travado = await recibo()
       expect(travado.ouviram).toBe(0)
       expect(travado.retryAfterMs).toBeGreaterThan(0)
       expect(travado.retryAfterMs).toBeLessThanOrEqual(Gateway.PEDIDO_EM_RECUO_MS)
       // Another channel of the same device is its own series.
-      const outro = moradaDeSala(HOME)
       lig.send({ t: "channel.subscribe", channels: [outro] })
       await lig.sync()
       lig.send({ t: "channel.rejoin.request", channel: outro })
-      expect((await lig.nextOf("channel.rejoin.sent")).ouviram).toBe(1)
+      expect((await lig.nextOf("channel.rejoin.sent")).ouviram).toBe(2)
       // Past the wait, one more goes out, and the next waits again.
       await new Promise((resolve) => setTimeout(resolve, Gateway.PEDIDO_EM_RECUO_MS + 50))
       const depois = await recibo()
-      expect(depois.ouviram).toBe(1)
+      expect(depois.ouviram).toBe(2)
       expect("retryAfterMs" in depois).toBe(false)
       expect((await recibo()).retryAfterMs).toBeGreaterThan(0)
       lig.close()
+      membro.close()
     } finally {
       Gateway.PEDIDO_EM_RECUO_MS = espera
     }
+  }, 30_000)
+
+  /*
+    Erro 612 (14/12/2026): a request nobody but the asker heard does not count for the
+    back-off. A device that waits for a friend who is offline spent its three requests on
+    nobody, and the request it sent when the friend came online was refused for ten minutes.
+  */
+  it("requests nobody else heard do not spend the back-off: five unheard, then a heard one goes out", async () => {
+    const canal = moradaDeSala(HOME)
+    const lig = await entrar(generateIdentity(HOME))
+    lig.send({ t: "channel.subscribe", channels: [canal] })
+    await lig.sync()
+    const recibo = async () => {
+      lig.send({ t: "channel.rejoin.request", channel: canal })
+      return lig.nextOf("channel.rejoin.sent")
+    }
+    for (let i = 0; i < 5; i++) {
+      const sozinho = await recibo()
+      expect(sozinho.ouviram).toBe(1)
+      expect("retryAfterMs" in sozinho).toBe(false)
+    }
+    const membro = await membroDe(canal)
+    const ouvido = await recibo()
+    expect(ouvido.ouviram).toBe(2)
+    expect("retryAfterMs" in ouvido).toBe(false)
+    expect((await membro.nextOf("channel.rejoin")).channel).toBe(canal)
+    lig.close()
+    membro.close()
+  }, 30_000)
+
+  it("unheard requests between heard ones neither count nor reset the series: the fourth heard one still waits", async () => {
+    const canal = moradaDeSala(HOME)
+    const lig = await entrar(generateIdentity(HOME))
+    lig.send({ t: "channel.subscribe", channels: [canal] })
+    await lig.sync()
+    const recibo = async () => {
+      lig.send({ t: "channel.rejoin.request", channel: canal })
+      return lig.nextOf("channel.rejoin.sent")
+    }
+    let membro = await membroDe(canal)
+    expect((await recibo()).ouviram).toBe(2)
+    expect((await recibo()).ouviram).toBe(2)
+    membro.close()
+    // One unheard request in between (six a minute per channel is the ceiling: no polling here).
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect((await recibo()).ouviram).toBe(1)
+    membro = await membroDe(canal)
+    expect((await recibo()).ouviram).toBe(2)
+    // Three heard: the series is spent, heard or not, until the wait is over.
+    const travado = await recibo()
+    expect(travado.ouviram).toBe(0)
+    expect(travado.retryAfterMs).toBeGreaterThan(9 * 60_000)
+    expect(travado.retryAfterMs).toBeLessThanOrEqual(Gateway.PEDIDO_EM_RECUO_MS)
+    lig.close()
+    membro.close()
   }, 30_000)
 
   it("vários canais: um telemóvel novo pede em 57 canais de uma vez, e todos saem", async () => {

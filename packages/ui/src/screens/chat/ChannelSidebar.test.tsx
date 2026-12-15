@@ -677,6 +677,35 @@ describe("ChannelSidebar — símbolos", () => {
     expect(linhaViva?.querySelector(".room-glyph.room-live")).toBeTruthy()
   })
 
+  it("1.4.14: a free voice room has the green dot, one in use the REC dot; the state is in the name, not only in the colour", () => {
+    const { container } = render(povoada())
+    const linha = (nome: string) => [...container.querySelectorAll(".room-row")].find((l) => l.textContent?.includes(nome))!
+    const livre = linha("Régie").querySelector(".room-glyph")!
+    expect(livre.classList.contains("room-voz-livre")).toBe(true)
+    expect(livre.classList.contains("room-voz-rec")).toBe(false)
+    const emUso = linha("Estúdio").querySelector(".room-glyph")!
+    expect(emUso.classList.contains("room-voz-rec")).toBe(true)
+    expect(emUso.classList.contains("room-voz-livre")).toBe(false)
+    expect(screen.getByRole("button", { name: new RegExp(`Régie.*${strings.sidebar.vozLivre}`) })).toBeTruthy()
+    expect(screen.getByRole("button", { name: new RegExp(`Estúdio.*${strings.sidebar.vozEmUso(2)}`) })).toBeTruthy()
+    // A text room has neither.
+    expect(linha("avisos").querySelector(".room-voz-livre, .room-voz-rec")).toBeNull()
+  })
+
+  it("1.4.14: the dot switches live when the first person joins and the last leaves", () => {
+    let dentro: { address: string; name: string }[] = []
+    const { container, rerender } = render(povoada({ voicePresence: (room) => (room === "v2" ? dentro : []) }))
+    const glifo = () => [...container.querySelectorAll(".room-row")].find((l) => l.textContent?.includes("Régie"))!.querySelector(".room-glyph")!
+    expect(glifo().classList.contains("room-voz-livre")).toBe(true)
+    dentro = [{ address: "@ana:s", name: "Ana Rita" }]
+    rerender(povoada({ voicePresence: (room) => (room === "v2" ? dentro : []) }))
+    expect(glifo().classList.contains("room-voz-rec")).toBe(true)
+    expect(screen.getByRole("button", { name: new RegExp(`Régie.*${strings.sidebar.vozEmUso(1)}`) })).toBeTruthy()
+    dentro = []
+    rerender(povoada({ voicePresence: (room) => (room === "v2" ? dentro : []) }))
+    expect(glifo().classList.contains("room-voz-livre")).toBe(true)
+  })
+
   it("o nome que não cabe corta com reticências, mas fica inteiro no título", () => {
     const nome = "Produção Audiovisual da Velha Guarda"
     const { container } = render(povoada({ labelFor: () => nome }))

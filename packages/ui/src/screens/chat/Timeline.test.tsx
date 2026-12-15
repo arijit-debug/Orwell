@@ -165,6 +165,24 @@ describe("a conversa vazia diz PORQUE é que está vazia", () => {
     await user.click(screen.getByRole("button", { name: strings.chat.discard }))
     expect(onDiscard).toHaveBeenCalledWith("w1")
   })
+
+  // Erro 612 (14/12/2026): no label of its own. It reads as any message not yet delivered.
+  it("a message held in a direct that waits for the other person shows the pending clock and no words about waiting", () => {
+    const { container } = render(
+      timeline({
+        messages: [],
+        pending: [{ id: "d1", channel: "!sala:s", body: "estás aí?", state: "waiting", motivo: "pessoa", at: 1 }],
+      }),
+    )
+    expect(screen.getByText("estás aí?")).toBeTruthy()
+    const artigo = container.querySelector("article.message.outbox")
+    expect(artigo?.className).toBe("message outbox waiting")
+    // The same mark as a message that is being sent, and nothing in red.
+    expect(screen.getByRole("img", { name: strings.chat.sending }).textContent).toBe("◷")
+    expect(container.querySelector(".outbox-espera")).toBeNull()
+    expect(artigo?.textContent).not.toMatch(/waiting|espera|other person|outra pessoa|612/i)
+    expect(screen.queryByRole("button", { name: strings.common.retry })).toBeNull()
+  })
 })
 
 /**

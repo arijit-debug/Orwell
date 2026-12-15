@@ -4,6 +4,7 @@ import { build } from "esbuild"
 import type { Plugin } from "vite"
 import { LINGUAS } from "../../packages/ui/src/escolha-da-lingua.js"
 import { en } from "../../packages/ui/src/linguas/en.js"
+import { pl } from "../../packages/ui/src/linguas/pl.js"
 import { pt } from "../../packages/ui/src/linguas/pt.js"
 import { aberturaEmHtml, folhaDasLinguas } from "../../packages/ui/src/screens/gate/abertura-marcacao.js"
 
@@ -37,7 +38,7 @@ export function aberturaNoHtml(): Plugin {
   // picks the language and the tip before the body; the sheet shows that one.
   const dicas = LINGUAS.map(({ codigo }) => ({
     lingua: codigo,
-    dicas: (codigo === "en" ? en.gate?.dicas : undefined) ?? pt.gate.dicas,
+    dicas: (codigo === "en" ? en.gate?.dicas : codigo === "pl" ? pl.gate?.dicas : undefined) ?? pt.gate.dicas,
   }))
   const numeroDeDicas = pt.gate.dicas.length
   if (dicas.some((d) => d.dicas.length !== numeroDeDicas)) throw new Error("abertura: as línguas não têm o mesmo número de dicas")

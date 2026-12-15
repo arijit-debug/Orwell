@@ -48,26 +48,20 @@ body { margin: 0; background: var(--fundo); }
   <h1>Release notes</h1>
   <p class="subtitulo">Orwell version Verbum 1.4</p>
   <section class="versao">
-    <h2><span class="numero">1.4.13</span> <time class="data" datetime="2026-12-14">14 December 2026</time></h2>
+    <h2><span class="numero">1.4.14</span> <time class="data" datetime="2026-12-14">14 December 2026</time></h2>
     <ul>
-      <li><span class="tipo tipo-nova">New</span><span class="texto">Group voice rooms have a camera button. Video goes at 480p (24 fps, up to 600 kbit/s), shows in small tiles and never opens in full screen. Up to 4 cameras per call.</span></li>
-      <li><span class="tipo tipo-nova">New</span><span class="texto">Join us: a new room in the official Orwell community lists the roles where you can help, and how to apply.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Explore has its own button on the rail and its own tab on phones. The official community is the first entry in Explore, marked as official.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">On a computer, Explore uses the full width, with no channel column beside it.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Before a community goes public in Explore, the founder or administrator reads what becomes public and the content rule (no sexual content), and ticks a box to confirm.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">On phones with Explore, the Marketplace is in You.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">With no community yet, the empty screen offers Explore communities and Create community.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">The official community comes first on the communities rail until you reorder the rail.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Polls: the 5-day account age applies only in the official community. In other communities every member can vote at once.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">The new-account notice opens a list of each limit and when it ends.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Release notes in the app show the newest version, with a link to all releases on GitHub.</span></li>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">The friends feed and feed rooms open in the Grid view, unless you already chose a view.</span></li>
-      <li><span class="tipo tipo-fix">Fix</span><span class="texto">On a computer, the notifications offer is a banner under the conversation header. It never covers Invite.</span></li>
-      <li><span class="tipo tipo-fix">Fix</span><span class="texto">A volume you set for a person in a call stays when you move to another room or screen (GitHub issue #9).</span></li>
-      <li><span class="tipo tipo-fix">Fix</span><span class="texto">On a profile's Posts tab, photo and video posts show their thumbnail. Videos used to show only a dark card with the caption.</span></li>
-      <li><span class="tipo tipo-fix">Fix</span><span class="texto">Photos in feed rooms of the official community now fit the size of a public post, so the post goes through.</span></li>
-      <li><span class="tipo tipo-fix">Fix</span><span class="texto">In the Aurora theme, feed views keep the same spacing as in the Dark theme.</span></li>
-      <li><span class="tipo tipo-fix">Fix</span><span class="texto">When a call is too big for screen sharing, the note now gives the limit correctly: more than 6 people, not 6 or more.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Delete post: in feed rooms, the friends feed and a profile, the post menu has Delete post, for the author and for whoever moderates the room. After a confirmation in the page, the post goes away for everyone. In the official community the server deletes it at once.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Seasonal touches until 6 January: a little snow while Orwell starts, and a short snowfall when someone wishes the group happy holidays. Your device spots the greeting after decrypting it; the server never sees it. You can turn them off in Settings, Account, next to Theme.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Polish: Orwell now speaks Polish on Polish systems. Most of the translation is by Kirakumi. Thank you!</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Feed rooms have their own icon, four tiles, in the room list, the room header and the New room picker.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Voice rooms: a bright green dot when the room is free, and a red dot that pulses slowly while someone is in it. Screen readers say which.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Explore shows the official community with its real icon.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">At start-up, and when you press Communities, Orwell opens the first community in your rail order. When the official community comes first, it waits up to 3 seconds for it.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">A new rail order is kept on the device at once, so a reload right after a move keeps it.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Opening a conversation marks its notifications as read: the bell entries and the system notices still on screen. Reading it on another device does the same here.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Explore: the confirmation before a community goes public now says first that anyone can find it and join it.</span></li>
+      <li><span class="tipo tipo-fix">Fix</span><span class="texto">A direct message to a friend who is offline no longer fails with Error 612 when this device lost the conversation. It opens, the message waits like any message not yet delivered, and goes when your friend comes online.</span></li>
+      <li><span class="tipo tipo-fix">Fix</span><span class="texto">Make public no longer fails with Error 384 because of an older device of your own account. Each device writes its place in the group again with what its version can do. If one of your devices is still old, Error 393 names it and offers Revoke.</span></li>
     </ul>
   </section>
   <p class="todas"><a href="https://github.com/magnuslab-sudo/Orwell/releases" target="_blank" rel="noopener noreferrer">All releases</a></p>

@@ -71,6 +71,7 @@ export {
   linguaActual,
   LINGUA_BASE,
   LINGUAS,
+  pickerLanguages,
   linguaDoSistema,
   // The catalog itself, for text the host draws outside the React tree (the new version banner
   // on the web). It is a live link: the current language is read on each access, like inside

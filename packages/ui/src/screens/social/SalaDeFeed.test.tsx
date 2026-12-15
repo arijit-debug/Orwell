@@ -15,9 +15,10 @@ beforeEach(() => localStorage.setItem(chaveDaVista("@me:s"), "lista"))
 const CANAL = "!comunidade:s"
 const postNaSala = vi.fn().mockResolvedValue("novo")
 const accaoNaSalaDeFeed = vi.fn().mockResolvedValue(undefined)
+const deletePostInRoom = vi.fn().mockResolvedValue(undefined)
 const bridge = {
   social: { react: vi.fn().mockResolvedValue({ ok: true }), comment: vi.fn().mockResolvedValue({ ok: true }), removeComment: vi.fn() },
-  channels: { postNaSala, accaoNaSalaDeFeed },
+  channels: { postNaSala, accaoNaSalaDeFeed, deletePostInRoom },
 } as unknown as EnclaveBridge
 
 let seq = 0
@@ -36,12 +37,12 @@ const accao = (quem: string, alvo: string, extra: Record<string, unknown>): Chat
 
 const pode = (quem: string, poder: "fixar" | "moderar"): boolean => quem === "@mod:s" || (poder === "fixar" && quem === "@me:s-staff")
 
-function montar(messages: ChatMessage[], me = "@me:s"): void {
+function montar(messages: ChatMessage[], me = "@me:s", publica = false): void {
   render(
     <BridgeContext.Provider value={bridge}>
       <ToastProvider>
         <ConfirmarProvider>
-          <SalaDeFeed channel={CANAL} room="mural" nome="Mural" messages={messages} me={me} nameFor={(s) => s} directory={new Map()} pode={pode} podePublicar />
+          <SalaDeFeed channel={CANAL} room="mural" nome="Mural" messages={messages} me={me} nameFor={(s) => s} directory={new Map()} pode={pode} podePublicar publica={publica} />
         </ConfirmarProvider>
       </ToastProvider>
     </BridgeContext.Provider>,
@@ -111,5 +112,74 @@ describe("SalaDeFeed: the default view (1.4.13)", () => {
     localStorage.setItem(chaveDaVista("@me:s"), "foco")
     montar([post("a", "mural", "Primeira", 30), post("b", "mural", "Segunda", 20)])
     expect(screen.getByRole("radio", { name: strings.feed.foco }).getAttribute("aria-checked")).toBe("true")
+  })
+})
+
+/**
+ * Deleting a post (1.4.14): "Delete post" in the post menu for its author and
+ * for whoever moderates the room, a confirmation built into the page, and a
+ * redact judged by every receiver. In every view, and in the official room.
+ */
+describe("SalaDeFeed: deleting a post", () => {
+  const tombstone = (quem: string, alvo: string): ChatMessage => ({
+    channel: CANAL,
+    seq: ++seq,
+    sender: quem,
+    payload: { t: "redact", id: `r${seq}`, target: alvo, redactedAt: seq } as ChatMessage["payload"],
+  })
+  const postBy = (sender: string, id: string, caption: string): ChatMessage => ({ ...post(id, "mural", caption, 10), sender })
+
+  for (const vista of ["lista", "foco", "grelha"] as const) {
+    it(`the author deletes their post from the ${vista} view, after the confirmation in the page`, async () => {
+      deletePostInRoom.mockClear()
+      localStorage.setItem(chaveDaVista("@me:s"), vista)
+      montar([postBy("@me:s", "minha", "Minha")])
+      fireEvent.click(screen.getAllByRole("button", { name: strings.social.postMenu })[0]!)
+      fireEvent.click(screen.getByRole("menuitem", { name: strings.social.deletePost }))
+      const question = await screen.findByRole("alertdialog")
+      expect(within(question).getByText(strings.social.deleteTitle)).toBeTruthy()
+      expect(within(question).getByText(strings.social.deleteConfirm)).toBeTruthy()
+      expect(within(question).getByRole("button", { name: strings.confirmar.cancelar })).toBeTruthy()
+      await act(async () => {
+        fireEvent.click(within(question).getByRole("button", { name: strings.social.deleteAction }))
+        await Promise.resolve()
+      })
+      expect(deletePostInRoom).toHaveBeenCalledWith(CANAL, "mural", "minha")
+    })
+  }
+
+  it("Cancel deletes nothing", async () => {
+    deletePostInRoom.mockClear()
+    montar([postBy("@me:s", "minha", "Minha")])
+    fireEvent.click(screen.getByRole("button", { name: strings.social.postMenu }))
+    fireEvent.click(screen.getByRole("menuitem", { name: strings.social.deletePost }))
+    const question = await screen.findByRole("alertdialog")
+    await act(async () => {
+      fireEvent.click(within(question).getByRole("button", { name: strings.confirmar.cancelar }))
+      await Promise.resolve()
+    })
+    expect(deletePostInRoom).not.toHaveBeenCalled()
+  })
+
+  it("a moderator sees Delete post on someone else's post, even one with no caption; a member does not", () => {
+    const noCaption = postBy("@ana:s", "foto", "")
+    montar([noCaption], "@mod:s")
+    fireEvent.click(screen.getByRole("button", { name: strings.social.postMenu }))
+    expect(screen.getByRole("menuitem", { name: strings.social.deletePost })).toBeTruthy()
+    cleanup()
+    montar([postBy("@ana:s", "dela", "Dela")], "@me:s")
+    fireEvent.click(screen.getByRole("button", { name: strings.social.postMenu }))
+    expect(screen.queryByRole("menuitem", { name: strings.social.deletePost })).toBeNull()
+  })
+
+  it("in the official room too: the author and the room's moderators", () => {
+    montar([postBy("@ana:s", "dela", "Dela")], "@mod:s", true)
+    fireEvent.click(screen.getByRole("button", { name: strings.social.postMenu }))
+    expect(screen.getByRole("menuitem", { name: strings.social.deletePost })).toBeTruthy()
+  })
+
+  it("a deleted post leaves every view: its author's tombstone, or a moderator's; a member's forged one changes nothing", () => {
+    montar([postBy("@ana:s", "a", "Primeira"), postBy("@bea:s", "b", "Segunda"), postBy("@cid:s", "c", "Terceira"), tombstone("@ana:s", "a"), tombstone("@mod:s", "b"), tombstone("@me:s", "c")])
+    expect(titulos()).toEqual(["Terceira"])
   })
 })

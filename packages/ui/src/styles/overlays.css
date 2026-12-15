@@ -663,6 +663,16 @@ the same column as what it names reads like a separate thing. */
   flex: 1;
 }
 
+/* New room: each type carries its sidebar glyph beside the name. The chosen one
+   is a `.primary`, which is not a flex box like `.ghost`, so the row is set
+   here and both read the same. */
+.kind-choice-glyphs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
 /* ------------------------------------------------------------- enquadrar */
 
 /*

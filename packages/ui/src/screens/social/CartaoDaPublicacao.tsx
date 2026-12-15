@@ -68,8 +68,8 @@ export function CabecalhoDaPublicacao({
         </span>
       </div>
       {/* The post menu, like the message menu: copy the caption is for all, edit
-          and delete only for ours. */}
-      {(post.sender === me || (post.payload.caption ?? "") !== "") && (
+          and delete only for ours; delete for whoever moderates a room too. */}
+      {(post.sender === me || (post.payload.caption ?? "") !== "" || fonte.mayDelete?.(post) === true) && (
         <button
           type="button"
           className="post-more"

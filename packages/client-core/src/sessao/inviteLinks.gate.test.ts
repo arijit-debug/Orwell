@@ -1,7 +1,8 @@
 import { addMembers, addressAtLeaf, createChannel, decodeKeyPackage, generateKeyPackages, type GroupSession } from "@enclave/crypto"
-import { EXTENSAO_LIGACAO_DE_CONVITE, generateIdentity, parseServerName } from "@enclave/protocol"
+import { EXTENSAO_LIGACAO_DE_CONVITE, generateIdentity, parseServerName, toBase64 } from "@enclave/protocol"
 import { describe, expect, it } from "vitest"
 import { portaoDasLigacoes } from "./inviteLinks.js"
+import { staleLeaves } from "./leafRenewal.js"
 
 const HOME = parseServerName("enclave.test")
 
@@ -31,5 +32,20 @@ describe("invite-link gate (L-T24)", () => {
     expect(portaoDasLigacoes(comoClienteAntigo(grupo, admin.address), manda)).toBe(false)
     expect(portaoDasLigacoes(comoClienteAntigo(grupo, fundador.address), manda)).toBe(false)
     expect(portaoDasLigacoes(comoClienteAntigo(grupo, membro.address), manda)).toBe(true)
+  })
+
+  it("names the leaves that close the gate, by account and device (Error 384 and Error 393)", async () => {
+    const fundador = generateIdentity(HOME)
+    const admin = generateIdentity(HOME)
+    const membro = generateIdentity(HOME)
+    let grupo = await createChannel(fundador, "!g:enclave.test")
+    for (const quem of [admin, membro]) {
+      const [kp] = await generateKeyPackages(quem, 1)
+      grupo = (await addMembers(grupo, [decodeKeyPackage(kp!.wire)])).session
+    }
+    const manda = (a: string) => a === fundador.address || a === admin.address
+    expect(staleLeaves(grupo, manda)).toEqual([])
+    const antigos = staleLeaves(comoClienteAntigo(comoClienteAntigo(grupo, admin.address), membro.address), manda)
+    expect(antigos).toEqual([{ address: admin.address, device: toBase64(admin.deviceSigningPublicKey) }])
   })
 })

@@ -1,5 +1,60 @@
 [
   {
+    "versao": "1.4.14",
+    "nome": "Verbum",
+    "data": "2026-12-14",
+    "itens": [
+      {
+        "tipo": "nova",
+        "texto": "Delete post: in feed rooms, the friends feed and a profile, the post menu has Delete post, for the author and for whoever moderates the room. After a confirmation in the page, the post goes away for everyone. In the official community the server deletes it at once."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Seasonal touches until 6 January: a little snow while Orwell starts, and a short snowfall when someone wishes the group happy holidays. Your device spots the greeting after decrypting it; the server never sees it. You can turn them off in Settings, Account, next to Theme."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Polish: Orwell now speaks Polish on Polish systems. Most of the translation is by Kirakumi. Thank you!"
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Feed rooms have their own icon, four tiles, in the room list, the room header and the New room picker."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Voice rooms: a bright green dot when the room is free, and a red dot that pulses slowly while someone is in it. Screen readers say which."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Explore shows the official community with its real icon."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "At start-up, and when you press Communities, Orwell opens the first community in your rail order. When the official community comes first, it waits up to 3 seconds for it."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "A new rail order is kept on the device at once, so a reload right after a move keeps it."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Opening a conversation marks its notifications as read: the bell entries and the system notices still on screen. Reading it on another device does the same here."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Explore: the confirmation before a community goes public now says first that anyone can find it and join it."
+      },
+      {
+        "tipo": "fix",
+        "texto": "A direct message to a friend who is offline no longer fails with Error 612 when this device lost the conversation. It opens, the message waits like any message not yet delivered, and goes when your friend comes online."
+      },
+      {
+        "tipo": "fix",
+        "texto": "Make public no longer fails with Error 384 because of an older device of your own account. Each device writes its place in the group again with what its version can do. If one of your devices is still old, Error 393 names it and offers Revoke."
+      }
+    ]
+  },
+  {
     "versao": "1.4.13",
     "nome": "Verbum",
     "data": "2026-12-14",

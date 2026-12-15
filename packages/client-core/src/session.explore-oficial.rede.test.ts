@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import {
+  ate,
   contasDeTeste,
   desligarContas,
   levantarServidor,
@@ -34,6 +35,22 @@ describe("the official community in Explore, in the core (1.4.13)", { timeout: 1
     const { listings, oficial } = await ana!.session.explore().index()
     expect(listings).toEqual([])
     expect(oficial).toEqual({ canal: comSala.sala, membros: expect.any(Number) })
+  })
+
+  it("1.4.14: the entry carries the official community's real icon, the one its founder published, for a newcomer who is not in it", async () => {
+    // A 1x1 PNG: what the properties sheet publishes, inline, in `space.meta`.
+    const ICONE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    const [fundador] = await contasDeTeste(comSala, ["Funda"])
+    abertas.push(fundador!)
+    await ate(() => fundador!.session.salaPublica.juntos, "the founder joined the public room")
+    await ate(() => fundador!.session.mayEditChannel(comSala.sala), "the founder may edit it")
+    await fundador!.session.updateSpaceMeta(comSala.sala, { name: "Orwell", icon: ICONE })
+    const [ana] = await contasDeTeste(comSala, ["Ana"], { salaComum: false })
+    abertas.push(ana!)
+    // The server took it: the founder's own copy came back from the room (the vault keeps it by reference). One read then: the index has a rate limit.
+    await ate(() => fundador!.session.spaceMeta(comSala.sala)?.iconRef !== undefined, "the founder's banner is stored")
+    const { oficial } = await ana!.session.explore().index()
+    expect(oficial).toEqual({ canal: comSala.sala, membros: expect.any(Number), icone: ICONE })
   })
 
   it("a server without the public community: no official entry", async () => {

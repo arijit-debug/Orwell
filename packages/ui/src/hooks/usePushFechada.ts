@@ -23,7 +23,9 @@ export function definicoesDoPush(
   agora = Date.now(),
 ): DefinicoesDoPush {
   return {
-    lingua,
+    // The server writes the notification text in Portuguese or English only;
+    // Polish (1.4.14) gets English there, the default, until the server learns it.
+    lingua: lingua === "pt" ? "pt" : "en",
     privados: [...new Set(canais.filter(isDirect))].sort(),
     silenciados: prefs.silenciados,
     calarAte: prefs.activity === "ocupado" ? CALAR_PARA_SEMPRE : prefs.pausaAte > agora ? prefs.pausaAte : 0,

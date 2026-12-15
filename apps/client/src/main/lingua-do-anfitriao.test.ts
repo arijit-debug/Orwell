@@ -19,6 +19,13 @@ describe("a língua do processo principal", () => {
     ["en", ["pt-PT"], "en"],
     ["pt", ["de-DE"], "pt"],
     ["lixo", ["de-DE"], "en"],
+    // 1.4.14: Polish only when the FIRST system language is clearly Polish.
+    [null, ["pl-PL"], "pl"],
+    [null, ["pl"], "pl"],
+    [null, ["en-US", "pl-PL"], "en"],
+    [null, ["de-DE", "pl"], "en"],
+    ["en", ["pl-PL"], "en"],
+    ["pl", ["de-DE"], "pl"],
   ] as const)("guardada %s, sistema %j: %s", (guardada, sistema, esperada) => {
     expect(linguaDoAnfitriao(guardada, sistema)).toBe(esperada)
   })
@@ -34,6 +41,8 @@ describe("a língua do processo principal", () => {
     expect(textosDoAnfitriao("de").bandeja.sair).toBe("Quit")
     expect(textosDoAnfitriao(null).sairComPendentes.mensagem).toBe("Some messages are not sent yet. Quit anyway?")
     expect(textosDoAnfitriao("pt").bandeja.abrir).toBe("Abrir o Orwell")
+    expect(textosDoAnfitriao("pl").bandeja.abrir).toBe("Otwórz Orwell")
+    expect(textosDoAnfitriao("pl").bandeja.sair).toBe("Zakończ")
   })
 })
 

@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { EmChamadaContext } from "./components/PrevisaoDeVideo.js"
 import { copiarTexto } from "./lib/copiar.js"
+import { useLidoAoAbrir } from "./hooks/useLidoAoAbrir.js"
+import { escolhaDeArranque, esperaPelaOficial } from "./lib/escolhaDeArranque.js"
+import { guardarOrdemNoAparelho, sementesDaOrdem } from "./lib/ordemNoAparelho.js"
 import {
   CHAVES_DA_RECUSA_DO_SISTEMA,
   dobrarReaccoes,
@@ -10,6 +13,7 @@ import {
   nomeVisivel,
   parseInviteLink,
   parseShortInviteLink,
+  querSalaComum,
   sameHomeserver,
   TECTOS_DO_ESTADO,
   votosAGuardar,
@@ -136,6 +140,8 @@ import {
   desarquivar,
   esquecerEstadoDoBrowser,
   lerEstadoDaConta,
+  aoMudarEstadoDaConta,
+  preferenciasDaContaLidas,
   ligarEstadoDaConta,
   marcarLido,
   useEstadoDaConta,
@@ -1993,6 +1999,24 @@ function Shell({
    */
   const [commonRoom, setCommonRoom] = useState<string | null>(null)
   /**
+   * The start-up selection (1.4.14): the first community in the rail order, waiting for the
+   * official one when it is first and not in the list yet, at most `esperaPelaOficial.ms`
+   * after entering. See `lib/escolhaDeArranque.ts`. Refs, because the core's events call it
+   * between renders: what the server said (`oficial`, `sabida`), and whether this entry's
+   * ceiling passed. `aEsperar` holds the opening screen while it waits.
+   */
+  /*
+    `substituir`/`esperaDoPedidoAcabou` (1.4.14): the same choice when the person taps
+    "Communities" (`abrirAPrimeiraComunidade`). Then it REPLACES the selection, with its own 3 s.
+  */
+  const arranqueRef = useRef({ oficial: null as string | null, sabida: false, esperaAcabou: false, substituir: false, esperaDoPedidoAcabou: false })
+  const tectoDoPedido = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [arranqueAEspera, setArranqueAEspera] = useState(false)
+  const canaisDoArranque = useRef<readonly string[]>([])
+  const escolherNoArranque = useRef<(list: readonly string[]) => void>(() => {})
+  /** The last start-up decision was to wait: only then do the server's answer, the account's preferences and the ceiling decide again. */
+  const arranqueEsperava = useRef(false)
+  /**
    * The Orwell community when it is the public room (1.4.4): the core says no
    * (no MLS group), and the invite is a link to Orwell instead, for anyone in
    * it. Every account joins that community at sign-up. See `ConviteParaOrwell`.
@@ -2039,6 +2063,8 @@ function Shell({
   const [respondendo, setRespondendo] = useState<string | null>(null)
   /** The in-app notification log, seeded from the vault after unlock. */
   const [notifications, setNotifications] = useState<AppNotification[]>([])
+  // A conversation read (here or on another device of the account) reads its notifications (1.4.14).
+  useLidoAoAbrir(notifications, setNotifications)
   /**
    * The ids already in the bell, read at event time (12/11/2026). An entry that
    * is already there (the same message again, by recovery, a relay or a second
@@ -2138,7 +2164,7 @@ function Shell({
       largar?.()
     }
   }, [bridge])
-  const outbox = useOutbox(bridge, connection, pushToast, canaisSurdos)
+  const outbox = useOutbox(bridge, connection, pushToast, canaisSurdos, channels)
   // Notifications when the app is closed: renewed on each connect and settings change. See `usePushFechada`.
   const avisarDoPush = useCallback((erro: Error) => pushToast(traduzirErro(erro), "error"), [pushToast])
   usePushFechada(bridge, connection, avisarDoPush, channels)
@@ -2658,6 +2684,8 @@ function Shell({
         title: strings.notifications.title,
         body,
         ...(entry.channel ? { channel: entry.channel } : {}),
+        // Which conversation (and room) and when: reading it closes the notice (1.4.14).
+        ...(entry.channel && (entry.kind === "mention" || entry.kind === "dm-message") ? { at: entry.at, ...(entry.room !== undefined ? { room: entry.room } : {}) } : {}),
         countable: verdict === "detailed",
       },
       () => abrir(entry),
@@ -4056,6 +4084,8 @@ function Shell({
             at: message.payload.sentAt ?? Date.now(),
             actor: message.sender,
             channel: message.channel,
+            // The room it was written in (1.4.14): reading that room reads it (`avisosLidos.ts`).
+            ...(isDirect(message.channel) ? {} : { room: salaDaMensagem(message) }),
             read: false,
           }, isDirect(message.channel) ? undefined : salaDaMensagem(message), message.aoVivo === true)
         }
@@ -4194,6 +4224,10 @@ function Shell({
           .then((sala) => {
             setCommonRoom(sala)
             calarSalaComumUmaVez(sala)
+            // The start-up selection may be waiting for it (1.4.14).
+            arranqueRef.current.oficial = sala
+            arranqueRef.current.sabida = true
+            if (arranqueEsperava.current) escolherNoArranque.current(canaisDoArranque.current)
           })
           .catch(() => {})
         refrescarCanais.current()
@@ -4213,7 +4247,7 @@ function Shell({
         vault groups are restored, with an empty list, and this event is the
         first to bring them.
       */
-      if (stageRef.current === "ready") setCanal((current) => current ?? list.find((channel) => !isFeed(channel) && !isDirect(channel)) ?? null)
+      if (stageRef.current === "ready") escolherNoArranque.current(list)
       // A channel we are waiting on (join-by-link) auto-opens the moment a
       // member admits us; any other new channel must not steal the focus.
       const awaited = pendingJoin.current
@@ -4264,8 +4298,9 @@ function Shell({
       }
       // The default choice is a CHANNEL, so it skips feeds and direct conversations.
       // With a direct message here, the app would open in a conversation that the
-      // sidebar does not list, with the sidebar pointing at nothing.
-      setCanal((current) => current ?? list.find((channel) => !isFeed(channel) && !isDirect(channel)) ?? null)
+      // sidebar does not list, with the sidebar pointing at nothing. Since 1.4.14 the
+      // first in the rail order, the official one waited for: `escolherNoArranque`.
+      escolherNoArranque.current(list)
       // News is a channel that appeared after the initial seed and that this
       // device did not open itself.
       const previous = prevChannels.current
@@ -4724,11 +4759,15 @@ function Shell({
   */
   const toastRef = useRef(pushToast)
   toastRef.current = pushToast
+  const addressRefParaOrdem = useRef(address)
+  addressRefParaOrdem.current = address
   useEffect(() => {
     if (stage !== "ready") return
     let vivo = true
     let desligar: (() => void) | null = null
-    void ligarEstadoDaConta(bridge, (erro) => toastRef.current(traduzirErro(erro), "error")).then((fn) => {
+    // The rail order this device kept goes to the account first, with its time (1.4.14).
+    const conta = addressRefParaOrdem.current
+    void ligarEstadoDaConta(bridge, (erro) => toastRef.current(traduzirErro(erro), "error"), () => sementesDaOrdem(conta)).then((fn) => {
       if (vivo) desligar = fn
       else fn()
     })
@@ -4852,7 +4891,7 @@ function Shell({
     const list = await bridge.channels.list()
     lembrarFichasDosCanais(bridge.channels.fichas?.())
     setChannels(list)
-    setCanal((current) => current ?? list.find((channel) => !isFeed(channel) && !isDirect(channel)) ?? null)
+    escolherNoArranque.current(list)
     return list
   }, [])
   refrescarCanais.current = () => {
@@ -7469,9 +7508,74 @@ function Shell({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the bridge is stable
     [channels, ordemDasComunidades, commonRoom],
   )
+  canaisDoArranque.current = channels
+  escolherNoArranque.current = (list) => {
+    canaisDoArranque.current = list
+    const { preferencias } = lerEstadoDaConta()
+    const escolha = escolhaDeArranque({
+      // The same communities the rail draws (`rooms` above).
+      comunidades: list.filter((channel) => !isFeed(channel) && !isDirect(channel) && !bridge.channels.privadas?.paiDe(channel)),
+      ordem: preferencias[PREFERENCIA_ORDEM_DAS_COMUNIDADES],
+      oficial: arranqueRef.current.oficial,
+      // A host that cannot say which community is official has none to wait for.
+      oficialConhecida: arranqueRef.current.sabida || typeof bridge.session.commonRoom !== "function",
+      membroDaOficial: querSalaComum(preferencias),
+      esperaAcabou: arranqueRef.current.substituir ? arranqueRef.current.esperaDoPedidoAcabou : arranqueRef.current.esperaAcabou,
+      // Local mode (no `estado`) has no account preferences to wait for.
+      preferenciasLidas: !bridge.estado || preferenciasDaContaLidas(),
+    })
+    arranqueEsperava.current = escolha.tipo === "esperar"
+    setArranqueAEspera(escolha.tipo === "esperar")
+    const escolhido = escolha.tipo === "escolher" ? escolha.canal : null
+    if (escolhido === null) return
+    if (arranqueRef.current.substituir) {
+      arranqueRef.current.substituir = false
+      setCanal(escolhido)
+    } else setCanal((current) => current ?? escolhido)
+  }
+  /**
+   * "Communities" tapped (1.4.14, owner): the phone's tab, the computer's rail button, coming
+   * back from Explore, Friends, the Marketplace or You. The FIRST community in the rail order is
+   * selected, not the last opened one; the official one, first and not ready, is waited for at
+   * most 3 s, as at start-up. The current selection stays while it waits.
+   */
+  const abrirAPrimeiraComunidade = (): void => {
+    arranqueRef.current.substituir = true
+    arranqueRef.current.esperaDoPedidoAcabou = false
+    if (tectoDoPedido.current) clearTimeout(tectoDoPedido.current)
+    tectoDoPedido.current = setTimeout(() => {
+      arranqueRef.current.esperaDoPedidoAcabou = true
+      if (arranqueRef.current.substituir) escolherNoArranque.current(canaisDoArranque.current)
+    }, esperaPelaOficial.ms)
+    escolherNoArranque.current(canaisDoArranque.current)
+  }
+  useEffect(() => () => {
+    if (tectoDoPedido.current) clearTimeout(tectoDoPedido.current)
+  }, [])
+  // Each entry has its own ceiling: when it passes, the first community that is there.
+  useEffect(() => {
+    if (entrada === 0) return
+    arranqueRef.current.esperaAcabou = false
+    const tecto = setTimeout(() => {
+      arranqueRef.current.esperaAcabou = true
+      if (arranqueEsperava.current) escolherNoArranque.current(canaisDoArranque.current)
+    }, esperaPelaOficial.ms)
+    // The account's preferences arrive: the order and the membership the wait depends on.
+    const largar = aoMudarEstadoDaConta(() => {
+      if (arranqueEsperava.current) escolherNoArranque.current(canaisDoArranque.current)
+    })
+    return () => {
+      clearTimeout(tecto)
+      largar()
+    }
+  }, [entrada])
+
   /** A new order of the communities, as shown: into the account (end-to-end encrypted, to the other devices). */
   const guardarOrdemDasComunidades = useCallback((lista: readonly string[]) => {
-    definirPreferenciaDaConta(PREFERENCIA_ORDEM_DAS_COMUNIDADES, valorDaOrdem(lista))
+    const valor = valorDaOrdem(lista)
+    // On this device at once (1.4.14): the account writes its vault a few seconds later.
+    if (addressRefParaOrdem.current) guardarOrdemNoAparelho(addressRefParaOrdem.current, valor)
+    definirPreferenciaDaConta(PREFERENCIA_ORDEM_DAS_COMUNIDADES, valor)
   }, [])
   const arrastarComunidade = useCallback(
     (canal: string, alvo: string) => guardarOrdemDasComunidades(moverParaOLugarDe(rooms, canal, alvo)),
@@ -7639,7 +7743,6 @@ function Shell({
   }, [callChannel])
 
   /** Direct conversations, for the Friends column. The other half of the cut. */
-  const directChannels = useMemo(() => channels.filter((channel) => isDirect(channel)), [channels])
 
   /**
    * Conversations to list in the Friends column, already sorted and with preview.
@@ -7785,6 +7888,12 @@ function Shell({
     }
   }, [bridge, stage, channels])
   const canaisComNome = useMemo(() => [...channels, ...aEntrar.filter((canal) => !channels.includes(canal))], [channels, aEntrar])
+  /*
+    The directs, with the ones that wait for the other person to seat this device
+    again (Erro 612, 14/12/2026): the conversation stays in the list and opens, and
+    what is written there waits in the outbox until the seat arrives.
+  */
+  const directChannels = useMemo(() => canaisComNome.filter((channel) => isDirect(channel)), [canaisComNome])
 
   const { spaceMeta: spaceMetaEmBruto, refresh: refreshSpaceMeta } = useSpaceMeta(bridge, canaisComNome, messages)
   // The same map while no channel's banner changed (1.3.15): `labelFor` and `iconFor` depend on it.
@@ -9762,7 +9871,8 @@ function Shell({
     early return.
   */
   const salaAbertaEmDia = useOpenRoomCaughtUp(bridge, entrada, active)
-  const aSegurarAbertura = usePostLoginHold(entrada, salaAbertaEmDia || ligacaoAcabouNaEntrada === entrada)
+  // The start-up selection waiting for the official community holds the opening too (1.4.14): it ends within 3 s.
+  const aSegurarAbertura = usePostLoginHold(entrada, (salaAbertaEmDia || ligacaoAcabouNaEntrada === entrada) && !(arranqueAEspera && canal === null))
 
   /*
     The automatic crash signal (`lib/crashSignal.ts`): the phase of this page for
@@ -9848,7 +9958,7 @@ function Shell({
                 reloadPage("update-button")
                 return
               }
-              void (actualizacao.abrirNaLingua ? actualizacao.abrirNaLingua(linguaActual()) : actualizacao.abrir())
+              void (actualizacao.abrirNaLingua ? actualizacao.abrirNaLingua(linguaActual() === "pt" ? "pt" : "en") : actualizacao.abrir())
             }}
           />
         ) : stage === "suspensa" ? (
@@ -10414,6 +10524,8 @@ function Shell({
    */
   const escolherSeparador = (seguinte: Separador): void => {
     guardarRolagem(separador)
+    // Communities: the first community in the rail order (1.4.14).
+    if (seguinte === "comunidades") abrirAPrimeiraComunidade()
     if (seguinte === separador) {
       fecharPessoa()
       voltarAte(0)
@@ -10652,7 +10764,11 @@ function Shell({
             aria-label={strings.rail.chat}
             aria-describedby={descricaoDoCarril(avisosDosCanais)}
             aria-current={view === "chat" ? "page" : undefined}
-            onClick={() => setView("chat")}
+            onClick={() => {
+              setView("chat")
+              // The first community in the rail order (1.4.14).
+              abrirAPrimeiraComunidade()
+            }}
           >
             <ChatIcon />
             <AvisosDoCarril {...avisosDosCanais} />
@@ -10894,6 +11010,8 @@ function Shell({
               isMember={(c) => channels.includes(c)}
               /* The official community, pinned first (1.4.13): joined the way sign-up does. */
               {...(bridge.session.escolherSalaComum ? { onEntrarNoOficial: () => bridge.session.escolherSalaComum!(true).then(() => {}) } : {})}
+              /* The icon the rail draws, so a member's official card shows the same (1.4.14). */
+              iconFor={iconFor}
               onOpen={(c) => {
                 setCanal(c)
                 setView("chat")
@@ -12008,7 +12126,7 @@ function Shell({
             {...(bridge.explore
               ? {
                   seccaoConvites: (
-                    <SeccaoConvites channel={propriedades} explore={bridge.explore} exploreOn={exploreOn} description={spaceMeta.get(propriedades)?.topic} />
+                    <SeccaoConvites channel={propriedades} explore={bridge.explore} exploreOn={exploreOn} description={spaceMeta.get(propriedades)?.topic} devices={bridge.pairing} />
                   ),
                 }
               : {})}

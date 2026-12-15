@@ -34,6 +34,11 @@ export interface FonteDoFeed {
    * answers "no" for a post whose comments staff locked (slice J).
    */
   comentariosAbertos?: ((post: ChatMessage) => boolean) | undefined
+  /**
+   * May this person delete this post (1.4.14)? Absent means only their own. A
+   * community room answers yes for its moderators too, so the post menu shows.
+   */
+  mayDelete?: ((post: ChatMessage) => boolean) | undefined
 }
 
 /** What the person can do from any view. The host owns the effects. */

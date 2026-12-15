@@ -78,6 +78,8 @@ type Ligacao = {
 }
 
 let ligacao: Ligacao | null = null
+/** The account mode read what the account has (or failed to): its preferences are the account's, not empty placeholders. */
+let lidoNaLigacao = false
 /** The state in `account` mode. */
 let daConta: EstadoDaConta = { lidas: {}, arquivo: {}, preferencias: {} }
 /** The last state read from `localStorage` in local mode, with the raw text it came from. */
@@ -126,6 +128,15 @@ export function lerEstadoDaConta(): EstadoDaConta {
 
 function avisar(): void {
   for (const ouvinte of [...ouvintes]) ouvinte()
+}
+
+/**
+ * Whether the account's own preferences are in (1.4.14): true once account mode read them, or
+ * gave up. False before account mode, and while the first read runs. The start-up selection
+ * waits for it, so the rail order it reads is the person's, not the empty placeholder.
+ */
+export function preferenciasDaContaLidas(): boolean {
+  return ligacao !== null && lidoNaLigacao
 }
 
 export function aoMudarEstadoDaConta(ouvinte: () => void): () => void {
@@ -265,6 +276,11 @@ function fundirArquivo(chegado: Readonly<ClosedDirects>, local: Readonly<ClosedD
 export async function ligarEstadoDaConta(
   bridge: Pick<EnclaveBridge, "estado" | "on"> & { channels: Pick<EnclaveBridge["channels"], "list"> },
   aoFalhar: (erro: Error) => void,
+  /**
+   * Preferences this device kept with their own time (1.4.14: the rail order, `ordemNoAparelho.ts`).
+   * They go to the account before the first read, with that time: the newest mark wins in the core.
+   */
+  sementes: () => readonly { chave: string; valor: string; at: number }[] = () => [],
 ): Promise<() => void> {
   const estado = bridge.estado
   if (!estado) return () => {}
@@ -276,6 +292,7 @@ export async function ligarEstadoDaConta(
   const lidasLocais = lerEstadoDaConta().lidas
   const minha: Ligacao = { estado, aoFalhar }
   ligacao = minha
+  lidoNaLigacao = false
   daConta = { lidas: { ...lidasLocais }, arquivo: {}, preferencias: {} }
   const largar: (() => void)[] = []
   const desligar = (): void => {
@@ -311,6 +328,7 @@ export async function ligarEstadoDaConta(
   let leu = false
   try {
     await migrar(estado, () => bridge.channels.list())
+    for (const { chave, valor, at } of sementes()) await estado.definirPreferencia(chave, valor, at).catch(() => {})
     const [lidas, arquivo, preferencias] = await Promise.all([estado.lidas(), estado.arquivo(), estado.preferencias()])
     if (ligacao !== minha) return desligar
     mudarDaConta({
@@ -321,6 +339,10 @@ export async function ligarEstadoDaConta(
     leu = true
   } catch (erro) {
     aoFalhar(erro as Error)
+  }
+  if (ligacao === minha) {
+    lidoNaLigacao = true
+    avisar()
   }
   if (ligacao === minha) {
     largar.push(
@@ -336,6 +358,7 @@ export async function ligarEstadoDaConta(
 export function desligarEstadoDaConta(): void {
   if (ligacao === null) return
   ligacao = null
+  lidoNaLigacao = false
   doBrowser = null
   daConta = { lidas: {}, arquivo: {}, preferencias: {} }
   avisar()

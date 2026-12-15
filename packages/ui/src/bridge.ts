@@ -1396,6 +1396,12 @@ export interface EnclaveBridge {
       accao: { pin: { pinned: boolean } } | { mod: { action: "hide" | "unhide" | "lock-comments" | "unlock-comments" } },
     ) => Promise<void>
     /**
+     * Delete a post of a feed room (1.4.14): its author, or whoever moderates the
+     * room. A `redact` every receiver judges again; in the official room the
+     * server judges it too and deletes the post from disk.
+     */
+    deletePostInRoom?: (channel: string, room: string, target: string) => Promise<void>
+    /**
      * The nicknames for this channel, by address (phase 3). Absent means none.
      *
      * The nickname appears in front of the name, in the member list and in
@@ -2418,8 +2424,8 @@ export interface InviteLinkInfo {
 
 export interface ExploreBridge {
   available: () => Promise<boolean>
-  /** `oficial` (1.4.13): the server's public community, pinned first; not a signed listing. Absent on older servers. */
-  index: () => Promise<{ listings: ExploreListing[]; rejected: number; oficial?: { canal: string; membros: number } }>
+  /** `oficial` (1.4.13): the server's public community, pinned first; not a signed listing. Absent on older servers. `icone` (1.4.14): its icon, a raster data URL. */
+  index: () => Promise<{ listings: ExploreListing[]; rejected: number; oficial?: { canal: string; membros: number; icone?: string } }>
   /** Joins at once, by the listing's invite link. Returns the channel. */
   join: (listing: ExploreListing) => Promise<string>
   canManage: (channel: string) => Promise<boolean>

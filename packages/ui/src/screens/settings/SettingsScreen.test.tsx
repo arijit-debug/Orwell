@@ -123,6 +123,37 @@ describe("Configurações — uma secção de cada vez", () => {
     expect(screen.getByRole("button", { name: strings.settings.lockNow })).toBeTruthy()
   })
 
+  /*
+    Polish (1.4.14): the pill exists only on a system whose first language is
+    Polish, or for whoever already chose it. On any other system the row is
+    Portuguese and English, as before. See `pickerLanguages`.
+  */
+  describe("Polish in the picker", () => {
+    afterEach(() => {
+      delete (navigator as unknown as Record<string, unknown>)["languages"]
+    })
+
+    it("on a system that is not Polish (even with Polish second) there is no Polski", () => {
+      Object.defineProperty(navigator, "languages", { value: ["en-US", "pl-PL"], configurable: true })
+      renderSettings()
+      expect(screen.getByRole("button", { name: "English" })).toBeTruthy()
+      expect(screen.queryByRole("button", { name: "Polski" })).toBeNull()
+    })
+
+    it("on a Polish system there is Polski", () => {
+      Object.defineProperty(navigator, "languages", { value: ["pl-PL"], configurable: true })
+      renderSettings()
+      expect(screen.getByRole("button", { name: "Polski" }).getAttribute("aria-pressed")).toBe("false")
+    })
+
+    it("whoever chose Polish sees it lit, on a German system", () => {
+      Object.defineProperty(navigator, "languages", { value: ["de-DE"], configurable: true })
+      localStorage.setItem("enclave.lingua", "pl")
+      renderSettings()
+      expect(screen.getByRole("button", { name: "Polski" }).getAttribute("aria-pressed")).toBe("true")
+    })
+  })
+
   it("Conta e segurança é uma lista, e a zona de perigo fica num cartão à parte", async () => {
     renderSettings({ seccao: "aparelhos" })
     const lista = screen.getByRole("heading", { name: strings.contaESeguranca.titulo }).closest("section")!

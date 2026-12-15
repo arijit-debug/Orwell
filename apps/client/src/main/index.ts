@@ -93,6 +93,7 @@ import { type LinguaDoAnfitriao, linguaDoAnfitriao, linguasDoSistemaElectron, te
 import { escreverTema, FICHEIRO_DO_TEMA, FUNDO_DA_JANELA, lerTemaGuardado, temaValido, temaVisto, type TemaEscolhido } from "./tema-da-janela.js"
 import { CANAIS_DE_ATALHOS, DEFINICOES_DE_ACESSIBILIDADE, criarAtalhosGlobais } from "./atalhos.js"
 import { montarBandeja, sanearAviso, type Bandeja } from "./bandeja.js"
+import { sanearIdsDosAvisos } from "./aviso.js"
 import { ligarCanais, provarQueAtravessa, type RegistarLeitura, type Resposta } from "./canais.js"
 import { embrulharErros } from "./envelope.js"
 import {
@@ -288,7 +289,7 @@ const CAMINHO_DA_LINGUA = join(app.getPath("userData"), "lingua.json")
 let linguaGuardada: string | null = (() => {
   try {
     const lingua = (JSON.parse(readFileSync(CAMINHO_DA_LINGUA, "utf8")) as { lingua?: unknown } | null)?.lingua
-    return lingua === "pt" || lingua === "en" ? lingua : null
+    return lingua === "pt" || lingua === "en" || lingua === "pl" ? lingua : null
   } catch {
     return null
   }
@@ -1207,13 +1208,13 @@ function registerIpc(window: BrowserWindow): void {
   */
   /*
     The language, reported by the renderer like the theme (`renderer/tema.ts`).
-    Only "pt" and "en" pass; the file serves the update question at the next start.
+    Only "pt", "en" and "pl" pass; the file serves the update question at the next start.
   */
   ipcMain.on("lingua:definir", (evento, bruto: unknown) => {
     if (evento.sender !== window.webContents) return
-    // The page reports its `<html lang>`: "en-GB" or "pt-PT". The language is the first part.
+    // The page reports its `<html lang>`: "en-GB", "pt-PT" or "pl-PL". The language is the first part.
     const valor = typeof bruto === "string" ? bruto.split("-")[0] : bruto
-    if (valor !== "pt" && valor !== "en") return
+    if (valor !== "pt" && valor !== "en" && valor !== "pl") return
     if (valor === linguaGuardada) return
     linguaGuardada = valor
     bandeja?.redesenhar()
@@ -1980,6 +1981,8 @@ function registerIpc(window: BrowserWindow): void {
     if (accaoPedida) return session.accaoNaSalaDeFeed(channel, room, target, { mod: { action: accaoPedida } })
     throw new Error("you cannot do this in this room")
   })
+  // Delete a post of a feed room (1.4.14): the author or whoever moderates; the core refuses anyone else.
+  tratar("social:delete-in-room", async (_event, channel: string, room: string, target: string) => session.deletePostInRoom(channel, room, target))
 
   tratar("social:comment", async (_event, channel: string, target: string, body: string, extras?: { parent?: unknown }) => {
     // From the renderer: only a string is a parent.
@@ -2164,6 +2167,15 @@ function registerIpc(window: BrowserWindow): void {
     if (!bandeja) return { shown: false, reason: "sem-bandeja" }
     const recusa = bandeja.avisar(aviso)
     return { shown: recusa === null, ...(recusa ? { reason: recusa } : {}) }
+  })
+
+  /**
+   * Close notices still shown, by id (1.4.14): the screen read their conversation, here or
+   * from another device of the account. Only ids this process showed are touched.
+   */
+  tratar("notify:close", (_event, cru: unknown) => {
+    bandeja?.fecharAvisos(sanearIdsDosAvisos(cru))
+    return { ok: true }
   })
 
   tratar("notifications:list", () => session.notificationsSnapshot())

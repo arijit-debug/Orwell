@@ -265,10 +265,17 @@ function RoomRow({
           {/* The circle of a voice room pulses when there are people in it: the
               animation says there is life there, instead of being decorative.
               See `.room-live`. */}
-          <span className={ehVoz && presentes.length > 0 ? "room-glyph room-live" : "room-glyph"} aria-hidden="true">
+          {/* The voice dot (1.4.14): green when free, REC red when in use. `room-live` stays for
+              the in-use state, which Aurora's 1.3.19 sheet still names. */}
+          <span
+            className={!ehVoz ? "room-glyph" : presentes.length > 0 ? "room-glyph room-live room-voz-rec" : "room-glyph room-voz-livre"}
+            aria-hidden="true"
+          >
             <RoomGlyph kind={sala.kind} layout={sala.layout} size={14} />
           </span>
           <span className="room-name">{nomeDaSalaNoEcra(sala.room, sala.name)}</span>
+          {/* The state, in words: never in colour only. */}
+          {ehVoz && <span className="sr-only">{presentes.length > 0 ? `, ${strings.sidebar.vozEmUso(presentes.length)}` : `, ${strings.sidebar.vozLivre}`}</span>}
           {sala.privada && <CadeadoDaSala />}
           {sala.afk && (
             <span className="marca-afk" title={strings.salaAfk.marcaTitulo}>

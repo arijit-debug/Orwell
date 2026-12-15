@@ -83,7 +83,19 @@ it.each([true, false])("subscribes a new account that opts in before connecting 
       expect(server.store.hasGroupInfo(commonRoom)).toBe(true)
     }, { timeout: 5000 })
     const outside = await signUp("Outside", false)
-    if (!cardAvailable) expect(server.store.takeGroupInfo(commonRoom)).toBeDefined()
+    if (!cardAvailable) {
+      expect(server.store.takeGroupInfo(commonRoom)).toBeDefined()
+      /*
+        And it stays taken while the newcomer arrives. The members put the card back by design
+        (a deferred republish after their last commit, `agendarCartao`, and `cardMissing`): one
+        such put landing after the take let the newcomer in by external commit, with no Welcome,
+        about 2 runs in 12 (seen in the server's `channel.groupinfo` handler, gateway.ts, after
+        the take). This case is about the path with no card, so the server keeps none.
+      */
+      const guardar = server.store.putGroupInfo.bind(server.store)
+      server.store.putGroupInfo = ((canal: string, info: Uint8Array) =>
+        canal === commonRoom ? { ok: true as const } : guardar(canal, info)) as typeof server.store.putGroupInfo
+    }
     const newcomer = await signUp("Newcomer", true)
     await vi.waitFor(() => {
       expect(server.store.isSubscribed(commonRoom, newcomer.address)).toBe(true)

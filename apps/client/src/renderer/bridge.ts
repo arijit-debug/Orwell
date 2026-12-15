@@ -136,6 +136,7 @@ interface CanaisDoAnfitriao {
   /** Community feed rooms (feed slice J). */
   postNaSala?: NonNullable<CanaisDaInterface["postNaSala"]>
   accaoNaSalaDeFeed?: NonNullable<CanaisDaInterface["accaoNaSalaDeFeed"]>
+  deletePostInRoom?: NonNullable<CanaisDaInterface["deletePostInRoom"]>
   deleteMessage?: NonNullable<CanaisDaInterface["deleteMessage"]>
   react?: NonNullable<CanaisDaInterface["react"]>
 
@@ -295,6 +296,8 @@ interface HostApi {
   notifications: EnclaveBridge["notifications"]
   notify: {
     show: (notice: SystemNotice) => Promise<{ shown: boolean; reason?: string }>
+    /** Optional: an older preload lacks it (1.4.14). */
+    close?: (ids: string[]) => Promise<unknown>
   }
   invites: EnclaveBridge["invites"]
   /** "Support Orwell on Ko-fi". Optional: an older preload lacks it. */
@@ -746,6 +749,7 @@ function ligarCanais(host: HostApi): { canais: EnclaveBridge["channels"]; esquec
     ...(canais.editMessage ? { editMessage: pedido("editMessage", canais.editMessage) } : {}),
     ...(canais.postNaSala ? { postNaSala: pedido("postNaSala", canais.postNaSala) } : {}),
     ...(canais.accaoNaSalaDeFeed ? { accaoNaSalaDeFeed: pedido("accaoNaSalaDeFeed", canais.accaoNaSalaDeFeed) } : {}),
+    ...(canais.deletePostInRoom ? { deletePostInRoom: pedido("deletePostInRoom", canais.deletePostInRoom) } : {}),
     ...(canais.deleteMessage ? { deleteMessage: pedido("deleteMessage", canais.deleteMessage) } : {}),
     ...(canais.react ? { react: pedido("react", canais.react) } : {}),
   }
@@ -892,6 +896,15 @@ function ligarAvisosDoSistema(host: HostApi): void {
 
   registerSystemNoticeHost({
     windowInFront: () => janelaAFrente,
+    // A read conversation closes its notices (1.4.14). Absent on an older preload.
+    ...(host.notify.close
+      ? {
+          close: (ids: string[]) => {
+            for (const id of ids) porAbrir.delete(id)
+            void host.notify.close?.(ids).catch(() => {})
+          },
+        }
+      : {}),
     show: (notice, open) => {
       if (porAbrir.size >= AVISOS_POR_ABRIR) {
         const maisAntigo = porAbrir.keys().next()

@@ -468,7 +468,7 @@ describe("Social — editar e apagar publicações", () => {
     render(<Harness feed={[post("p1", "@me:s", { caption: "vai desaparecer" })]} />)
 
     await user.click(screen.getByRole("button", { name: strings.social.postMenu }))
-    await user.click(screen.getByRole("menuitem", { name: strings.social.deleteAction }))
+    await user.click(screen.getByRole("menuitem", { name: strings.social.deletePost }))
 
     // The honest question: the title, the body that says what does NOT happen, and the verb.
     const pergunta = await screen.findByRole("alertdialog", { name: strings.social.deleteTitle })
@@ -485,7 +485,7 @@ describe("Social — editar e apagar publicações", () => {
     await user.click(screen.getByRole("button", { name: strings.social.postMenu }))
     expect(screen.getByRole("menuitem", { name: strings.chat.copyText })).toBeTruthy()
     expect(screen.queryByRole("menuitem", { name: strings.social.edit })).toBeNull()
-    expect(screen.queryByRole("menuitem", { name: strings.social.deleteAction })).toBeNull()
+    expect(screen.queryByRole("menuitem", { name: strings.social.deletePost })).toBeNull()
   })
 
   it("um post alheio sem legenda não tem menu nenhum", () => {

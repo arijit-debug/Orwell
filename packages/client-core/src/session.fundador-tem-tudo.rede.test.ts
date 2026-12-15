@@ -17,7 +17,7 @@ import { Session } from "@enclave/client-core"
 /**
  * The founder, by definition, has every permission (12/2026). An invariant.
  *
- * In every room kind (text, voice, tickets, polls), open and private, a private one
+ * In every room kind (text, voice, tickets, polls, feed), open and private, a private one
  * reserved (D2, no group yet) and made, in a category whose overrides deny `@todos`
  * and a role everything, in a room with the same overrides, and again after a
  * reload: every power check of the core answers yes for the founder.
@@ -82,6 +82,8 @@ const DE_SALA: Record<string, Gate> = {
   maySetSobreposicoes: (s, l) => s.maySetSobreposicoes(l.canal, { sala: l.room }),
   mayDecideTicket: (s, l) => l.ticket === undefined || s.mayDecideTicket(l.canal, l.room, l.ticket),
   mayEditChannel: (s, l) => s.mayEditChannel(l.canal),
+  // Delete someone else's post in a feed room (1.4.14): no target is "anyone's post here".
+  mayDeletePost: (s, l) => s.mayDeletePost(l.canal, l.room),
 }
 const DA_COMUNIDADE: Record<string, Gate> = {
   mayDeleteChannel: (s, l) => s.mayDeleteChannel(l.canal),
@@ -107,13 +109,13 @@ function recusas(s: Session, eu: string, l: Lugar, outro: string, gates: Record<
   return falhas
 }
 
-type Tipo = "text" | "voice" | "tickets" | "polls"
-const TIPOS: readonly Tipo[] = ["text", "voice", "tickets", "polls"]
+type Tipo = "text" | "voice" | "tickets" | "polls" | "feed"
+const TIPOS: readonly Tipo[] = ["text", "voice", "tickets", "polls", "feed"]
 const salaDo = (tipo: Tipo, sufixo: string, category?: string) => ({
   room: `${tipo === "voice" ? "voz" : "forum"}-${tipo}-${sufixo}`,
   name: `${tipo} ${sufixo}`,
   kind: tipo === "voice" ? ("voice" as const) : ("text" as const),
-  ...(tipo === "tickets" || tipo === "polls" ? { layout: tipo } : {}),
+  ...(tipo === "tickets" || tipo === "polls" || tipo === "feed" ? { layout: tipo } : {}),
   ...(category !== undefined ? { category } : {}),
 })
 

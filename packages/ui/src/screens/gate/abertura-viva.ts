@@ -13,6 +13,7 @@
  */
 
 import { recordDiagnostic } from "../../lib/diagnostics.js"
+import { splashSnowFollowsVeil, splashSnowMounted, stopSplashSnow } from "./splashSnow.js"
 
 /** The fade-out of the exit. */
 export const SAIDA_MS = 200
@@ -131,6 +132,8 @@ function arrumarSaida(endedBy = "timer"): void {
   for (const t of temporizadores) clearTimeout(t)
   temporizadores = []
   pararDeOuvirOSalto()
+  // The exit copy leaving with no splash on screen is the end of loading: the seasonal snow goes too (`splashSnow.ts`).
+  if (veu && montados === 0) stopSplashSnow()
   veu?.remove()
   veu = null
   if (typeof document === "undefined") return
@@ -171,6 +174,8 @@ export function aberturaMontou(raiz: Element): void {
   montados += 1
   arrumarSaida("new-splash")
   acertarFase(raiz)
+  // The seasonal snow (1.4.14), only where Web Animations say this is a real page.
+  if (typeof raiz.getAnimations === "function") splashSnowMounted()
 }
 
 /**
@@ -199,6 +204,7 @@ function sair(copia: HTMLElement): void {
   document.body.append(copia)
   acertarFase(copia)
   veu = copia
+  splashSnowFollowsVeil(copia)
   /*
     The next screen is hidden right away, not just when waiting: the copy has no
     background (the background is the body's default; `pele.css` takes the gate's
@@ -258,6 +264,7 @@ function sair(copia: HTMLElement): void {
 
 /** Tests only: the module state resets to a fresh page. */
 export function esquecerAbertura(): void {
+  stopSplashSnow()
   arrumarSaida("reset")
   montados = 0
   origem = null

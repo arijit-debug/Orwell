@@ -524,6 +524,9 @@ export const en: Traducao = {
     expand: (nome: string): string => `Show ${nome}`,
     hiddenRooms: (n: number): string => (n === 1 ? "1 hidden room" : `${n} hidden rooms`),
     voiceCount: (n: number): string => (n === 1 ? "1 person in this room" : `${n} people in this room`),
+    /** A voice room's state, in the row's accessible name (1.4.14): the dot's colour, in words. */
+    vozLivre: "free",
+    vozEmUso: (n: number): string => (n === 1 ? "in use, 1 person" : `in use, ${n} people`),
     categoryRestricted:
       "Shows only to people with the chosen roles. Other members can still read it.",
   },
@@ -1222,8 +1225,10 @@ export const en: Traducao = {
     editCancel: "Cancel",
     save: "Save",
     deleteAction: "Delete",
-    deleteTitle: "Delete the post?",
-    deleteConfirm: "Your friends stop seeing it. Deleting does not undo what people already read.",
+    /** The post menu item (1.4.14): the friends feed, the profile and feed rooms. */
+    deletePost: "Delete post",
+    deleteTitle: "Delete this post?",
+    deleteConfirm: "It is removed for everyone. This cannot be undone.",
     deleted: "post deleted",
     edited: (when: string): string => `edited on ${when}`,
     like: "Like",
@@ -1980,6 +1985,8 @@ export const en: Traducao = {
     temas: { escuro: "Dark", claro: "Light", sistema: "System", aurora: "Aurora" },
     temaNota: "System follows your device's theme. Only changes this device.",
     maisTemas: "More themes in the Marketplace",
+    seasonalTouches: "Seasonal touches",
+    seasonalTouchesNote: "Snow while Orwell starts and when someone wishes happy holidays. Until 6 January.",
     instalarActualizacoes: "Install updates",
     modosDeActualizacao: { perguntar: "Ask first", automaticamente: "Automatically" },
     actualizacoesNota:
@@ -3427,8 +3434,8 @@ export const en: Traducao = {
     close: "Close",
     report: "Report",
     switchLabel: "Explore or Marketplace",
-    /** The official community's card (1.4.13): kept by the server, public on purpose. */
-    oficialDescricao: "The official Orwell community. It is public: everyone on this server can read it.",
+    /** The official community's card (1.4.13). It no longer says it is public to everyone on the server (1.4.14). */
+    oficialDescricao: "The official Orwell community.",
     /* The community properties, Invites tab (1.4.9). The privacy wording lives only in `privacy`, so it can change in one place. */
     linksTitle: "Invite links",
     linksLead: "A link lets a person join at once, even when nobody from the community is online.",
@@ -3448,7 +3455,7 @@ export const en: Traducao = {
     /* The confirmation before a listing goes public (1.4.13): each point's first sentence in bold, and a box to tick. */
     confirmTitle: "Before you make this community public",
     confirmPoints: [
-      ["Anyone can find it.", "The name, description, icon and approximate member count become public in Explore."],
+      ["Anyone can find it and join it.", "The name, description, icon and approximate member count become public in Explore."],
       ["Anyone with the invite link can see who the members are."],
       ["Messages, rooms and calls stay end-to-end encrypted.", "Only the listing is public."],
       ["No sexual content.", "Communities with sexual or sexually suggestive content cannot be listed in Explore. Listings that break this rule are removed, and repeated cases can lead to a ban."],
@@ -3740,6 +3747,12 @@ export const errosEn: Record<string, FraseDeErro> = {
   "the invite link is not valid": "This is not a valid invite link. Check that you copied all of it.",
   "this server does not open invite links": "This server cannot open invite links.",
   "an administrator's device cannot check invite links yet": "An administrator uses an older version of Orwell. Invite links start to work when all administrators update.",
+  "a device of this account cannot check invite links yet": (detalhe) => {
+    const nome = detalhe["device"]
+    return typeof nome === "string" && nome !== ""
+      ? `One of your devices (${nome}) uses an older version of Orwell. Open Orwell on that device to update it, or revoke the device.`
+      : "One of your devices uses an older version of Orwell. Open Orwell on that device to update it, or revoke the device."
+  },
   "the invite link is no longer valid": "This invite link does not work now. It was removed, it expired, or nobody with the community has opened Orwell since the last change. Ask for a new link.",
   "this community has too many invite links": "This community has too many invite links. Remove one first.",
   "the server refused the invite link": "The server did not accept the invite link. Try again.",
@@ -3769,6 +3782,7 @@ export const errosEn: Record<string, FraseDeErro> = {
   "the formatted text is not valid": "This formatting cannot be sent. Remove it and try again.",
   "you cannot post in this room": "You cannot post in this room.",
   "you cannot do this in this room": "You cannot do this in this room. Ask someone who moderates it.",
+  "you may not delete this post": "Only the author of this post, or someone who moderates the room, can delete it.",
   "this link is not valid": "This link is not valid. Use an address that starts with https:// or http://.",
   "this device cannot shrink images": "This device cannot shrink images. Choose a smaller one.",
   "this is not an image this device can read": "This is not an image this device can read.",

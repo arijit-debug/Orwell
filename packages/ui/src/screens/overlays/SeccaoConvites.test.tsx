@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { ExploreBridge, ExploreState } from "../../bridge.js"
+import type { AparelhoDaConta, ExploreBridge, ExploreState } from "../../bridge.js"
+import { ConfirmarProvider } from "../../hooks/useConfirmar.js"
 import { strings } from "../../strings.js"
 import { SeccaoConvites } from "./SeccaoConvites.js"
 
@@ -117,12 +118,86 @@ describe("the Invites tab: invite links and Explore (T57-T60, L-T25)", () => {
     expect((screen.getByRole("button", { name: texto().makePublic }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it("T58c: the approved wording, en-GB and pt-PT (1.4.13)", async () => {
+  it("Error 393: an old device of this account is named, and Revoke asks first, removes it and clears the error", async () => {
+    const antigo: AparelhoDaConta = { deviceKey: "chave-do-mac", addedAt: 1_700_000_000, esteAparelho: false, tipo: "mac", cliente: "Orwell app" }
+    const este: AparelhoDaConta = { deviceKey: "chave-deste", addedAt: 1_700_000_100, esteAparelho: true, tipo: "windows", cliente: "Chrome" }
+    let fechado = true
+    const publish = vi.fn(async () => {
+      if (fechado) throw new Error("a device of this account cannot check invite links yet", { cause: { channel: "!c:x", devices: ["chave-do-mac"] } })
+      return { ok: true }
+    })
+    const revoke = vi.fn(async () => {
+      fechado = false
+      return { ok: true }
+    })
+    const explore = ponte({ publish })
+    await act(async () => {
+      render(
+        <ConfirmarProvider>
+          <SeccaoConvites channel="!c:x" explore={explore} exploreOn description="Sobre café" devices={{ devices: async () => [antigo, este], revoke }} />
+        </ConfirmarProvider>,
+      )
+    })
+    const tornarPublica = async (): Promise<void> => {
+      if (!screen.queryByRole("dialog", { name: texto().confirmTitle })) {
+        await act(async () => {
+          fireEvent.click(screen.getByRole("switch", { name: texto().toggle }))
+        })
+        await act(async () => {
+          fireEvent.click(screen.getByRole("checkbox", { name: texto().confirmCheck }))
+        })
+      }
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: texto().makePublic }))
+      })
+    }
+    await tornarPublica()
+    const nome = strings.aparelhosDaConta.nomePadrao(strings.aparelhosDaConta.tipos.mac, "Orwell app")
+    const aviso = screen.getByRole("alert").textContent ?? ""
+    expect(aviso).toContain(strings.errors.codigo(393))
+    expect(aviso).toContain(`(${nome})`)
+    // The question first, the same as Settings, Devices: nothing is removed without a "yes".
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: `${strings.settings.revoke} ${nome}` }))
+    })
+    expect(revoke).not.toHaveBeenCalled()
+    expect(screen.getByText(strings.settings.revokeTitle)).toBeTruthy()
+    const perguntas = screen.getAllByRole("button", { name: strings.settings.revoke })
+    await act(async () => {
+      fireEvent.click(perguntas[perguntas.length - 1]!)
+    })
+    expect(revoke).toHaveBeenCalledWith("chave-do-mac")
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.queryByRole("button", { name: `${strings.settings.revoke} ${nome}` })).toBeNull()
+    await tornarPublica()
+    expect(publish).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("Error 384 stays for another administrator's device, with no Revoke button", async () => {
+    const publish = vi.fn(async () => {
+      throw new Error("an administrator's device cannot check invite links yet", { cause: { channel: "!c:x" } })
+    })
+    await abrir(ponte({ publish }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole("switch", { name: texto().toggle }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("checkbox", { name: texto().confirmCheck }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: texto().makePublic }))
+    })
+    expect(screen.getByRole("alert").textContent).toContain(strings.errors.codigo(384))
+    expect(screen.queryByRole("button", { name: new RegExp(`^${strings.settings.revoke} `) })).toBeNull()
+  })
+
+  it("T58c: the approved wording, en-GB and pt-PT (1.4.13; first point 1.4.14)", async () => {
     const { en } = await import("../../linguas/en.js")
     const { pt } = await import("../../linguas/pt.js")
     expect(en.explore!.confirmTitle).toBe("Before you make this community public")
     expect(en.explore!.confirmPoints!.map(([a, b]) => (b ? `${a} ${b}` : a))).toEqual([
-      "Anyone can find it. The name, description, icon and approximate member count become public in Explore.",
+      "Anyone can find it and join it. The name, description, icon and approximate member count become public in Explore.",
       "Anyone with the invite link can see who the members are.",
       "Messages, rooms and calls stay end-to-end encrypted. Only the listing is public.",
       "No sexual content. Communities with sexual or sexually suggestive content cannot be listed in Explore. Listings that break this rule are removed, and repeated cases can lead to a ban.",
@@ -132,7 +207,7 @@ describe("the Invites tab: invite links and Explore (T57-T60, L-T25)", () => {
     expect([en.explore!.makePublic, en.explore!.cancel]).toEqual(["Make public", "Cancel"])
     expect(pt.explore.confirmTitle).toBe("Antes de tornares esta comunidade pública")
     expect(pt.explore.confirmPoints.map(([a, b]) => (b ? `${a} ${b}` : a))).toEqual([
-      "Qualquer pessoa a pode encontrar. O nome, a descrição, o ícone e o número aproximado de membros ficam públicos no Explorar.",
+      "Qualquer pessoa a pode encontrar e entrar. O nome, a descrição, o ícone e o número aproximado de membros ficam públicos no Explorar.",
       "Quem tiver o link de convite pode ver quem são os membros.",
       "As mensagens, as salas e as chamadas continuam cifradas de ponta a ponta. Só a ficha é pública.",
       "Sem conteúdo sexual. As comunidades com conteúdo sexual ou sexualmente sugestivo não podem aparecer no Explorar. As fichas que não cumpram esta regra são retiradas, e a repetição pode levar a um banimento.",

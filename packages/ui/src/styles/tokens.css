@@ -99,6 +99,9 @@
   --rosa: #ff7a7c;
   --rosa-cheio: #d83c3e;
   --presenca: #23a55a;
+  /* The voice room dot (1.4.14): free is a fluorescent green with a glow, in use a REC red. */
+  --voz-livre: #39ff6a;
+  --voz-rec: #ff3b3b;
   /* White: the ink on the red fill. The ink on the brand is `--tinta-acento`. */
   --tinta: #ffffff;
 
@@ -325,6 +328,9 @@
   --rosa: #b3242a;
   --rosa-cheio: #d83c3e;
   --presenca: #1d8a4b;
+  /* The voice room dot (1.4.14): on light, a deeper green and red so they hold 3:1; the glow stays neon. */
+  --voz-livre: #00852f;
+  --voz-rec: #d1001c;
   --warning: #6e6400;
   --presence-away: #b87400;
   --presence-busy: #d9363a;
@@ -381,6 +387,8 @@
     --rosa: #b3242a;
     --rosa-cheio: #d83c3e;
     --presenca: #1d8a4b;
+    --voz-livre: #00852f;
+    --voz-rec: #d1001c;
     --warning: #6e6400;
     --presence-away: #b87400;
     --presence-busy: #d9363a;

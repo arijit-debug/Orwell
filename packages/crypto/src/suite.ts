@@ -45,6 +45,24 @@ export function loadSuite(): Promise<CiphersuiteImpl> {
 }
 
 /**
+ * What this client declares in its leaves, beyond the library's defaults. A leaf that lacks
+ * one of these was written by an older version (`ownLeafIsStale`).
+ * `EXTENSAO_PERMISSOES` since 1.2: reads the permissions model (see `permissoes.ts`).
+ * `EXTENSAO_PERFIS_A_PEDIDO` since 1.3.26: pulls the profiles it lacks in any channel (see `retrato.ts`).
+ * `EXTENSAO_COFRE_DO_CANAL` since 1.3.44: reads the channel state from the server cofre (see `cofreDoCanal.ts`).
+ * `EXTENSAO_SALAS_PRIVADAS` since 1.4.0: may be seated in a private room's child group (see `salasPrivadas.ts`).
+ * `EXTENSAO_LIGACAO_DE_CONVITE` since 1.4.11: checks invite-link joins (see `ligacaoDeConvite.ts`).
+ */
+export const ENCLAVE_LEAF_EXTENSIONS: readonly number[] = [
+  EXTENSAO_RETRATO,
+  EXTENSAO_PERMISSOES,
+  EXTENSAO_PERFIS_A_PEDIDO,
+  EXTENSAO_COFRE_DO_CANAL,
+  EXTENSAO_SALAS_PRIVADAS,
+  EXTENSAO_LIGACAO_DE_CONVITE,
+]
+
+/**
  * The capabilities of each of our leaves.
  *
  * With `EXTENSAO_RETRATO` in `extensions` since 1.1: this is how the inviter
@@ -57,28 +75,7 @@ export function enclaveCapabilities(): Capabilities {
   return {
     ...base,
     ciphersuites: [DEFAULT_CIPHERSUITE],
-    // `EXTENSAO_PERMISSOES` since 1.2: reads the permissions model (see `permissoes.ts`).
-    // `EXTENSAO_PERFIS_A_PEDIDO` since 1.3.26: pulls the profiles it lacks in any channel (see `retrato.ts`).
-    // `EXTENSAO_COFRE_DO_CANAL` since 1.3.44: reads the channel state from the server cofre (see `cofreDoCanal.ts`).
-    // `EXTENSAO_SALAS_PRIVADAS` since 1.4.0: may be seated in a private room's child group (see `salasPrivadas.ts`).
-    // `EXTENSAO_LIGACAO_DE_CONVITE` since 1.4.9: checks invite-link joins (see `ligacaoDeConvite.ts`).
-    extensions: [
-      ...base.extensions.filter(
-        (tipo) =>
-          tipo !== EXTENSAO_RETRATO &&
-          tipo !== EXTENSAO_PERMISSOES &&
-          tipo !== EXTENSAO_PERFIS_A_PEDIDO &&
-          tipo !== EXTENSAO_SALAS_PRIVADAS &&
-          tipo !== EXTENSAO_COFRE_DO_CANAL &&
-          tipo !== EXTENSAO_LIGACAO_DE_CONVITE,
-      ),
-      EXTENSAO_RETRATO,
-      EXTENSAO_PERMISSOES,
-      EXTENSAO_PERFIS_A_PEDIDO,
-      EXTENSAO_COFRE_DO_CANAL,
-      EXTENSAO_SALAS_PRIVADAS,
-      EXTENSAO_LIGACAO_DE_CONVITE,
-    ],
+    extensions: [...base.extensions.filter((tipo) => !ENCLAVE_LEAF_EXTENSIONS.includes(tipo)), ...ENCLAVE_LEAF_EXTENSIONS],
   }
 }
 

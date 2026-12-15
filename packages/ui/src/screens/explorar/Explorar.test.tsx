@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ExploreBridge, ExploreListing } from "../../bridge.js"
 import { Explorar } from "./Explorar.js"
 import { inicialDe } from "./inicial.js"
-import { strings } from "../../strings.js"
+import { definirLingua, linguaActual, strings } from "../../strings.js"
 
 afterEach(cleanup)
 
@@ -167,6 +167,64 @@ describe("the official community in Explore (1.4.13)", () => {
     })
     expect(onEntrarNoOficial).toHaveBeenCalledTimes(1)
     expect(onAbrir).toHaveBeenCalledWith(OFICIAL.canal)
+  })
+
+  it("1.4.14: the card says it is the official community and no longer says it is public to everyone on the server (en and pt)", async () => {
+    const antes = linguaActual()
+    try {
+      for (const [lingua, frase, proibidas] of [
+        ["en", "The official Orwell community.", ["It is public", "everyone on this server"]],
+        ["pt", "A comunidade oficial do Orwell.", ["É pública", "toda a gente neste servidor"]],
+      ] as const) {
+        definirLingua(lingua)
+        await act(async () => {
+          render(
+            <Explorar
+              explore={ponte(LISTA, { index: vi.fn(async () => ({ listings: LISTA, rejected: 0, oficial: OFICIAL })) })}
+              isMember={() => false}
+              onOpen={vi.fn()}
+              onEntrarNoOficial={vi.fn(async () => {})}
+            />,
+          )
+        })
+        const cartao = document.querySelector(".explorar-oficial") as HTMLElement
+        expect(cartao.querySelector(".explorar-descricao")?.textContent).toBe(frase)
+        for (const proibida of proibidas) expect(cartao.textContent).not.toContain(proibida)
+        cleanup()
+      }
+    } finally {
+      definirLingua(antes)
+    }
+  })
+
+  it("1.4.14: the card shows the official community's real icon, never a letter (from the index, or this account's own copy when it is a member)", async () => {
+    const DO_INDICE = "data:image/png;base64,QUFB"
+    const DO_COFRE = "data:image/png;base64,QkJC"
+    const mostrar = async (oficial: { canal: string; membros: number; icone?: string }, iconFor?: (c: string) => string | undefined) => {
+      cleanup()
+      await act(async () => {
+        render(
+          <Explorar
+            explore={ponte(LISTA, { index: vi.fn(async () => ({ listings: LISTA, rejected: 0, oficial })) })}
+            isMember={() => iconFor !== undefined}
+            onOpen={vi.fn()}
+            onEntrarNoOficial={vi.fn(async () => {})}
+            iconFor={iconFor}
+          />,
+        )
+      })
+      return document.querySelector(".explorar-oficial") as HTMLElement
+    }
+    let cartao = await mostrar({ ...OFICIAL, icone: DO_INDICE })
+    expect(cartao.querySelector(".explorar-inicial")).toBeNull()
+    expect(cartao.querySelector(".room-icon img")?.getAttribute("src")).toBe(DO_INDICE)
+    // A member: the icon this account holds wins (it is the same banner, and already here).
+    cartao = await mostrar({ ...OFICIAL, icone: DO_INDICE }, (c) => (c === OFICIAL.canal ? DO_COFRE : undefined))
+    expect(cartao.querySelector(".room-icon img")?.getAttribute("src")).toBe(DO_COFRE)
+    // No icon published anywhere: the Orwell mark, as on the rail, not the letter "O".
+    cartao = await mostrar(OFICIAL)
+    expect(cartao.querySelector(".explorar-inicial")).toBeNull()
+    expect(cartao.querySelector(".room-icon.official svg")).not.toBeNull()
   })
 
   it("already a member: Open", async () => {

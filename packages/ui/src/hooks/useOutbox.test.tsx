@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react"
 import type { ConnectionState, EnclaveBridge } from "../bridge.js"
 import type { ChatMessage } from "../types.js"
 import { strings } from "../strings.js"
-import { SALA_SURDA, outboxReducer, useOutbox, type OutboxEntry } from "./useOutbox.js"
+import { DIRECTA_A_ESPERA, SALA_SURDA, outboxReducer, useOutbox, type OutboxEntry } from "./useOutbox.js"
 import { motor } from "../sons/motor.js"
 
 afterEach(cleanup)
@@ -413,6 +413,45 @@ describe("useOutbox: uma sala surda (1.3.25, P2)", () => {
     surda = false
     await act(async () => {
       rerender({ surdos: nenhum })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(result.current.entries).toHaveLength(0)
+  })
+})
+
+describe("useOutbox: a direct that waits for the other person (Erro 612)", () => {
+  it("the held send waits for the person, with no red warning, and goes out when the direct enters the channel list", async () => {
+    let aEspera = true
+    const send = vi.fn(async () => {
+      if (aEspera) throw new Error(DIRECTA_A_ESPERA)
+      return { ok: true }
+    })
+    const notify = vi.fn()
+    const { result, rerender } = renderHook(
+      ({ canais }: { canais: readonly string[] }) => useOutbox(bridgeWith(send), "online", notify, new Set(), canais),
+      { initialProps: { canais: ["!geral:s"] as readonly string[] } },
+    )
+
+    await act(async () => {
+      result.current.send("!dm:s", "estás aí?")
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(result.current.entries.map((e) => [e.state, e.motivo])).toEqual([["waiting", "pessoa"]])
+    expect(notify).not.toHaveBeenCalled()
+
+    // Another channel arriving changes nothing here.
+    await act(async () => {
+      rerender({ canais: ["!geral:s", "!outra:s"] })
+      await Promise.resolve()
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+
+    aEspera = false
+    await act(async () => {
+      rerender({ canais: ["!geral:s", "!outra:s", "!dm:s"] })
       await Promise.resolve()
       await Promise.resolve()
     })

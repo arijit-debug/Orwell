@@ -54,6 +54,7 @@ export class SalaComumMls {
       send: (frame) => p.send(frame),
       await: (kind, timeoutMs) => p.await(kind, timeoutMs),
       grupoDe: (canal) => p.guarda().grupoDe(canal),
+      selado: (canal) => p.guarda().selado(canal),
       channels: () => p.channels(),
       eComunidade: (canal) => p.tipoDoCanal(canal) === "sala" && canal !== p.commonRoom() && !p.vozPublica().eVoz(canal),
       podeEm: (canal, address, poder) => p.podeEm(canal, address, poder),

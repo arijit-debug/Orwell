@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { errosEn } from "../linguas/en.js"
+import { errosPl } from "../linguas/pl.js"
 import { errosPt } from "../linguas/pt.js"
 import { CHAVES_DO_EMPARELHAMENTO, CODIGO_DESCONHECIDO, CODIGOS_DE_ERRO, codigoDoErro } from "./codigosDeErro.js"
 
@@ -13,6 +14,7 @@ describe("os códigos de erro", () => {
       // the same thing, so the same `cause` works for both.
       expect(["string", "function"], `sem frase em português: ${mensagem}`).toContain(typeof errosPt[mensagem])
       expect(typeof errosEn[mensagem], `forma diferente em inglês: ${mensagem}`).toBe(typeof errosPt[mensagem])
+      expect(typeof errosPl[mensagem], `forma diferente em polaco: ${mensagem}`).toBe(typeof errosPt[mensagem])
     }
   })
 
@@ -66,6 +68,7 @@ describe("the voice/text rule (1.4.0)", () => {
     for (const chave of [ERRO_TEXTO_NA_SALA_DE_VOZ, ERRO_CHAMADA_NA_SALA_DE_TEXTO]) {
       expect(errosEn[chave], chave).toBeTruthy()
       expect(errosPt[chave], chave).toBeTruthy()
+      expect(errosPl[chave], chave).toBeTruthy()
     }
   })
 })

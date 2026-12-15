@@ -179,6 +179,8 @@ export const CODIGOS_DE_ERRO: Readonly<Record<string, number>> = {
   "the invite link is not valid": 382,
   "this server does not open invite links": 383,
   "an administrator's device cannot check invite links yet": 384,
+  // A device of this account is the old one: the person opens Orwell there, or revokes it. `cause.devices`.
+  "a device of this account cannot check invite links yet": 393,
   "the invite link is no longer valid": 389,
   "this community has too many invite links": 391,
   "the server refused the invite link": 392,
@@ -570,6 +572,8 @@ export const CODIGOS_DE_ERRO: Readonly<Record<string, number>> = {
   // Community feed rooms (slice J): refused before the send, judged again by every receiver.
   "you cannot post in this room": 864,
   "you cannot do this in this room": 865,
+  // Deleting a post of a feed room (1.4.14, `client-core/src/sessao/apagarPublicacao.ts`).
+  "you may not delete this post": 617,
   // Compression at upload (`lib/compressao/`, 8/12/2026). Block 890-899: 870-879 went to the
   // Marketplace in 1.4.8 and 880-889 to the polls rooms. Codes are never reused.
   "the video compression was cancelled": 890,

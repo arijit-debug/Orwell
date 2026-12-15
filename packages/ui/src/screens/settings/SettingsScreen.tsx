@@ -10,6 +10,8 @@ import { Button } from "../../components/Button.js"
 import { ApagarConta } from "../../components/ConfirmarDestruicao.js"
 import { ConnectionBanner } from "../../components/ConnectionBanner.js"
 import { Interruptor } from "../../components/Interruptor.js"
+import { useSeasonalTouches } from "../../hooks/useSeasonalTouches.js"
+import { epocaDeInverno } from "../../lib/seasonal.js"
 import { ReaccoesRapidas } from "./ReaccoesRapidas.js"
 import { CartaoDaSessao } from "./CartaoDaSessao.js"
 import { EstadoDaSincronia } from "./EstadoDaSincronia.js"
@@ -35,7 +37,7 @@ import { InstalarActualizacoes } from "./InstalarActualizacoes.js"
 import { AvisosComAppFechada } from "./AvisosComAppFechada.js"
 import { AtalhosDeVoz } from "./AtalhosDeVoz.js"
 import { fraseDoCampo } from "../gate/fraseDoCampo.js"
-import { LINGUAS, strings, traduzirErro } from "../../strings.js"
+import { linguasDoSistema, pickerLanguages, strings, traduzirErro } from "../../strings.js"
 import { ConfiguracoesDeVoz } from "./ConfiguracoesDeVoz.js"
 import { CrashSignalSetting } from "./CrashSignalSetting.js"
 import { SensibilidadeDoMicrofone } from "./SensibilidadeDoMicrofone.js"
@@ -196,6 +198,8 @@ export function SettingsScreen({
   */
   const { preferencia, lingua, escolher: escolherLingua } = usePreferenciaDeLingua()
   const linguaMarcada = preferencia === "auto" ? lingua : preferencia
+  // Polish only on a Polish system, or for who already chose it (1.4.14). See `pickerLanguages`.
+  const pickerEntries = pickerLanguages({ saved: preferencia, current: lingua, system: linguasDoSistema() })
 
   /**
    * Save the preference AND carry it to the engine, in the same gesture.
@@ -510,7 +514,7 @@ export function SettingsScreen({
             <section className="card settings-card">
               <h2>{strings.settings.language}</h2>
               <div className="choice-row">
-                {LINGUAS.map((entrada) => (
+                {pickerEntries.map((entrada) => (
                   <button
                     key={entrada.codigo}
                     className={linguaMarcada === entrada.codigo ? "chip on" : "chip"}
@@ -551,6 +555,9 @@ export function SettingsScreen({
                 </button>
               )}
             </section>
+
+            {/* The seasonal touches (1.4.14): snow at start-up and after a greeting. Only in the window. */}
+            {epocaDeInverno(new Date()) && <ToquesDaEpoca />}
 
             {/* The three quick reactions of the hover bar and the long press. */}
             <ReaccoesRapidas
@@ -1166,5 +1173,20 @@ function DestroyModal({ onClose }: { onClose: () => void }): React.JSX.Element {
         reloadPage("delete-account")
       }}
     />
+  )
+}
+
+/**
+ * "Seasonal touches" (1.4.14): one switch for the snow while Orwell starts and
+ * after a seasonal greeting. On by default, this device only (`lib/seasonal.ts`),
+ * and shown only inside the season window, when there is something to turn off.
+ */
+function ToquesDaEpoca(): React.JSX.Element {
+  const [ligado, mudar] = useSeasonalTouches()
+  return (
+    <section className="card settings-card">
+      <Interruptor ligado={ligado} rotulo={strings.settings.seasonalTouches} onMudar={mudar} />
+      <p className="field-note">{strings.settings.seasonalTouchesNote}</p>
+    </section>
   )
 }

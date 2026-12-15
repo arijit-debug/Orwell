@@ -236,9 +236,10 @@ export function registarExplorar(
      * The public community this server keeps (1.4.13), when it keeps one: page 1 of the
      * index carries it as `oficial`, its address and member count. Not a listing (no
      * signature, no invite link, no slot of the 4, no staff hiding): the server is its
-     * authority by design, the same that announces it in `hello.ok`.
+     * authority by design, the same that announces it in `hello.ok`. Since 1.4.14 also its
+     * icon (`icone`), the one its members see, so the card is not a bare letter.
      */
-    salaPublica?: { readonly canal: string; membros(): number } | undefined
+    salaPublica?: { readonly canal: string; membros(): number; icone?(): string | null } | undefined
   },
 ): () => void {
   const agora = deps.agora ?? Date.now
@@ -408,7 +409,11 @@ export function registarExplorar(
         fundador: deps.store.claimantOf(linha.channel) ?? "",
       }
     })
-    const oficial = pagina === 1 && deps.salaPublica && deps.salaPublica.canal !== "" ? { canal: deps.salaPublica.canal, membros: deps.salaPublica.membros() } : null
+    const icone = pagina === 1 ? (deps.salaPublica?.icone?.() ?? null) : null
+    const oficial =
+      pagina === 1 && deps.salaPublica && deps.salaPublica.canal !== ""
+        ? { canal: deps.salaPublica.canal, membros: deps.salaPublica.membros(), ...(icone ? { icone } : {}) }
+        : null
     const corpo = { total, paginas: Math.max(1, Math.ceil(total / EXPLORAR_POR_PAGINA)), anuncios: lista, ...(oficial ? { oficial } : {}) }
     const etag = `"${createHash("sha256").update(JSON.stringify(corpo)).digest("base64url").slice(0, 27)}"`
     reply.header("cache-control", "public, max-age=60").header("etag", etag)

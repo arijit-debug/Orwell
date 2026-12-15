@@ -336,6 +336,7 @@ contextBridge.exposeInMainWorld("enclaveHost", {
       ipcRenderer.invoke("social:post-in-room", channel, room, caption, tags, extras),
     accaoNaSalaDeFeed: (channel: string, room: string, target: string, accao: unknown) =>
       ipcRenderer.invoke("social:room-staff-act", channel, room, target, accao),
+    deletePostInRoom: (channel: string, room: string, target: string) => ipcRenderer.invoke("social:delete-in-room", channel, room, target),
     nicknames: (channel: string) => ler(LEITURAS_DE_CANAL.apelidos, channel),
     setNickname: (channel: string, subject: string, nick: string) =>
       ipcRenderer.invoke(CANAIS_DE_CANAL.mudarApelido, channel, subject, nick),
@@ -583,6 +584,8 @@ this channel.
    * it knows if the vault is open. */
   notify: {
     show: (notice: unknown) => ipcRenderer.invoke("notify:show", notice),
+    /** Close notices still shown, by id: their conversation was read (1.4.14). */
+    close: (ids: unknown) => ipcRenderer.invoke("notify:close", ids),
   },
   profile: {
     get: () => ipcRenderer.invoke("profile:get"),

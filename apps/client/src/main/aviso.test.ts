@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
-import { MAX_ICONE, entregaDoAviso, sanearAviso, sanearPrazo } from "./aviso.js"
+import { describe, expect, it, vi } from "vitest"
+import { AvisosAbertos, MAX_ICONE, entregaDoAviso, sanearAviso, sanearIdsDosAvisos, sanearPrazo } from "./aviso.js"
 
 /**
  * The system notice, on the main process side, measured without Electron.
@@ -64,5 +64,49 @@ describe("o aviso que se fecha sozinho", () => {
     }
     expect(sanearPrazo(500)).toBe(500)
     expect(sanearPrazo(60_000)).toBe(60_000)
+  })
+})
+
+/**
+ * The notices still shown, kept by id so a read can close them (1.4.14): the conversation was
+ * read here or on another device of the account, so its notices leave the notification centre,
+ * and the ones the dock/taskbar badge counted leave the count.
+ */
+describe("AvisosAbertos (1.4.14)", () => {
+  it("closes the asked ids that are open, once, and says how many of them were counted", () => {
+    const abertos = new AvisosAbertos()
+    const fechados: string[] = []
+    abertos.registar("a", true, () => fechados.push("a"))
+    abertos.registar("b", false, () => fechados.push("b"))
+    abertos.registar("c", true, () => fechados.push("c"))
+    expect(abertos.fechar(["a", "b", "x"])).toBe(1)
+    expect(fechados).toEqual(["a", "b"])
+    expect(abertos.fechar(["a"])).toBe(0)
+    expect(fechados).toEqual(["a", "b"])
+  })
+
+  it("a notice the person dismissed or clicked is forgotten, not closed again", () => {
+    const abertos = new AvisosAbertos()
+    const fechar = vi.fn()
+    abertos.registar("a", true, fechar)
+    abertos.esquecer("a")
+    expect(abertos.fechar(["a"])).toBe(0)
+    expect(fechar).not.toHaveBeenCalled()
+  })
+
+  it("bounded: past the cap the oldest is dropped, never closed", () => {
+    const abertos = new AvisosAbertos(2)
+    const fechar = vi.fn()
+    abertos.registar("1", true, fechar)
+    abertos.registar("2", true, fechar)
+    abertos.registar("3", true, fechar)
+    expect(abertos.fechar(["1"])).toBe(0)
+    expect(abertos.fechar(["2", "3"])).toBe(2)
+  })
+
+  it("the ids from the screen are read like `sanearAviso` reads them, and garbage is none", () => {
+    expect(sanearIdsDosAvisos(["  a  b ", 3, "", "c"])).toEqual(["a b", "c"])
+    expect(sanearIdsDosAvisos("a")).toEqual([])
+    expect(sanearIdsDosAvisos(Array.from({ length: 500 }, (_, i) => `i${i}`))).toHaveLength(200)
   })
 })

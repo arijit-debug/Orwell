@@ -5,6 +5,7 @@ import type { EnclaveBridge } from "../../bridge.js"
 import type { ChatMessage } from "../../types.js"
 import { BridgeContext } from "../../App.js"
 import { ToastProvider } from "../../components/Toast.js"
+import { ConfirmarProvider } from "../../hooks/useConfirmar.js"
 import { strings } from "../../strings.js"
 import { ProfileScreen } from "./ProfileScreen.js"
 import { moradaDeTeste } from "../../../testes/moradas.js"
@@ -17,6 +18,7 @@ const socialMock = {
   react: vi.fn().mockResolvedValue({ ok: true }),
   comment: vi.fn().mockResolvedValue({ ok: true }),
   removeComment: vi.fn().mockResolvedValue({ ok: true }),
+  remove: vi.fn().mockResolvedValue(undefined),
 }
 const bridge = { social: socialMock } as unknown as EnclaveBridge
 
@@ -33,6 +35,7 @@ function mount(posts: ChatMessage[], messages: ChatMessage[] = posts, extra: Par
   render(
     <BridgeContext.Provider value={bridge}>
       <ToastProvider>
+        <ConfirmarProvider>
         <ProfileScreen
           profile={{ displayName: "Eu", donations: [] }}
           address="@me:s"
@@ -46,6 +49,7 @@ function mount(posts: ChatMessage[], messages: ChatMessage[] = posts, extra: Par
           connectionDetail={null}
           {...extra}
         />
+        </ConfirmarProvider>
       </ToastProvider>
     </BridgeContext.Provider>,
   )
@@ -562,3 +566,25 @@ describe("ProfileScreen: a cabeça e a página Sobre", () => {
   })
 })
 
+
+/**
+ * The Posts tab shows this account's own posts (1.4.14): the sheet that opens
+ * one has "Delete post", with the confirmation built into the page.
+ */
+describe("ProfileScreen: deleting a post", () => {
+  it("the post sheet offers Delete post; confirmed, it deletes and closes; Cancel deletes nothing", async () => {
+    const user = userEvent.setup()
+    mount([post("own-post", { caption: "Serra de São Mamede" })])
+    await user.click(screen.getByRole("button", { name: /Serra de São Mamede/ }))
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: strings.social.deletePost }))
+    const question = await screen.findByRole("alertdialog")
+    expect(within(question).getByText(strings.social.deleteTitle)).toBeTruthy()
+    expect(within(question).getByText(strings.social.deleteConfirm)).toBeTruthy()
+    await user.click(within(question).getByRole("button", { name: strings.confirmar.cancelar }))
+    expect(socialMock.remove).not.toHaveBeenCalled()
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: strings.social.deletePost }))
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: strings.social.deleteAction }))
+    expect(socialMock.remove).toHaveBeenCalledWith("own-post")
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+})

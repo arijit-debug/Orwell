@@ -37,13 +37,18 @@ export interface OutboxEntry {
   /**
    * Why it waits. `sala`: the room is deaf on this device (1.3.25, P2), and the
    * message goes out when the room is received again, not when the connection
-   * comes back. Absent: it waits for the connection.
+   * comes back. `pessoa`: a direct that waits for the other person to seat this
+   * device again (Erro 612, 14/12/2026), and the message goes out when the direct
+   * is in the channel list again. Absent: it waits for the connection.
    */
-  motivo?: "sala"
+  motivo?: "sala" | "pessoa"
 }
 
 /** The core error of a send held in a deaf room. See `CANAL_SURDO` in the core. */
 export const SALA_SURDA = "this device is not receiving this channel"
+
+/** The core error of a send held in a direct that waits for the other person. See `directaAEspera.ts` in the core. */
+export const DIRECTA_A_ESPERA = "this conversation is waiting for the other person"
 
 /**
  * Core errors that mean "no path forward", not "rejected". A message hitting
@@ -79,7 +84,7 @@ export type OutboxAction =
   | { type: "remove"; id: string }
   | { type: "failed"; id: string }
   | { type: "sending"; id: string }
-  | { type: "waiting"; id: string; motivo?: "sala" }
+  | { type: "waiting"; id: string; motivo?: "sala" | "pessoa" }
   | { type: "delivered"; channel: string; body: string; id?: string; onlyById?: boolean }
   | { type: "loaded"; entries: OutboxEntry[] }
 
@@ -156,6 +161,7 @@ export function outboxReducer(state: OutboxEntry[], action: OutboxAction): Outbo
  * had (since 3/11/2026) is gone, with its switch.
  */
 const SEM_SURDOS: ReadonlySet<string> = new Set()
+const SEM_CANAIS: readonly string[] = []
 
 export function useOutbox(
   bridge: EnclaveBridge,
@@ -163,6 +169,8 @@ export function useOutbox(
   notify: (detail: string, level?: ToastLevel) => void,
   /** The deaf rooms now. See `bridge.on.surdez`. */
   surdos: ReadonlySet<string> = SEM_SURDOS,
+  /** The channels this device has a group in. A direct that waited for the other person sends when it enters. */
+  canais: readonly string[] = SEM_CANAIS,
 ): {
   entries: OutboxEntry[]
   send: (channel: string, body: string, room?: string, extras?: MessageExtras) => void
@@ -190,6 +198,11 @@ export function useOutbox(
           // Held in a deaf room: nobody refused it, and there is no warning. The room says why.
           if (error.message === SALA_SURDA) {
             dispatch({ type: "waiting", id: entry.id, motivo: "sala" })
+            return
+          }
+          // A direct that waits for the other person (Erro 612): held, never failed. It goes out when the seat arrives.
+          if (error.message === DIRECTA_A_ESPERA) {
+            dispatch({ type: "waiting", id: entry.id, motivo: "pessoa" })
             return
           }
           // By the error, not just the state: the `.catch` runs before the render that
@@ -354,6 +367,20 @@ export function useOutbox(
       deliver(entry)
     }
   }, [surdos, deliver])
+
+  /*
+    A direct that waited for the other person (Erro 612) has its seat again: what
+    waited for it goes out, in the order it was typed. Only when online.
+  */
+  useEffect(() => {
+    if (connectionRef.current !== "online") return
+    const dentro = new Set(canais)
+    for (const entry of entriesRef.current) {
+      if (entry.state !== "waiting" || entry.motivo !== "pessoa" || !dentro.has(entry.channel)) continue
+      dispatch({ type: "sending", id: entry.id })
+      deliver(entry)
+    }
+  }, [canais, deliver])
 
   /*
     A writer that stopped writing (new version, or another writer got the

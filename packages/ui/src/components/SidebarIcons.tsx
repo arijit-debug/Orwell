@@ -111,6 +111,25 @@ export function PollRoomIcon(props: MarcaProps): React.JSX.Element {
 }
 
 /**
+ * A feed room (`layout: "feed"`, 1.4.12): four tiles, the grid of a photo wall.
+ *
+ * Four closed shapes against the one closed shape of the ticket room: at the
+ * distance a sidebar reads, a grid is not a sheet, and it says "pictures"
+ * without a mountain and a sun that a 14 px icon cannot hold. The outer edge is
+ * the ticket's (4.6 to 19.4), so the two sit at the same optical size.
+ */
+export function FeedRoomIcon(props: MarcaProps): React.JSX.Element {
+  return (
+    <Marca {...props}>
+      <rect x="4.6" y="4.6" width="6.1" height="6.1" rx="1.6" />
+      <rect x="13.3" y="4.6" width="6.1" height="6.1" rx="1.6" />
+      <rect x="4.6" y="13.3" width="6.1" height="6.1" rx="1.6" />
+      <rect x="13.3" y="13.3" width="6.1" height="6.1" rx="1.6" />
+    </Marca>
+  )
+}
+
+/**
  * The icon for a room, decided in one place.
  *
  * The rule lived written twice in the sidebar: once in the live line, once in
@@ -131,6 +150,7 @@ export function RoomGlyph({
   if (kind === "voice") return <VoiceRoomIcon size={size} />
   if (layout === "tickets") return <TicketRoomIcon size={size} />
   if (layout === "polls") return <PollRoomIcon size={size} />
+  if (layout === "feed") return <FeedRoomIcon size={size} />
   return <TextRoomIcon size={size} />
 }
 

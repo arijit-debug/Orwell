@@ -825,6 +825,9 @@ export const pt = {
     hiddenRooms: (n: number): string => (n === 1 ? "1 sala escondida" : `${n} salas escondidas`),
     /** Who is in a voice room, when the faces are minimised. */
     voiceCount: (n: number): string => (n === 1 ? "1 pessoa nesta sala" : `${n} pessoas nesta sala`),
+    /** A voice room's state, in the row's accessible name (1.4.14): the dot's colour, in words. */
+    vozLivre: "livre",
+    vozEmUso: (n: number): string => (n === 1 ? "em uso, 1 pessoa" : `em uso, ${n} pessoas`),
     /**
      * The padlock next to a restricted category.
      *
@@ -2229,8 +2232,10 @@ export const pt = {
     editCancel: "Cancelar",
     save: "Guardar",
     deleteAction: "Apagar",
-    deleteTitle: "Apagar a publicação?",
-    deleteConfirm: "Os teus amigos deixam de a ver. Apagar não desfaz o que alguém já leu.",
+    /** The post menu item (1.4.14): the friends feed, the profile and feed rooms. */
+    deletePost: "Apagar publicação",
+    deleteTitle: "Apagar esta publicação?",
+    deleteConfirm: "Desaparece para todos. Não se pode desfazer.",
     deleted: "publicação apagada",
     /** The edit disclaimer, always visible: readers deserve to know. */
     edited: (when: string): string => `editada a ${when}`,
@@ -3380,6 +3385,8 @@ export const pt = {
     temas: { escuro: "Escuro", claro: "Claro", sistema: "Sistema", aurora: "Aurora" },
     temaNota: "Em Sistema, segue o tema do teu aparelho. Só muda este aparelho.",
     maisTemas: "Mais temas no Marketplace",
+    seasonalTouches: "Toques da época",
+    seasonalTouchesNote: "Neve enquanto o Orwell abre e quando alguém deseja boas festas. Até 6 de Janeiro.",
     /* Windows only: how a new version installs (`InstalarActualizacoes.tsx`). */
     instalarActualizacoes: "Instalar actualizações",
     modosDeActualizacao: { perguntar: "Perguntar antes", automaticamente: "Automaticamente" },
@@ -5418,7 +5425,7 @@ export const pt = {
     report: "Denunciar",
     switchLabel: "Explorar ou Marketplace",
     /** The official community's card (1.4.13): kept by the server, public on purpose. */
-    oficialDescricao: "A comunidade oficial do Orwell. É pública: toda a gente neste servidor a pode ler.",
+    oficialDescricao: "A comunidade oficial do Orwell.",
     /* The properties, Invites tab (1.4.9). The confirmation wording lives in `confirmTitle`, `confirmPoints` and `confirmCheck` (1.4.13). */
     linksTitle: "Ligações de convite",
     linksLead: "Uma ligação deixa uma pessoa entrar logo, mesmo sem ninguém da comunidade online.",
@@ -5438,7 +5445,7 @@ export const pt = {
     /* The confirmation before a listing goes public (1.4.13): each point's first sentence in bold, and a box to tick. */
     confirmTitle: "Antes de tornares esta comunidade pública",
     confirmPoints: [
-      ["Qualquer pessoa a pode encontrar.", "O nome, a descrição, o ícone e o número aproximado de membros ficam públicos no Explorar."],
+      ["Qualquer pessoa a pode encontrar e entrar.", "O nome, a descrição, o ícone e o número aproximado de membros ficam públicos no Explorar."],
       ["Quem tiver o link de convite pode ver quem são os membros."],
       ["As mensagens, as salas e as chamadas continuam cifradas de ponta a ponta.", "Só a ficha é pública."],
       ["Sem conteúdo sexual.", "As comunidades com conteúdo sexual ou sexualmente sugestivo não podem aparecer no Explorar. As fichas que não cumpram esta regra são retiradas, e a repetição pode levar a um banimento."],
@@ -5729,6 +5736,12 @@ export const errosPt: Record<string, FraseDeErro> = {
   "the invite link is not valid": "Esta não é uma ligação de convite válida. Confirma que a copiaste toda.",
   "this server does not open invite links": "Este servidor não consegue abrir ligações de convite.",
   "an administrator's device cannot check invite links yet": "Um administrador usa uma versão antiga da Orwell. As ligações de convite começam a funcionar quando todos os administradores actualizarem.",
+  "a device of this account cannot check invite links yet": (detalhe: DetalheDoErro): string => {
+    const nome = detalhe["device"]
+    return typeof nome === "string" && nome !== ""
+      ? `Um dos teus aparelhos (${nome}) usa uma versão antiga do Orwell. Abre o Orwell nesse aparelho para o actualizar, ou revoga o aparelho.`
+      : "Um dos teus aparelhos usa uma versão antiga do Orwell. Abre o Orwell nesse aparelho para o actualizar, ou revoga o aparelho."
+  },
   "the invite link is no longer valid": "Esta ligação de convite não funciona agora. Foi removida, expirou, ou ninguém da comunidade abriu o Orwell desde a última mudança. Pede uma ligação nova.",
   "this community has too many invite links": "Esta comunidade tem ligações de convite a mais. Remove uma primeiro.",
   "the server refused the invite link": "O servidor não aceitou a ligação de convite. Tenta de novo.",
@@ -5760,6 +5773,7 @@ export const errosPt: Record<string, FraseDeErro> = {
   "the formatted text is not valid": "Não é possível enviar esta formatação. Tira-a e tenta de novo.",
   "you cannot post in this room": "Não podes publicar nesta sala.",
   "you cannot do this in this room": "Não podes fazer isto nesta sala. Pede a quem a modera.",
+  "you may not delete this post": "Só quem publicou, ou quem modera a sala, pode apagar esta publicação.",
   "this link is not valid": "Esta ligação não é válida. Usa um endereço que comece por https:// ou http://.",
   "this device cannot shrink images": "Este aparelho não consegue encolher imagens. Escolhe uma mais pequena.",
   "this is not an image this device can read": "Isto não é uma imagem que este aparelho consiga ler.",

@@ -55,7 +55,7 @@ import {
   leavesOf,
   openApplicationMessage,
 } from "./sender.js"
-import { DEFAULT_CIPHERSUITE, enclaveCapabilities, enclaveClientConfig, loadSuite } from "./suite.js"
+import { DEFAULT_CIPHERSUITE, ENCLAVE_LEAF_EXTENSIONS, enclaveCapabilities, enclaveClientConfig, loadSuite } from "./suite.js"
 
 /**
  * One channel == one MLS group.
@@ -282,6 +282,41 @@ export async function rotateEpoch(session: GroupSession): Promise<RemoveMembersR
   )
   // A commit with no proposals always carries an UpdatePath. It is the only form the
   // library guarantees, and that is why `removeMembers` relies on it.
+  return { session: { ...session, state: result.newState }, commits: [encodeMlsMessage(result.commit)] }
+}
+
+/**
+ * Whether this device's own leaf says less than this client declares (`ENCLAVE_LEAF_EXTENSIONS`):
+ * an older version wrote it. `false` when this device has no leaf here (it was removed).
+ */
+export function ownLeafIsStale(session: GroupSession): boolean {
+  const node = session.state.ratchetTree[session.state.privatePath.leafIndex * 2]
+  if (node?.nodeType !== "leaf") return false
+  const declared = node.leaf.capabilities.extensions
+  return ENCLAVE_LEAF_EXTENSIONS.some((type) => !declared.includes(type))
+}
+
+/**
+ * A commit that writes this device's leaf again with what this client declares NOW.
+ *
+ * A leaf says what the client that wrote it could do, and every later commit copies
+ * the capabilities of the leaf it replaces (ts-mls `createUpdatePath`). So a device that
+ * joined on an older version, or was seated from a key package an older version
+ * published, stayed "old" in the tree after it updated, with no end, and every check that
+ * reads the leaf (`leafDeclares`) refused it: Error 384 for a founder alone on the newest
+ * version. The UpdatePath leaf is built from the leaf in the tree it is given; here that
+ * tree is a copy whose own leaf already carries the current capabilities. Nothing else of
+ * the old leaf enters the commit: the receivers replace it with the signed one in the path.
+ * The session given is not changed.
+ */
+export async function renewOwnLeaf(session: GroupSession): Promise<RemoveMembersResult> {
+  const index = session.state.privatePath.leafIndex * 2
+  const node = session.state.ratchetTree[index]
+  if (node?.nodeType !== "leaf") throw new Error("this device has no leaf in this group")
+  const tree = session.state.ratchetTree.slice()
+  tree[index] = { nodeType: "leaf", leaf: { ...node.leaf, capabilities: enclaveCapabilities() } }
+  const state = { ...session.state, ratchetTree: tree }
+  const result = await createCommit({ state, cipherSuite: session.suite, pskIndex: makePskIndex(state, {}) }, { ratchetTreeExtension: true })
   return { session: { ...session, state: result.newState }, commits: [encodeMlsMessage(result.commit)] }
 }
 

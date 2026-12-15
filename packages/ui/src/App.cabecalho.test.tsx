@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ConnectionState, EnclaveBridge } from "./bridge.js"
+import { renderToStaticMarkup } from "react-dom/server"
 import { App } from "./App.js"
+import { FeedRoomIcon, TextRoomIcon } from "./components/SidebarIcons.js"
 import { APRESENTADOS_KEY } from "./hooks/usePrefs.js"
 import { strings } from "./strings.js"
 import { moradaDeTeste } from "../testes/moradas.js"
@@ -27,7 +29,7 @@ const MURAL_EU = moradaDeTeste("mural eu", "casa.pt")
 
 let onConnection: ((payload: unknown) => void) | null = null
 
-function ponte(topico: string | undefined, comum = false): EnclaveBridge {
+function ponte(topico: string | undefined, comum = false, layout?: string): EnclaveBridge {
   onConnection = null
   return {
     vault: {
@@ -62,7 +64,7 @@ function ponte(topico: string | undefined, comum = false): EnclaveBridge {
       forget: async () => ({ ok: true }),
       safetyNumber: async () => null,
       meta: () => ({ name: "O Lagar", ...(topico ? { topic: topico } : {}), updatedAt: 1 }),
-      rooms: () => [{ room: "", name: "geral", category: "", kind: "text" as const, position: 0 }],
+      rooms: () => [{ room: "", name: "geral", category: "", kind: "text" as const, position: 0, ...(layout ? { layout } : {}) }],
     },
     invites: {
       create: async () => "enclave://join/x/y#z",
@@ -113,9 +115,9 @@ async function ligar(state: ConnectionState): Promise<void> {
   })
 }
 
-async function abrirOLagar(topico?: string, comum = false): Promise<HTMLElement> {
+async function abrirOLagar(topico?: string, comum = false, layout?: string): Promise<HTMLElement> {
   const user = userEvent.setup()
-  render(<App bridge={ponte(topico, comum)} />)
+  render(<App bridge={ponte(topico, comum, layout)} />)
   await screen.findByRole("button", { name: strings.rail.chat })
   await ligar("online")
   await act(async () => {
@@ -138,6 +140,17 @@ describe("o cabeçalho diz onde estás", () => {
     expect(topo.querySelector(".topbar-glifo")).not.toBeNull()
     expect(topo.querySelector(".topbar-comunidade")?.textContent).toBe("O Lagar")
     expect(topo.querySelector(".topbar-topico")?.textContent).toBe("Vindimas e azeite")
+  })
+
+  // 1.4.13: a feed room has its own glyph in the header, the same `RoomGlyph` as the room list.
+  it("a feed room heads with the feed glyph, a text room with the text glyph", async () => {
+    const texto = await abrirOLagar()
+    expect(texto.querySelector(".topbar-glifo")?.innerHTML).toBe(renderToStaticMarkup(<TextRoomIcon size={20} />))
+    cleanup()
+    localStorage.setItem(APRESENTADOS_KEY, JSON.stringify([LAGAR]))
+    const feed = await abrirOLagar(undefined, false, "feed")
+    expect(feed.querySelector(".topbar-glifo")?.innerHTML).toBe(renderToStaticMarkup(<FeedRoomIcon size={20} />))
+    expect(within(feed).getByRole("heading", { level: 1 }).textContent).toBe("geral")
   })
 
   it("sem tópico, só a comunidade", async () => {

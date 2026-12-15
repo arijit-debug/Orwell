@@ -179,6 +179,9 @@
   `tokens.contraste.test.ts`.
 */
 :root[data-theme="aurora"]:root {
+  /* The voice room dot (1.4.14): neon on Aurora's dark grounds. */
+  --voz-livre: #39ff6a;
+  --voz-rec: #ff4d4d;
   --aviso-neutro: var(--titulo);
   --aviso-mencao: var(--acento);
   --aviso-mencao-tinta: var(--tinta);
@@ -374,5 +377,26 @@
 @media (min-width: 841px) {
   :root[data-theme="aurora"] .call.call-sala {
     padding: 0;
+  }
+}
+
+/* The voice room dot (1.4.14): 1.3.19 drew a room in use in the accent colour with
+   its own pulse (`aurora.gen.css`); the REC red and its slow pulse win here. */
+:root[data-theme="aurora"] .room-glyph.room-voz-livre {
+  color: var(--voz-livre);
+  opacity: 1;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--voz-livre) 70%, transparent));
+}
+:root[data-theme="aurora"] .room-glyph.room-live.room-voz-rec {
+  color: var(--voz-rec);
+  opacity: 1;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--voz-rec) 55%, transparent));
+}
+:root[data-theme="aurora"] .room-glyph.room-live.room-voz-rec svg {
+  animation: rec 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="aurora"] .room-glyph.room-live.room-voz-rec svg {
+    animation: rec-calmo 4.8s ease-in-out infinite !important;
   }
 }

@@ -8,7 +8,10 @@ import { ConnectionBanner } from "../../components/ConnectionBanner.js"
 import { Modal } from "../../components/Modal.js"
 import { LockIcon } from "../../icons.js"
 import { formatStamp, nomeEmFalta } from "../../lib/format.js"
-import { strings } from "../../strings.js"
+import { strings, traduzirErro } from "../../strings.js"
+import { useBridge } from "../../App.js"
+import { useToast } from "../../components/Toast.js"
+import { useConfirmar } from "../../hooks/useConfirmar.js"
 import { PostDetail } from "../social/PostDetail.js"
 import { RoomIcon } from "../../components/RoomIcon.js"
 import { ProfileBody } from "./ProfileBody.js"
@@ -117,6 +120,23 @@ export function ProfileScreen({
 }): React.JSX.Element {
   const [open, setOpen] = useState<ChatMessage | null>(null)
   const heading = useId()
+  const bridge = useBridge()
+  const toast = useToast()
+  const confirmar = useConfirmar()
+
+  /** The Posts tab holds this account's own posts (1.4.14): the same delete as the feed's post menu. */
+  const deletePost = (post: ChatMessage): void => {
+    const target = post.payload.id
+    if (!target) return
+    void confirmar({ titulo: strings.social.deleteTitle, corpo: strings.social.deleteConfirm, verbo: strings.social.deleteAction, destructive: true })
+      .then(async (yes) => {
+        if (!yes) return
+        await bridge.social.remove(target)
+        setOpen(null)
+        toast(strings.social.deleted)
+      })
+      .catch((error: Error) => toast(traduzirErro(error), "error"))
+  }
 
   return (
     <main className="main">
@@ -167,6 +187,11 @@ export function ProfileScreen({
                 both places gave two headings with the same name, which reads poorly
                 and sounds worse. */}
             <h2 id={heading}>{formatStamp(open.payload.postedAt)}</h2>
+            {open.sender === address && (
+              <Button variant="danger" onClick={() => deletePost(open)}>
+                {strings.social.deletePost}
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => setOpen(null)}>
               {strings.common.close}
             </Button>

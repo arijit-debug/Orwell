@@ -37,6 +37,7 @@ describe("aspas: só as direitas no texto do utilizador", () => {
   it("os catálogos de línguas não têm aspas angulares", () => {
     expect(aspasNoCodigo(join(src, "linguas/pt.ts"))).toEqual([])
     expect(aspasNoCodigo(join(src, "linguas/en.ts"))).toEqual([])
+    expect(aspasNoCodigo(join(src, "linguas/pl.ts"))).toEqual([])
   })
 
   it("as mensagens de erro não têm aspas angulares", () => {

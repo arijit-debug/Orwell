@@ -40,7 +40,7 @@ const soCompositor = (f: string): void => {
 describe("movimento reduzido: nada pára, anda mais devagar", () => {
   it("nenhuma das três tem `animation: none` nem perde o pseudo-elemento", () => {
     for (const bloco of blocosReduzidos(fundo)) expect(regraEm(bloco, "body::before")).not.toMatch(/animation:\s*none/)
-    for (const bloco of blocosReduzidos(ecras)) expect(regraEm(bloco, ".room-glyph.room-live svg")).not.toMatch(/animation:\s*none/)
+    for (const bloco of blocosReduzidos(ecras)) expect(regraEm(bloco, ".room-glyph.room-voz-rec svg")).not.toMatch(/animation:\s*none/)
     for (const bloco of blocosReduzidos(componentes)) {
       const anel = regraEm(bloco, "[data-anel][data-em-chamada]::after")
       expect(anel).not.toMatch(/content:\s*none/)
@@ -53,14 +53,16 @@ describe("movimento reduzido: nada pára, anda mais devagar", () => {
     expect(fundo).not.toMatch(/body::before/)
   })
 
-  it("a sala de voz com gente pulsa ao dobro do tempo, e a opacidade desce menos", () => {
-    const normal = regraEm(ecras, ".room-glyph.room-live svg")
-    expect(normal).toMatch(/animation:\s*pulse 1\.8s ease-in-out infinite/)
-    const reduzida = blocosReduzidos(ecras).map((b) => regraEm(b, ".room-glyph.room-live svg")).find(Boolean) ?? ""
-    expect(reduzida).toMatch(/animation:\s*pulse-calmo [\d.]+s ease-in-out infinite !important/)
+  it("a sala de voz em uso (o REC, 1.4.14) pulsa devagar, ao dobro do tempo com menos movimento, e a opacidade desce menos", () => {
+    const normal = regraEm(ecras, ".room-glyph.room-voz-rec svg")
+    expect(normal).toMatch(/animation:\s*rec 2\.4s ease-in-out infinite/)
+    const reduzida = blocosReduzidos(ecras).map((b) => regraEm(b, ".room-glyph.room-voz-rec svg")).find(Boolean) ?? ""
+    expect(reduzida).toMatch(/animation:\s*rec-calmo [\d.]+s ease-in-out infinite !important/)
+    expect(reduzida).not.toMatch(/animation:\s*none/)
     expect(segundos(reduzida)).toBe(segundos(normal) * 2)
-    const minimo = Number(/opacity:\s*([\d.]+)/.exec(fotogramas(ecras, "pulse-calmo"))?.[1])
-    expect(minimo).toBeGreaterThan(Number(/opacity:\s*([\d.]+)/.exec(fotogramas(componentes, "pulse"))?.[1]))
+    const minimoNormal = Number(/opacity:\s*([\d.]+)/.exec(fotogramas(ecras, "rec"))?.[1])
+    const minimo = Number(/opacity:\s*([\d.]+)/.exec(fotogramas(ecras, "rec-calmo"))?.[1])
+    expect(minimo).toBeGreaterThan(minimoNormal)
     expect(minimo).toBeLessThan(1)
   })
 

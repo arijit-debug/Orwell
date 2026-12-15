@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { en, errosEn } from "./en.js"
+import { errosPl, pl } from "./pl.js"
 import { errosPt, pt } from "./pt.js"
 
 /**
@@ -100,14 +101,95 @@ describe("o inglês está inteiro", () => {
   })
 })
 
+/**
+ * Polish (1.4.14) enters by the same door: whole, or not at all. The same four
+ * checks, run on `pl.ts`.
+ */
+describe("Polish is whole", () => {
+  it("no Portuguese leaf is left without a Polish one", () => {
+    const emFalta = TODAS.filter((caminho) => em(pl, caminho) === undefined)
+    expect(emFalta, `leaves to translate:\n${emFalta.join("\n")}`).toEqual([])
+  })
+
+  it("and says nothing Portuguese does not say", () => {
+    const aMais = folhas(pl, "").filter((caminho) => em(pt, caminho) === undefined)
+    expect(aMais, `Polish keys with no Portuguese pair:\n${aMais.join("\n")}`).toEqual([])
+  })
+
+  it("the core errors are translated, and none extra", () => {
+    const emFalta = Object.keys(errosPt).filter((chave) => errosPl[chave] === undefined)
+    expect(emFalta, `errors with no Polish sentence:\n${emFalta.join("\n")}`).toEqual([])
+    const aMais = Object.keys(errosPl).filter((chave) => errosPt[chave] === undefined)
+    expect(aMais, `Polish errors with no pair:\n${aMais.join("\n")}`).toEqual([])
+  })
+
+  it("a Polish leaf has the shape of the Portuguese one", () => {
+    const trocadas = TODAS.filter((caminho) => typeof em(pl, caminho) !== typeof em(pt, caminho))
+    expect(trocadas, `leaves shaped unlike Portuguese:\n${trocadas.join("\n")}`).toEqual([])
+  })
+
+  it("every count goes through plural(), with three forms", () => {
+    /*
+      Where English branches on "=== 1", Polish needs three forms (1 / 2-4 /
+      5+), and `lib/plural.ts` is the one place that knows the rule. The
+      exceptions are the sentences where Polish has ONE form for every number
+      above 1: the genitive after "brakuje", "od", a negated verb, or a count
+      with no noun ("do obsłużenia"), and the typing names, which count people
+      by name.
+    */
+    const SEM_FORMAS = new Set([
+      "rail.porAtender",
+      "chat.typing",
+      "chat.bloqueadas",
+      "members.syncingAway",
+      "sincronia.historicoEmFalta",
+      "sincronia.historyWaitingForDevice",
+      "erros.could not leave every channel, account kept",
+      "erros.could not leave every channel, nothing was deleted",
+      "erros.some channels could not be read",
+    ])
+    const semPlural: string[] = []
+    const visitar = (ingles: unknown, polaco: unknown, caminho: string): void => {
+      if (typeof ingles === "function" && typeof polaco === "function") {
+        if (/[=!]== 1\b/.test(ingles.toString()) && !/\bplural\)?\(/.test(polaco.toString()) && !SEM_FORMAS.has(caminho)) semPlural.push(caminho)
+      } else if (ingles && typeof ingles === "object") {
+        for (const chave of Object.keys(ingles)) {
+          visitar((ingles as Record<string, unknown>)[chave], (polaco as Record<string, unknown> | undefined)?.[chave], caminho ? `${caminho}.${chave}` : chave)
+        }
+      }
+    }
+    visitar(en, pl, "")
+    visitar(errosEn, errosPl, "erros")
+    expect(semPlural, `Polish counts without plural():\n${semPlural.join("\n")}`).toEqual([])
+  })
+
+  it("no Polish leaf was left in English by mistake", () => {
+    /*
+      A leaf equal to the English one is either a word both languages share
+      (Online, Marketplace, a URL, an emoji, a format like "{member}") or an
+      English sentence nobody translated. These are the shared ones, by name;
+      anything else equal to English and longer than a word fails.
+    */
+    const iguais = frasesVisiveis(pl)
+      .filter(({ caminho, frase }) => {
+        const inglesa = em(en, caminho.replace(/\[\d+\]$/, ""))
+        return typeof inglesa === "string" && inglesa === frase && /[a-z]{3,} [a-z]{3,} [a-z]{3,}/i.test(frase) && !/^https?:/.test(frase)
+      })
+      .map(({ caminho, frase }) => `${caminho}: ${frase.slice(0, 70)}`)
+    expect(iguais, `Polish sentences equal to the English ones:\n${iguais.join("\n")}`).toEqual([])
+  })
+})
+
 describe("as regras de escrita, nas duas línguas", () => {
   it("L5 usa aspas direitas no texto visível", () => {
     for (const [nome, catalogo] of [
       ["en-GB", en],
       ["pt-PT", pt],
+      ["pl-PL", pl],
     ] as const) {
+      // `„` is the Polish opening quote: the catalogue uses straight ones, like the other two.
       const comAspasCurvas = frasesVisiveis(catalogo)
-        .filter(({ frase }) => /[“”‘’]/.test(frase))
+        .filter(({ frase }) => /[“”‘’„‚]/.test(frase))
         .map(({ caminho, frase }) => `${caminho}: ${frase}`)
       expect(comAspasCurvas, `aspas curvas no texto ${nome}`).toEqual([])
     }
@@ -121,6 +203,7 @@ describe("as regras de escrita, nas duas línguas", () => {
     for (const [nome, catalogo] of [
       ["pt", pt],
       ["en", en],
+      ["pl", pl],
     ] as const) {
       const comTravessao = frasesVisiveis(catalogo)
         .filter(({ frase }) => frase.includes("—") || frase.includes("–"))
@@ -129,10 +212,10 @@ describe("as regras de escrita, nas duas línguas", () => {
     }
   })
 
-  it("e nenhuma frase inglesa fica com um marcador por substituir", () => {
+  it("e nenhuma frase inglesa ou polaca fica com um marcador por substituir", () => {
     // `${nome}` written inside quotes instead of in a template reaches the screen
     // as is. It compiles, goes unnoticed, and is ridiculous.
-    const cruas = frasesVisiveis(en)
+    const cruas = [...frasesVisiveis(en), ...frasesVisiveis(pl)]
       .filter(({ frase }) => /\$\{/.test(frase))
       .map(({ caminho, frase }) => `${caminho}: ${frase.slice(0, 70)}`)
     expect(cruas, `marcadores por substituir:\n${cruas.join("\n")}`).toEqual([])

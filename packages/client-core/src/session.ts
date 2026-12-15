@@ -277,6 +277,9 @@ import { banEntryWins } from "./banOrder.js"
 import { planRoleRanks } from "./roleRanks.js"
 import { isServerAccepted, markServerAccepted } from "./sessao/serverAccepted.js"
 import { PushAway } from "./sessao/pushAway.js"
+import { eDirectaAEspera, guardarDirectaAEspera, reterNaDirectaAEspera } from "./sessao/directaAEspera.js"
+import { irmaosPorRepor } from "./sessao/irmaosPorRepor.js"
+import { RecuoDosLugares } from "./sessao/recuoDoLugar.js"
 import { categoryTombstoneCounts, keepCategoryAuthority, keepRoomCategory, roomCategoryMove, roomTombstoneCounts } from "./sessao/categoryAuthority.js"
 import { loadOlderResultOf, oldestHeldLine } from "./sessao/publicRoomOlder.js"
 import { camposDoPerfilParaOFio, camposDoPerfilQueChega } from "./sessao/perfilSobre.js"
@@ -367,6 +370,8 @@ import { sha256 } from "@noble/hashes/sha2.js"
 import { bootstrapPeersFor } from "./bootstrap.js"
 import { SalasPrivadas } from "./salasPrivadas.js"
 import { Moderacao } from "./sessao/moderacao.js"
+import { postAuthor, requireMayDeletePost, postTombstone, mayDeletePostHere } from "./sessao/deletePost.js"
+import { limitarMarcaDeLido, limitarMarcasDeLido } from "./sessao/readMarkCap.js"
 import { AparelhosDaConta, substituidoEm, type AparelhoComNome, type IrmaoNaChamada, type PropostaDeSubstituicao } from "./conta/aparelhos.js"
 import { Emitter } from "./emitter.js"
 import {
@@ -486,6 +491,7 @@ import { homeserverOf, CAPACIDADE_UM_COMMIT_POR_EPOCA, soltar, type CommitNosso,
 import type { PortaDaSalaComumMls } from "./sessao/portas.js"
 import { SalaComumMls } from "./salaComum/mls.js"
 import type { InviteLinks } from "./sessao/inviteLinks.js"
+import { notePoolIsCurrent, poolIsFromAnOlderClient } from "./sessao/leafRenewal.js"
 import type { Explore } from "./sessao/explore.js"
 import { umSoCommit, AparelhoSemChaves, gatewayUrlDe, type PacotesReclamados } from "./sessao/pecasDosAparelhos.js"
 import type { PortaDosAparelhosDaSessao } from "./sessao/portas.js"
@@ -908,28 +914,6 @@ const LIVRO_POR_CONFIRMAR_MS = 30 * 24 * 60 * 60_000
 
 /** The cap of `friends.shown` in the protocol, repeated here to reject before encryption. */
 const MAX_AMIGOS_MOSTRADOS = 500
-
-/**
- * How far ahead a read mark can go of this device's clock.
- *
- * The interface marks with the `sentAt` of the last message, which is the clock
- * of who sent it. A clock one year fast put the mark next year: since marks
- * only go up, the channel looked read until then, on this device and all its
- * siblings. One day covers any timezone and clocks set wrong, and cuts the rest.
- */
-const MARCA_DE_LIDO_FUTURO_MS = 24 * 60 * 60_000
-
-function limitarMarcaDeLido(at: number, agora = Date.now()): number {
-  return Math.min(Math.floor(at), agora + MARCA_DE_LIDO_FUTURO_MS)
-}
-
-/** The same limit, for marks arriving from a sibling device. */
-function limitarMarcasDeLido(lidas: Readonly<Record<string, number>>): Record<string, number> {
-  const agora = Date.now()
-  const saida: Record<string, number> = {}
-  for (const [channel, at] of Object.entries(lidas)) saida[channel] = limitarMarcaDeLido(at, agora)
-  return saida
-}
 
 /** The server of an address, or `null` for one that does not parse. */
 function servidorDe(address: string): string | null {
@@ -2506,6 +2490,8 @@ export class Session extends Emitter<SessionEvents> {
     // inviter gets nothing and the invitation silently never happens.
     try {
       if (this.#keyPackages.size === 0) await this.topUpKeyPackages(this.#primeiraReserva(), true)
+      // The pool an older version published says less than this client can do (`leafRenewal.ts`): replaced once.
+      else if (poolIsFromAnOlderClient(this.vault.contents)) await this.#welcomesLidos().then(() => this.#reiniciarAnel())
       else if (this.#anelPresoNoLogin && this.#keyPackages.size >= Session.KEY_PACKAGES_LOCAIS_MAX) {
         // The Welcomes of `welcome.resync` first: the last packages claimed are the oldest
         // halves, the ones a reset drops (review of 1.3.19, R1). With no channel to
@@ -2515,6 +2501,7 @@ export class Session extends Emitter<SessionEvents> {
         else await this.topUpKeyPackages(20)
       }
       else if (this.#keyPackages.size < 10) await this.topUpKeyPackages(20)
+      notePoolIsCurrent(this.vault.contents)
       this.#anelPresoNoLogin = false
       this.#chavesProntas = true
       marcarArranque("chaves")
@@ -2671,6 +2658,7 @@ export class Session extends Emitter<SessionEvents> {
     this.#expirarLivroPorConfirmar()
     this.#pedirLugares(null)
     void this.#assentarAparelhosEmFalta().catch(() => {})
+    void this.inviteLinks().renewOwnLeaves().catch(() => {})
     // Account state (phase 5): the account channel, this device's announcement, and
     // what remains unsent while there is no connection.
     this.#accountPasswordSent = false
@@ -5541,6 +5529,7 @@ What was left behind:
    * request forward: a person who writes ten times does not ask ten times.
    */
   #reterNoSurdo(channel: string, payload: Payload): boolean {
+    if (reterNaDirectaAEspera(this.vault.contents, channel, this.#guarda.temGrupo(channel), payload)) return true
     if (!this.#surdoParaEnviar(channel)) return false
     this.#pedidosDeLugar.comecar(channel)
     if (payload.t === "typing" || payload.t === "buzz") return true
@@ -13805,9 +13794,8 @@ What was left behind:
       )
       const vistos = this.vault.contents.aparelhoVistoNoCanal?.[channel] ?? {}
       // And only the device that asked, when the server names it (1.3.25, `#soQuemPediu`).
-      const mortas = (this.#soQuemPediu(this.#folhasMortas(channel, atual, eu), device, provado, atual, eu) ?? []).filter(
-        (aparelho) => vistos[aparelho] === undefined && novos.has(aparelho),
-      )
+      // A device that signed its own request comes back whatever its age (Erro 612). See `irmaosPorRepor.ts`.
+      const mortas = irmaosPorRepor(this.#soQuemPediu(this.#folhasMortas(channel, atual, eu), device, provado, atual, eu) ?? [], { device, provado }, novos, vistos)
       if (mortas.length === 0) return
       const reclamados = await this.#reclamarPacotes(eu, mortas, manifesto)
       // Only the leaves with a package to come back with (I1). An epoch that moved
@@ -13909,6 +13897,18 @@ What was left behind:
     recusarNaSalaPublica(channel, this.#salaPublica, ERRO_SALA_PUBLICA_SEM_PUBLICACOES)
     if (!this.permissoesEm(channel, this.identity.address, { sala: room }).includes("pin" in accao ? "fixar" : "moderar")) throw new Error("you cannot do this in this room")
     await this.send(channel, accaoDaEquipa(target, accao), { daPessoa: true })
+  }
+
+  /** Delete a post of a feed room, MLS or public (1.4.14): see `sessao/deletePost.ts`. No `target`: anyone's post here. */
+  mayDeletePost(channel: string, room: string, target?: string): boolean {
+    const pending = this.#pendingHistory.filter((item) => item.channel === channel).map((item) => item.entry)
+    const author = target === undefined ? undefined : postAuthor([...entradasDoCanal(this.vault.contents, channel), ...pending], target)
+    return mayDeletePostHere(this.identity.address, author, () => this.permissoesEm(channel, this.identity.address, { sala: room }).includes("moderar"))
+  }
+
+  async deletePostInRoom(channel: string, room: string, target: string): Promise<void> {
+    requireMayDeletePost(this.mayDeletePost(channel, room, target), channel)
+    await this.send(channel, postTombstone(target), { daPessoa: true })
   }
 
   /** A comment, to the same group and for the same reason. */
@@ -17306,6 +17306,7 @@ What was left behind:
         await this.syncChannelInvites().catch(() => {})
         this.#pedirLugares(null)
         await this.#assentarAparelhosEmFalta().catch(() => {})
+        await this.inviteLinks().renewOwnLeaves().catch(() => {})
         await this.#cuidarDoCanalDaConta().catch(() => {})
         /*
           And the half for those without the account key (1.3.7). It only ran
@@ -17662,14 +17663,15 @@ What was left behind:
    */
   #askSeatsOnPresence(): void {
     for (const channel of this.#seatsToAsk()) {
-      if (!this.#podeAgora(this.#seatsAskedOnPresence, channel, Session.SEAT_ON_PRESENCE_MS)) continue
+      if (!this.#podeAgora(this.#recuoDosLugares.porPresenca, channel, Session.SEAT_ON_PRESENCE_MS)) continue
       this.#lugaresPedidos.set(channel, Date.now())
       this.requestRejoin(channel)
     }
   }
 
+  /** A pending seat the server held back asks again at the server's time, not at this device's back-off. See `recuoDoLugar.ts`. */
+  readonly #recuoDosLugares = new RecuoDosLugares({ pendente: (canal) => this.#seatsToAsk().includes(canal), pedir: (canal) => this.requestRejoin(canal) })
   static SEAT_ON_PRESENCE_MS = 15_000
-  readonly #seatsAskedOnPresence = new Map<string, number>()
 
   /** A seat request, at most one per channel per minute. */
   #pedirLugar(channel: string): void {
@@ -20106,12 +20108,16 @@ What was left behind:
         opaque direct, which the server refuses (slice 4). We wait for the Welcome,
         and then request a seat, like whoever loses the debut.
       */
+      // Already waiting for the other person: open at once. No new request: the server allows three before a
+      // ten-minute back-off (A-076), and the one that counts is the one sent when a member comes online.
+      if (eDirectaAEspera(this.vault.contents, channel, this.#guarda.temGrupo(channel))) return
       if (!this.#guarda.temGrupo(channel) && !this.temChaveDeConta) {
         await this.#esperarPeloGrupo(channel)
         if (!this.#guarda.temGrupo(channel)) throw new Error("this device has not received this conversation yet")
         return
       }
-      if (!this.#guarda.temGrupo(channel)) await this.#esperarSePerdeuAEstreia(channel, address)
+      // Nobody online could seat this device again: the direct opens and waits for them (`directaAEspera.ts`).
+      if (!this.#guarda.temGrupo(channel) && (await this.#esperarSePerdeuAEstreia(channel, address)) === "a-espera") return
       const group = this.#guarda.grupoDe(channel)
       if (!group) {
         this.#fichaAoNascer.set(channel, { tipo: "directa", par: address })
@@ -20200,7 +20206,7 @@ What was left behind:
     }
   }
 
-  async #esperarSePerdeuAEstreia(channel: string, par: string): Promise<void> {
+  async #esperarSePerdeuAEstreia(channel: string, par: string): Promise<"a-espera" | void> {
     // Only against a server that arbitrates the debut between the two accounts of the name.
     // See `CAPACIDADE_ESTREIA_DA_DIRECTA`.
     if (!this.#serverCapabilities.includes(CAPACIDADE_ESTREIA_DA_DIRECTA)) return
@@ -20222,11 +20228,16 @@ What was left behind:
         Slice 3: an opaque direct already used, whose group this device lost (a
         `forgetChannel`, a restored vault). Creating would refound it, and the server
         does not allow that (no one refounds an opaque address, slice 4). We request a seat
-        from the peer, as in a room. Without a response, the conversation waits for them.
+        from the peer, as in a room. Without a response, the conversation waits for them:
+        kept as a seat to ask again when a member comes online, never an error (Erro 612).
       */
       if (eMoradaOpaca(channel) && resposta.empty === false) {
         await this.#esperarPeloGrupo(channel, true)
-        if (!this.#guarda.temGrupo(channel)) throw new Error("this conversation is waiting for the other person")
+        if (this.#guarda.temGrupo(channel)) return
+        await guardarDirectaAEspera(this.vault, channel, par)
+        this.#subscribeSeatsToAsk()
+        this.emit("channels", { channels: this.channels })
+        return "a-espera"
       }
       return
     }
@@ -24522,6 +24533,7 @@ None of this touches the deafness counter: whoever reads it is the next
       not bring the next request forward. See `PedidosDeLugar.adiantar`.
     */
     if (frame.t === "channel.rejoin.sent") this.#pedidosDeLugar.ouvido(frame.channel, frame.ouviram > 1)
+    if (frame.t === "channel.rejoin.sent") this.#recuoDosLugares.aoRecibo(frame.channel, frame.retryAfterMs)
     if (frame.t === "cofre.versoes") {
       this.#cofre.aoVersoes(frame.cofres)
       return

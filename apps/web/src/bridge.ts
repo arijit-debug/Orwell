@@ -1324,6 +1324,7 @@ export function createBrowserBridge(opcoes: OpcoesDaPonte = {}): PonteDoBrowser 
             : {}),
         }),
       accaoNaSalaDeFeed: (channel, room, target, accao) => session.accaoNaSalaDeFeed(channel, room, target, accao),
+      deletePostInRoom: (channel, room, target) => session.deletePostInRoom(channel, room, target),
       nicknames: (channel) => session.nicknamesOf(channel),
       setNickname: async (channel, subject, nick) => {
         await session.setNickname(channel, subject, nick)

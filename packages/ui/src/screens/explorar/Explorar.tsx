@@ -5,6 +5,7 @@ import { EmptyState } from "../../components/EmptyState.js"
 import { Skeleton } from "../../components/Skeleton.js"
 import { strings, translateError } from "../../strings.js"
 import { inicialDe } from "./inicial.js"
+import { RoomIcon } from "../../components/RoomIcon.js"
 import { SeloOficial } from "../../components/SeloOficial.js"
 import { NOME_CANAL_OFICIAL } from "../../lib/oficial.js"
 
@@ -23,16 +24,21 @@ export interface ExplorarProps {
    * gives the official entry, the official community is the first card. Absent: no card.
    */
   onEntrarNoOficial?: (() => Promise<void>) | undefined
+  /**
+   * The icon this account holds for a community (1.4.14), the one the rail draws. For the
+   * official card it wins over the index's copy: a member already has it, and fresher.
+   */
+  iconFor?: ((channel: string) => string | undefined) | undefined
 }
 
-type Oficial = { canal: string; membros: number }
+type Oficial = { canal: string; membros: number; icone?: string | undefined }
 type Estado = { tipo: "a-carregar" } | { tipo: "erro"; mensagem: string } | { tipo: "pronto"; listings: ExploreListing[]; rejected: number; oficial?: Oficial | undefined }
 
 /**
  * The Explore destination (1.4.9): public communities, searched and sorted on this device. The
  * server never sees what a person searches for. Every listing here was verified by the core.
  */
-export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial }: ExplorarProps): React.JSX.Element {
+export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial, iconFor }: ExplorarProps): React.JSX.Element {
   const text = strings.explore
   const base = useId()
   const [estado, setEstado] = useState<Estado>({ tipo: "a-carregar" })
@@ -96,9 +102,8 @@ export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial }
   const cartaoOficial = oficial && (
     <li className="explorar-oficial">
       <div className="explorar-cartao">
-        <span className="explorar-inicial" aria-hidden="true">
-          {inicialDe(NOME_CANAL_OFICIAL)}
-        </span>
+        {/* The icon its members see on the rail (1.4.14): theirs, else the server's copy, else the Orwell mark. Never a letter. */}
+        <RoomIcon channel={oficial.canal} label={NOME_CANAL_OFICIAL} size={40} icon={iconFor?.(oficial.canal) ?? oficial.icone} official />
         <h3>
           {NOME_CANAL_OFICIAL} <SeloOficial />
         </h3>

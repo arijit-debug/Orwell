@@ -35,6 +35,8 @@ import { mencionaMe as mencionaAConta } from "../../lib/mentions.js"
 import { marcaDeEntradaNaConversa } from "../../lib/porLerPorSala.js"
 import { lembrarEmoji, useReaccoesRapidas } from "../../lib/emojiFrequentes.js"
 import { blocosOcultos, estaRevelada, revelar } from "../../lib/bloqueados.js"
+import { useGreetingSnow } from "../../hooks/useGreetingSnow.js"
+import { ConversationSnow } from "../../components/ConversationSnow.js"
 
 /** A key pressed in a field is not a shortcut: R for "reply" only counts outside them. */
 function emCampoDeTexto(alvo: EventTarget | null): boolean {
@@ -1384,6 +1386,25 @@ function TimelineInteira({
    * the bottom, even if messages arrived in the meantime and the bottom is now lower.
    */
   const conversaActual = conversa ?? channel
+  /**
+   * A seasonal greeting just sent, just received, or first unread on screen as
+   * the conversation opens: about 3 s of snow over it (1.4.14). Decided here,
+   * on the decrypted text, and nowhere else. See `useGreetingSnow`.
+   */
+  const linhaEmVista = useCallback((message: ChatMessage): boolean => {
+    const el = container.current
+    const id = message.payload.id
+    if (!el || !id) return false
+    const caixa = el.getBoundingClientRect()
+    // The identifier is compared in JavaScript, never put in a selector (see `data-mensagem`).
+    for (const linha of el.querySelectorAll("[data-mensagem]")) {
+      if (linha.getAttribute("data-mensagem") !== id) continue
+      const r = linha.getBoundingClientRect()
+      return r.bottom > caixa.top && r.top < caixa.bottom
+    }
+    return false
+  }, [])
+  const neve = useGreetingSnow({ conversa: conversaActual, messages, pending, firstUnread: porLer.primeira, hidden: ocultar, inView: linhaEmVista })
   const positions = useRef(new Map<string, { top: number; noFundo: boolean; chave: string | null }>())
   /** Conversations whose window already reached the first line: it stays open. */
   const janelaAberta = useRef(new Set<string>())
@@ -1868,6 +1889,8 @@ function TimelineInteira({
 
   return (
     <div className="timeline" ref={container} onScroll={onScroll}>
+      {/* Seasonal snow (1.4.14): draws outside the list, fixed over it, and renders nothing here. */}
+      <ConversationSnow burst={neve} target={container} />
       {/*
         Jump to what is unread.
 
@@ -2107,7 +2130,9 @@ function TimelineInteira({
                 : entry.state === "waiting"
                   ? entry.motivo === "sala"
                     ? strings.chat.aEsperaDaSala
-                    : strings.chat.aEsperaDeLigacao
+                    : entry.motivo === "pessoa"
+                      ? strings.chat.sending
+                      : strings.chat.aEsperaDeLigacao
                   : strings.chat.sending
             }
           >
@@ -2131,9 +2156,10 @@ function TimelineInteira({
             )}
             {entry.state === "waiting" && (
               <div className="outbox-actions">
-                <span className="outbox-espera">
-                  {entry.motivo === "sala" ? strings.chat.aEsperaDaSalaNota : strings.chat.aEsperaDeLigacaoNota}
-                </span>
+                {/* A direct that waits for the other person (Erro 612) says nothing more: the clock of a message not yet delivered, and no words. */}
+                {entry.motivo !== "pessoa" && (
+                  <span className="outbox-espera">{entry.motivo === "sala" ? strings.chat.aEsperaDaSalaNota : strings.chat.aEsperaDeLigacaoNota}</span>
+                )}
                 <button type="button" onClick={() => onDiscard(entry.id)}>
                   {strings.chat.discard}
                 </button>

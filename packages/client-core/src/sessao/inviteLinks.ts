@@ -3,8 +3,10 @@ import {
   leafDeclares,
   leavesOf,
   memberAccounts,
+  ownLeafIsStale,
   publishableGroupInfo,
   removeMembers,
+  renewOwnLeaf,
   rotateEpoch,
   type EntradaExterna,
   type GroupSession,
@@ -38,6 +40,8 @@ import {
   type UserAddress,
 } from "@enclave/protocol"
 import type { Vault, VaultContents } from "../vault.js"
+import { estaRevogado } from "../revogacao.js"
+import { staleLeaves, type StaleLeaf } from "./leafRenewal.js"
 import { umSoCommit } from "./pecasDosAparelhos.js"
 
 /**
@@ -108,6 +112,8 @@ export interface PortaDasLigacoes {
   send(frame: ClientFrame): void
   await(kind: ServerFrame["t"], timeoutMs?: number): Promise<ServerFrame>
   grupoDe(canal: string): GroupSession | undefined
+  /** A group this device keeps sealed (a phone, 1.4.0): opening it costs, so a background pass leaves it. */
+  selado(canal: string): boolean
   channels(): string[]
   /** A community: not a direct, a feed, the account channel or the common room. */
   eComunidade(canal: string): boolean
@@ -192,10 +198,56 @@ export class InviteLinks {
    * administrator declares the capability. An older admin device could not judge joins.
    */
   gateOpen(canal: string): boolean {
+    return this.gateBlockers(canal)?.length === 0
+  }
+
+  /**
+   * The leaves that close the gate, or `null` when this device has no group here.
+   * A device of this account that this device already removed (`revokedDevices`) does not
+   * count: the server refuses it, and its leaf is on its way out of the tree.
+   */
+  gateBlockers(canal: string): StaleLeaf[] | null {
     const grupo = this.#p.grupoDe(canal)
-    if (!grupo) return false
+    if (!grupo) return null
     const fundador = this.#p.fundador(canal)
-    return portaoDasLigacoes(grupo, (address) => address === fundador || this.#p.podeEm(canal, address, "gerircargos"))
+    const eu = this.#p.identity().address
+    const contents = this.#p.vault().contents
+    return staleLeaves(grupo, (address) => address === fundador || this.#p.podeEm(canal, address, "gerircargos")).filter(
+      (folha) => folha.address !== eu || !estaRevogado(contents, eu, folha.device),
+    )
+  }
+
+  /**
+   * Write this device's leaf again when it says less than this client can do: the
+   * leaf of a device that joined on an older version, or was seated from an old key package,
+   * stayed old after the update. See `leafRenewal.ts`. Returns whether a commit went out.
+   */
+  async #renovarAMinhaFolha(canal: string): Promise<boolean> {
+    const grupo = this.#p.grupoDe(canal)
+    if (!grupo || !ownLeafIsStale(grupo)) return false
+    const renovou = await this.#p.commitar(canal, async (atual) => {
+      if (!ownLeafIsStale(atual)) return null
+      const renovado = await renewOwnLeaf(atual)
+      return { commit: umSoCommit(renovado.commits), session: renovado.session }
+    })
+    if (renovou) this.#p.announceLocalEpoch(canal)
+    return renovou
+  }
+
+  /**
+   * On each connection and each sync pass: renew this device's leaf in the communities where
+   * this account is the founder or an administrator, one at a time. Those are the leaves the
+   * gate reads, on this device and on every other administrator's. A sealed group waits
+   * for `create`, which renews before it reads the gate.
+   */
+  async renewOwnLeaves(): Promise<void> {
+    if (!this.#p.vault().unlocked) return
+    const eu = this.#p.identity().address
+    for (const canal of this.#p.channels()) {
+      if (!this.#p.eComunidade(canal) || this.#p.selado(canal)) continue
+      if (eu !== this.#p.fundador(canal) && !this.#p.podeEm(canal, eu, "gerircargos")) continue
+      await this.#renovarAMinhaFolha(canal).catch(() => {})
+    }
   }
 
   #todasAsFolhasDeclaram(grupo: GroupSession): boolean {
@@ -268,12 +320,28 @@ export class InviteLinks {
   /** Make a link for this community. Returns the URL; the secret is only in its fragment. */
   async create(canal: string, opcoes: { origin: string; validadeMs?: number; publica?: boolean }): Promise<string> {
     if (!this.#p.serverCapabilities().includes(CAPACIDADE_LIGACOES_DE_CONVITE)) throw new Error("this server does not open invite links")
-    const grupo = this.#p.grupoDe(canal)
-    if (!grupo) throw new Error("not a member of this channel", { cause: { channel: canal } })
+    if (!this.#p.grupoDe(canal)) throw new Error("not a member of this channel", { cause: { channel: canal } })
     if (!this.#p.eComunidade(canal)) throw new Error("you may not invite in this channel", { cause: { channel: canal } })
     const eu = this.#p.identity()
     if (!this.#p.podeEm(canal, eu.address, "convidar")) throw new Error("you may not invite in this channel", { cause: { channel: canal } })
-    if (!this.gateOpen(canal)) throw new Error("an administrator's device cannot check invite links yet", { cause: { channel: canal } })
+    // This device first: its own leaf may still say what an older version wrote. A commit
+    // that fails (no connection) throws with its own code: the gate would refuse this device anyway.
+    await this.#renovarAMinhaFolha(canal)
+    const antigas = this.gateBlockers(canal) ?? []
+    if (antigas.length > 0) {
+      /*
+        Whose device is old decides what the person can do. Only devices of this
+        account: the person opens Orwell there, or removes the device (Error 393, with the
+        device keys in `cause` so the interface names them). Another administrator's: that
+        person has to update (Error 384).
+      */
+      if (antigas.every((folha) => folha.address === eu.address)) {
+        throw new Error("a device of this account cannot check invite links yet", { cause: { channel: canal, devices: antigas.map((folha) => folha.device) } })
+      }
+      throw new Error("an administrator's device cannot check invite links yet", { cause: { channel: canal } })
+    }
+    const grupo = this.#p.grupoDe(canal)
+    if (!grupo) throw new Error("not a member of this channel", { cause: { channel: canal } })
     // The state a joiner reads with nobody online is the cofre's: up to date, and with a key, before the first card.
     await this.#p.escreverCofre(canal).catch(() => {})
     const segredo = novoSegredo()
@@ -538,11 +606,7 @@ export class InviteLinks {
 
 /** The gate, pure: no leaf of an account that `manda` (founder or administrator) lacks the capability. */
 export function portaoDasLigacoes(grupo: GroupSession, manda: (address: string) => boolean): boolean {
-  const arvore = grupo.state.ratchetTree
-  for (const [address, folhas] of memberAccounts(arvore)) {
-    if (manda(address) && folhas.some((folha) => !leafDeclares(arvore, folha, EXTENSAO_LIGACAO_DE_CONVITE))) return false
-  }
-  return true
+  return staleLeaves(grupo, manda).length === 0
 }
 
 function revogadas(todas: Record<string, LigacaoGuardada>): Set<string> {

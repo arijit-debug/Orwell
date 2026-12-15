@@ -1,4 +1,5 @@
 import { en, errosEn } from "./linguas/en.js"
+import { errosPl, pl } from "./linguas/pl.js"
 import { errosPt, pt } from "./linguas/pt.js"
 import { comChaveDoBrowser } from "@enclave/client-core"
 import {
@@ -25,8 +26,9 @@ import {
  * English is the default language (20/11/2026): what the module shows before
  * the host starts the language, and what everyone sees whose system is not in
  * Portuguese. Portuguese (`linguas/pt.ts`) is the MOULD of the catalog: its
- * shape is the type, and `linguas/en.ts` lays over it leaf by leaf. Both are
- * complete (`linguas/catalogo.test.ts`), so no sheet falls back half-way.
+ * shape is the type, and `linguas/en.ts` and `linguas/pl.ts` (1.4.14, only on a
+ * clearly Polish system) lay over it leaf by leaf. All three are complete
+ * (`linguas/catalogo.test.ts`), so no sheet falls back half-way.
  *
  * ## Why `strings` is `let`
  *
@@ -74,6 +76,7 @@ export {
   guardarPreferencia,
   LINGUA_BASE,
   LINGUAS,
+  pickerLanguages,
   type Lingua,
   linguaDoSistema,
   linguaNoEndereco,
@@ -157,9 +160,9 @@ function catalogo(lingua: Lingua): Catalogo {
   return feito
 }
 
-const TRADUCOES: Record<Lingua, Traducao> = { pt: {}, en }
+const TRADUCOES: Record<Lingua, Traducao> = { pt: {}, en, pl }
 
-const ERROS: Record<Lingua, Record<string, FraseDeErro>> = { pt: errosPt, en: errosEn }
+const ERROS: Record<Lingua, Record<string, FraseDeErro>> = { pt: errosPt, en: errosEn, pl: errosPl }
 
 let actual: Lingua = LINGUA_BASE
 

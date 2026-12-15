@@ -1,6 +1,6 @@
 import { app, Menu, nativeImage, Notification, Tray, type BrowserWindow } from "electron"
 import { ICONE_CLARO_16, ICONE_CLARO_32, ICONE_ESCURO_16, ICONE_ESCURO_32 } from "./icone.js"
-import { entregaDoAviso, type Aviso, type Recusa } from "./aviso.js"
+import { AvisosAbertos, entregaDoAviso, type Aviso, type Recusa } from "./aviso.js"
 import { type LinguaDoAnfitriao, textosDoAnfitriao } from "./lingua-do-anfitriao.js"
 
 export { sanearAviso, type Aviso, type Recusa } from "./aviso.js"
@@ -28,6 +28,8 @@ export { sanearAviso, type Aviso, type Recusa } from "./aviso.js"
 export interface Bandeja {
   /** Shows a notice. Returns the reason for refusal, or `null` if it appeared. */
   avisar: (aviso: Aviso) => Recusa
+  /** Close notices still shown, by id: their conversation was read (1.4.14). Counted ones leave the badge. */
+  fecharAvisos: (ids: readonly string[]) => void
   /** Brings the window back to the foreground, regardless of where the request came from. */
   revelar: () => void
   /** The vault closed: the count dies with it. */
@@ -130,6 +132,9 @@ export function montarBandeja({ janela, cofreAberto, sair, lingua }: OpcoesDaBan
     )
   }
 
+  /** The notices still shown, by id (1.4.14): a read conversation closes them. */
+  const abertos = new AvisosAbertos()
+
   const limparContagem = (): void => {
     if (porLer === 0) return
     porLer = 0
@@ -208,7 +213,10 @@ export function montarBandeja({ janela, cofreAberto, sair, lingua }: OpcoesDaBan
        */
       notificacao.on("show", () => rasto(`o sistema desenhou ${aviso.id}`))
       notificacao.on("failed", (_evento, erro) => rasto(`o sistema recusou desenhar ${aviso.id}: ${erro}`))
+      // Dismissed by the person, or closed by us: nothing more to close.
+      notificacao.on("close", () => abertos.esquecer(aviso.id))
       notificacao.on("click", () => {
+        abertos.esquecer(aviso.id)
         revelar()
         // The interface knows what to open: here we only say which notice was clicked,
         // and the destination comes from the channel like any other click.
@@ -218,12 +226,21 @@ export function montarBandeja({ janela, cofreAberto, sair, lingua }: OpcoesDaBan
       // The friend came online notice closes itself (2 s): it is presence, and does
       // not wait for the person to dismiss it.
       if (aviso.expiraEmMs) setTimeout(() => notificacao.close(), aviso.expiraEmMs)
+      abertos.registar(aviso.id, contar, () => notificacao.close())
       if (contar) {
         porLer += 1
         desenhar()
       }
       rasto(`mostrado ${aviso.id} (contado=${aviso.countable}, porLer=${porLer})`)
       return null
+    },
+    fecharAvisos: (ids) => {
+      const contados = abertos.fechar(ids)
+      rasto(`fechados por lidos: ${ids.length} pedidos, ${contados} contados`)
+      if (contados > 0 && porLer > 0) {
+        porLer = Math.max(0, porLer - contados)
+        desenhar()
+      }
     },
     revelar,
     aoTrancar: limparContagem,

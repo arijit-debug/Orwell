@@ -17,6 +17,13 @@
  * the room permissions (`permissoesEm`: `fixar` to pin, `moderar` to hide or
  * lock comments). An act from someone without the power, or a judge that
  * cannot answer, changes nothing.
+ *
+ * **Deleting a post (1.4.14)** is the `redact` every client already knows, on
+ * the post id, in the same channel: no new type. It counts from the post's
+ * author, or from someone with `moderar` in the room. The author's own deletes
+ * only their own post with that id; a moderator's deletes every post with it.
+ * Like a moderator's tombstone on a chat message, a moderator's is judged
+ * against the roles this device knows now (`dobrarEdicoes`).
  */
 
 export interface EntradaDaSala {
@@ -32,6 +39,8 @@ export interface EstadoDaSalaDeFeed {
   fixadas: ReadonlySet<string>
   escondidas: ReadonlySet<string>
   comentariosFechados: ReadonlySet<string>
+  /** The deleted posts, as `"<author> <id>"`: see `deletedInRoom`. */
+  deleted: ReadonlySet<string>
 }
 
 const ACCOES_DE_ESCONDER: Readonly<Record<string, boolean>> = { hide: true, unhide: false }
@@ -64,8 +73,22 @@ export function dobrarSalaDeFeed(
     const antes = ultimo.get(chave)
     if (!antes || at >= antes.at) ultimo.set(chave, { valor, at })
   }
+  /** post id → its authors; tombstone target → who asked. */
+  const authors = new Map<string, Set<string>>()
+  const tombstones = new Map<string, Set<string>>()
+  const note = (map: Map<string, Set<string>>, key: string, who: string): void => {
+    const set = map.get(key) ?? new Set<string>()
+    set.add(who)
+    map.set(key, set)
+  }
   for (const entrada of ordenadas) {
-    if (entrada.payload.t !== "post.reaction") continue
+    const t = entrada.payload.t
+    if (t === "post" || t === "redact") {
+      const key = texto(entrada.payload[t === "post" ? "id" : "target"])
+      if (key) note(t === "post" ? authors : tombstones, key, entrada.sender)
+      continue
+    }
+    if (t !== "post.reaction") continue
     const alvo = texto(entrada.payload["target"])
     if (!alvo) continue
     const at = typeof entrada.payload["at"] === "number" ? entrada.payload["at"] : 0
@@ -80,13 +103,39 @@ export function dobrarSalaDeFeed(
   }
   const comPrefixo = (prefixo: string): Set<string> =>
     new Set([...ultimo].filter(([chave, { valor }]) => valor && chave.startsWith(prefixo)).map(([chave]) => chave.slice(prefixo.length)))
-  return { fixadas: comPrefixo("fixada "), escondidas: comPrefixo("escondida "), comentariosFechados: comPrefixo("fechada ") }
+  // After the loop: a tombstone that arrived before its post (recovered history) still holds.
+  const deleted = new Set<string>()
+  for (const [target, askers] of tombstones) {
+    const postAuthors = authors.get(target)
+    if (!postAuthors) continue
+    const byStaff = [...askers].some((who) => autorizado(pode, who, "moderar"))
+    for (const author of postAuthors) if (byStaff || askers.has(author)) deleted.add(`${author} ${target}`)
+  }
+  return { fixadas: comPrefixo("fixada "), escondidas: comPrefixo("escondida "), comentariosFechados: comPrefixo("fechada "), deleted }
+}
+
+/** Whether this post was deleted (`dobrarSalaDeFeed`). */
+export function deletedInRoom(estado: EstadoDaSalaDeFeed, entrada: EntradaDaSala): boolean {
+  return estado.deleted.has(`${entrada.sender} ${texto(entrada.payload["id"]) ?? ""}`)
+}
+
+/**
+ * Whether `quem` may delete this post: its author, or whoever has `moderar` in
+ * its room (the founder always does). The same rule every receiver applies.
+ */
+export function mayDeleteRoomPost(
+  post: Pick<EntradaDaSala, "sender">,
+  who: string | null,
+  pode: (quem: string, poder: PoderDaEquipa) => boolean,
+): boolean {
+  if (who === null) return false
+  return post.sender === who || autorizado(pode, who, "moderar")
 }
 
 /**
  * The posts of one feed room, newest first, pinned ones on top. Hidden posts
  * leave the list for members; staff (`veEscondidas`) still sees them, last, so
- * they can be shown again.
+ * they can be shown again. Deleted posts leave the list for everyone.
  */
 export function publicacoesDaSala(
   entradas: readonly EntradaDaSala[],
@@ -94,7 +143,10 @@ export function publicacoesDaSala(
   estado: EstadoDaSalaDeFeed,
   { veEscondidas }: { veEscondidas: boolean },
 ): EntradaDaSala[] {
-  const daSala = entradas.filter((entrada) => entrada.payload.t === "post" && (texto(entrada.payload["room"]) ?? "") === sala)
+  // A deleted post leaves for everyone, staff too: unlike a hidden one, there is nothing to show again.
+  const daSala = entradas.filter(
+    (entrada) => entrada.payload.t === "post" && (texto(entrada.payload["room"]) ?? "") === sala && !deletedInRoom(estado, entrada),
+  )
   const id = (entrada: EntradaDaSala): string => texto(entrada.payload["id"]) ?? ""
   const quando = (entrada: EntradaDaSala): number => (typeof entrada.payload["postedAt"] === "number" ? entrada.payload["postedAt"] : 0)
   const visiveis = daSala.filter((entrada) => veEscondidas || !estado.escondidas.has(id(entrada)))

@@ -126,3 +126,61 @@ export function entregaDoAviso(factos: FactosDaEntrega): { recusa: Recusa; conta
   if (!factos.suportado) return { recusa: "sem-suporte", contar: false }
   return { recusa: null, contar: factos.contavel && !factos.aFrente }
 }
+
+/** How many notices the main process keeps by id, to close them when read (1.4.14). */
+export const AVISOS_ABERTOS_MAX = 200
+
+/**
+ * The notices still shown, by id (1.4.14): a conversation read (here, or on another device of
+ * the account) closes its notices, and those the badge counted leave the count. A notice the
+ * person dismissed or clicked is forgotten. Bounded: past the cap the oldest is dropped, left
+ * to the system, never closed. Pure, to test without Electron.
+ */
+export class AvisosAbertos {
+  readonly #abertos = new Map<string, { contado: boolean; fechar: () => void }>()
+  constructor(private readonly max = AVISOS_ABERTOS_MAX) {}
+
+  registar(id: string, contado: boolean, fechar: () => void): void {
+    this.#abertos.delete(id)
+    this.#abertos.set(id, { contado, fechar })
+    while (this.#abertos.size > this.max) {
+      const maisAntigo = this.#abertos.keys().next()
+      if (maisAntigo.done) break
+      this.#abertos.delete(maisAntigo.value)
+    }
+  }
+
+  esquecer(id: string): void {
+    this.#abertos.delete(id)
+  }
+
+  /** Close the open ones among `ids`, once. Returns how many of those were counted. */
+  fechar(ids: readonly string[]): number {
+    let contados = 0
+    for (const id of ids) {
+      const aberto = this.#abertos.get(id)
+      if (!aberto) continue
+      this.#abertos.delete(id)
+      if (aberto.contado) contados++
+      try {
+        aberto.fechar()
+      } catch {
+        // Already gone from the system: nothing to close.
+      }
+    }
+    return contados
+  }
+}
+
+/** The ids the screen asks to close, read like `sanearAviso` reads an id; anything else is none. */
+export function sanearIdsDosAvisos(cru: unknown): string[] {
+  if (!Array.isArray(cru)) return []
+  const ids: string[] = []
+  for (const valor of cru) {
+    if (ids.length >= AVISOS_ABERTOS_MAX) break
+    if (typeof valor !== "string") continue
+    const id = valor.replace(/\s+/g, " ").trim().slice(0, MAX_TEXTO)
+    if (id) ids.push(id)
+  }
+  return ids
+}

@@ -13,7 +13,7 @@
  */
 
 /** The languages that really exist, not the ones that could be asked for from a machine. */
-export type Lingua = "pt" | "en"
+export type Lingua = "pt" | "en" | "pl"
 
 /**
  * The language before anyone starts the language: tests and environments
@@ -25,12 +25,14 @@ export type Lingua = "pt" | "en"
 export const LINGUA_BASE: Lingua = "en"
 
 /**
- * The language for someone who has not chosen one and whose system is not in
- * Portuguese (20/11/2026).
+ * The language for someone who has not chosen one and whose system is neither
+ * Portuguese nor Polish (20/11/2026).
  *
  * The rule: English is the default. The app opens in Portuguese only when the
  * first language of the system or browser is Portuguese (`pt`, `pt-PT`,
- * `pt-BR`...). Any other language (German, French...) opens in English. The
+ * `pt-BR`...), and in Polish only when that first language is clearly Polish
+ * (`pl` or `pl-PL`, 1.4.14). Any other language (German, French...) opens in
+ * English, and so does a Polish that is not first. When in doubt, English. The
  * explicit choice of the person always wins.
  *
  * From 1.3.9 to 1.3.24 the system did not count at all, and the app opened in
@@ -63,11 +65,28 @@ export const PARAMETRO_DA_LINGUA = "lingua"
 export const LINGUAS: readonly { readonly codigo: Lingua; readonly nome: string }[] = [
   { codigo: "pt", nome: "Português" },
   { codigo: "en", nome: "English" },
+  { codigo: "pl", nome: "Polski" },
 ]
+
+/**
+ * The languages the picker in Settings offers (1.4.14).
+ *
+ * Polish is offered only to whom it belongs: a system whose first language is
+ * Polish, or a person who already chose it (here, through the account, or by
+ * an address that put it on screen). On any other system the picker shows
+ * Portuguese and English only, as before: a German reader who taps "Polski" by
+ * mistake gets a language they cannot read their way back from.
+ */
+export function pickerLanguages(
+  context: { saved?: PreferenciaDeLingua | undefined; current?: Lingua | undefined; system?: readonly string[] | undefined } = {},
+): readonly { readonly codigo: Lingua; readonly nome: string }[] {
+  const offersPolish = context.saved === "pl" || context.current === "pl" || linguaDoSistema(context.system) === "pl"
+  return LINGUAS.filter((entry) => entry.codigo !== "pl" || offersPolish)
+}
 
 /** Is it a language that exists? Narrows the string, and is used at all boundaries. */
 export function eLingua(valor: unknown): valor is Lingua {
-  return valor === "pt" || valor === "en"
+  return valor === "pt" || valor === "en" || valor === "pl"
 }
 
 /** Is it a saveable choice? A language, or follow the system. */
@@ -139,7 +158,8 @@ export interface FontesDaLingua {
  * the whole order fits in assertions, no browser and no storage.
  *
  * The order: the address, then the saved choice, then the system (Portuguese
- * only when its first language is Portuguese), then English.
+ * only when its first language is Portuguese, Polish only when it is `pl` or
+ * `pl-PL`), then English.
  */
 export function escolherLingua(fontes: FontesDaLingua = {}): Lingua {
   const pedida = normalizar(fontes.doEndereco ?? undefined)
@@ -150,15 +170,29 @@ export function escolherLingua(fontes: FontesDaLingua = {}): Lingua {
 
 /**
  * The language a system list gives: Portuguese when the FIRST language is
- * Portuguese, English for everything else.
+ * Portuguese, Polish when the FIRST language is exactly `pl` or `pl-PL`,
+ * English for everything else.
  *
  * Only the first one, on purpose. A German system with Portuguese in third
  * place is a German system, and a German reader understands English better
  * than Portuguese. An empty list (or none) is English.
+ *
+ * Polish is stricter than Portuguese (14/12/2026): only the two
+ * tags that are clearly Poland's Polish. A Polish in second place, or any
+ * other tag, is English. When in doubt, English.
  */
 export function linguaDoSistema(linguas: readonly string[] | undefined): Lingua {
   const primeira = linguas?.find((lingua) => typeof lingua === "string" && lingua.trim() !== "")
-  return normalizar(primeira) === "pt" ? "pt" : LINGUA_SEM_ESCOLHA
+  if (normalizar(primeira) === "pt") return "pt"
+  if (isClearlyPolish(primeira)) return "pl"
+  return LINGUA_SEM_ESCOLHA
+}
+
+/** `pl` or `pl-PL` (any case, `_` or `-`): the only system tags that open in Polish. */
+function isClearlyPolish(tag: string | undefined): boolean {
+  if (typeof tag !== "string") return false
+  const clean = tag.trim().toLowerCase().replace("_", "-")
+  return clean === "pl" || clean === "pl-pl"
 }
 
 /**

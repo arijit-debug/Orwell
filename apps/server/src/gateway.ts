@@ -2532,23 +2532,26 @@ export class Gateway {
             for `PEDIDOS_EM_SOSSEGO_MS`. Each member coming online made every device without
             a seat ask again, and the per-minute ceilings above never bound: 18,132 requests
             in 14.8 h with about 22 connections online. The receipt says when to ask again.
+
+            Only a request somebody else heard counts (Erro 612, 14/12/2026): a device that
+            waits for a friend who is offline spent its series on nobody, and the request it
+            sent when the friend came online was refused for ten minutes. A request nobody
+            else heard costs the members nothing; the per-minute ceilings above still bind it.
           */
-          {
-            const chave = `${this.#chaveDoAparelho(connection)}|${frame.channel}`
-            const agora = Date.now()
-            const antes = this.#pedidosEmRecuo.get(chave)
-            const serie = antes === undefined || agora - antes.ultimo >= Gateway.PEDIDOS_EM_SOSSEGO_MS ? { n: 0, ultimo: 0 } : antes
-            if (serie.n >= Gateway.PEDIDOS_SEGUIDOS && agora - serie.ultimo < Gateway.PEDIDO_EM_RECUO_MS) {
-              this.#send(connection, {
-                t: "channel.rejoin.sent",
-                channel: frame.channel,
-                ouviram: 0,
-                retryAfterMs: Math.max(1, serie.ultimo + Gateway.PEDIDO_EM_RECUO_MS - agora),
-              })
-              this.lugares.notar("pedidosEmRecuo")
-              return
-            }
-            lembrarComTecto(this.#pedidosEmRecuo, chave, { n: serie.n + 1, ultimo: agora })
+          const chaveDoRecuo = `${this.#chaveDoAparelho(connection)}|${frame.channel}`
+          const agoraDoRecuo = Date.now()
+          const serieAntes = this.#pedidosEmRecuo.get(chaveDoRecuo)
+          const serie =
+            serieAntes === undefined || agoraDoRecuo - serieAntes.ultimo >= Gateway.PEDIDOS_EM_SOSSEGO_MS ? { n: 0, ultimo: 0 } : serieAntes
+          if (serie.n >= Gateway.PEDIDOS_SEGUIDOS && agoraDoRecuo - serie.ultimo < Gateway.PEDIDO_EM_RECUO_MS) {
+            this.#send(connection, {
+              t: "channel.rejoin.sent",
+              channel: frame.channel,
+              ouviram: 0,
+              retryAfterMs: Math.max(1, serie.ultimo + Gateway.PEDIDO_EM_RECUO_MS - agoraDoRecuo),
+            })
+            this.lugares.notar("pedidosEmRecuo")
+            return
           }
           const ouviram = this.#passarPedidoDeLugar(connection, frame.channel, {
             t: "channel.rejoin",
@@ -2564,6 +2567,10 @@ export class Gateway {
           // Say how many it reached. Zero is a useful answer: it means nobody
           // online can admit, which is different from being ignored by those who are.
           this.#send(connection, { t: "channel.rejoin.sent", channel: frame.channel, ouviram })
+          // `ouviram` counts the asker's own connection when it is subscribed there.
+          if (ouviram - (connection.channels.has(frame.channel) ? 1 : 0) > 0) {
+            lembrarComTecto(this.#pedidosEmRecuo, chaveDoRecuo, { n: serie.n + 1, ultimo: agoraDoRecuo })
+          }
           this.lugares.pedido(frame.channel, connection.address as string, ouviram)
           if (this.#vigia && this.#ehSalaComum(frame.channel)) {
             const agora = Date.now()
@@ -4260,8 +4267,8 @@ export class Gateway {
   static readonly PEDIDOS_DE_LUGAR_POR_CANAL = 6
   /**
    * The back-off of the seat requests of one device in one channel (A-076): this many
-   * go out, then one per `PEDIDO_EM_RECUO_MS`; a device that did not ask there for
-   * `PEDIDOS_EM_SOSSEGO_MS` starts again. An honest deaf client is past its 5 min step
+   * that somebody else heard go out, then one per `PEDIDO_EM_RECUO_MS`; a device with no
+   * heard request there for `PEDIDOS_EM_SOSSEGO_MS` starts again. An honest deaf client is past its 5 min step
    * by its fourth request. See `channel.rejoin.request`.
    */
   static PEDIDOS_SEGUIDOS = 3

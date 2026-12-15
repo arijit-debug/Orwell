@@ -66,11 +66,17 @@ export const RENOVAR_CADA_MS = 12 * 3_600_000
 /** The server reads at most this many communities in one `estado` request. */
 export const ESTADOS_POR_PEDIDO = 50
 
-/** The server's public community in Explore (1.4.13): its address and member count. */
+/** The server's public community in Explore (1.4.13): its address and member count; since 1.4.14 its icon. */
 export interface OficialNoExplorar {
   canal: string
   membros: number
+  /** The icon its members see, a raster data URL (1.4.14). Absent: none published, or an older server. */
+  icone?: string
 }
+
+/** What the card may draw: a raster data URL, never SVG, bounded by the public event size. */
+const ICONE_DO_OFICIAL = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/
+const ICONE_DO_OFICIAL_MAX = 128 * 1024
 
 export interface ListingRead {
   canal: string
@@ -183,10 +189,12 @@ export class Explore {
 
   #oficial(bruto: unknown): OficialNoExplorar | undefined {
     if (typeof bruto !== "object" || bruto === null) return undefined
-    const { canal, membros } = bruto as { canal?: unknown; membros?: unknown }
+    const { canal, membros, icone } = bruto as { canal?: unknown; membros?: unknown; icone?: unknown }
     const anunciada = this.#p.salaComum?.() ?? null
     if (typeof canal !== "string" || anunciada === null || canal !== anunciada) return undefined
-    return { canal, membros: typeof membros === "number" && Number.isFinite(membros) && membros >= 0 ? Math.floor(membros) : 0 }
+    const contagem = typeof membros === "number" && Number.isFinite(membros) && membros >= 0 ? Math.floor(membros) : 0
+    const valido = typeof icone === "string" && icone.length <= ICONE_DO_OFICIAL_MAX && ICONE_DO_OFICIAL.test(icone)
+    return valido ? { canal, membros: contagem, icone } : { canal, membros: contagem }
   }
 
   async #verificar(item: AnuncioNoIndice): Promise<ListingRead | null> {

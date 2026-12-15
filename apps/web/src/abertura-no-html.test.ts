@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { aberturaEmHtml } from "../../../packages/ui/src/screens/gate/abertura-marcacao.js"
 import { en } from "../../../packages/ui/src/linguas/en.js"
+import { pl } from "../../../packages/ui/src/linguas/pl.js"
 import { pt } from "../../../packages/ui/src/linguas/pt.js"
 import { aberturaNoHtml } from "../abertura-no-html.js"
 
@@ -44,6 +45,7 @@ describe("o splash no index.html", () => {
       `<div id="root">${aberturaEmHtml([
         { lingua: "pt", dicas: pt.gate.dicas },
         { lingua: "en", dicas: en.gate!.dicas! },
+        { lingua: "pl", dicas: pl.gate!.dicas! },
       ])}</div>`,
     )
   })
@@ -120,6 +122,10 @@ describe("o splash no index.html", () => {
     expect(marcar({ href: "https://orwell.pt/app/", guardada: "en", sistema: ["pt-PT"] })).toBe("en-GB")
     expect(marcar({ href: "https://orwell.pt/app/", guardada: "pt", sistema: ["en-US"] })).toBe("pt-PT")
     expect(marcar({ href: "https://orwell.pt/app/?lingua=en", guardada: "pt", sistema: ["pt-PT"] })).toBe("en-GB")
+    // 1.4.14: Polish only when the FIRST browser language is clearly Polish (pl, pl-PL).
+    expect(marcar({ href: "https://orwell.pt/app/", sistema: ["pl-PL", "en"] })).toBe("pl-PL")
+    expect(marcar({ href: "https://orwell.pt/app/", sistema: ["en-US", "pl-PL"] })).toBe("en-GB")
+    expect(marcar({ href: "https://orwell.pt/app/", guardada: "pl", sistema: ["de-DE"] })).toBe("pl-PL")
   })
 
   it("o guião põe também o tema guardado na raiz, antes do primeiro frame (1.4)", async () => {

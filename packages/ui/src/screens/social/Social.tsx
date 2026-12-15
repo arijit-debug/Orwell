@@ -1109,7 +1109,7 @@ export function Social({
                     onSelect: () => startEdit(postMenu.post),
                   },
                   {
-                    label: strings.social.deleteAction,
+                    label: strings.social.deletePost,
                     destructive: true,
                     onSelect: () => deletePost(postMenu.post),
                   },

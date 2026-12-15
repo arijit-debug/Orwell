@@ -363,9 +363,11 @@ describe("showSystemNotice pelo Service Worker", () => {
 
     expect(sw.mostrados).toHaveLength(2)
     for (const mostrado of sw.mostrados) {
-      expect(Object.keys(mostrado.options).sort()).toEqual(["body", "data"])
+      // Since 1.4.14 every one has a `tag`, so a read conversation can close it: the same random symbol.
+      expect(Object.keys(mostrado.options).sort()).toEqual(["body", "data", "tag"])
       expect(Object.keys(mostrado.options.data as object)).toEqual(["id"])
       expect(simboloDe(mostrado)).toMatch(/^[0-9a-f]{32}$/)
+      expect(mostrado.options.tag).toBe(simboloDe(mostrado))
       expect(JSON.stringify(mostrado.options)).not.toMatch(/dm:|ana|bruno|m-123/)
     }
     // Drawn per alert: the same alert twice gives two symbols.

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import {
   bytesQueAindaCabem,
   dobrarSalaDeFeed,
+  mayDeleteRoomPost,
   PUBLIC_POST_PAYLOAD_MAX_BYTES,
   publicacoesDaSala,
   type EntradaDaSala,
@@ -13,8 +14,10 @@ import type { Profile } from "../../bridge.js"
 import type { ChatMessage, MediaItem } from "../../types.js"
 import { Button } from "../../components/Button.js"
 import { EmptyState } from "../../components/EmptyState.js"
+import { RoomGlyph } from "../../components/SidebarIcons.js"
 import { Lightbox } from "../../components/Lightbox.js"
 import { useToast } from "../../components/Toast.js"
+import { useConfirmar } from "../../hooks/useConfirmar.js"
 import { useTelemovel } from "../../hooks/useTelemovel.js"
 import { ImageIcon, LockIcon } from "../../icons.js"
 import { usePrefs } from "../../hooks/usePrefs.js"
@@ -97,6 +100,7 @@ export function SalaDeFeed({
 }): React.JSX.Element {
   const bridge = useBridge()
   const toast = useToast()
+  const confirmar = useConfirmar()
   const telemovel = useTelemovel()
   const [vista, setVista] = useState<VistaDoFeed>(() => lerVista(me))
   const [doc, setDoc] = useState<RichDoc>(vazio())
@@ -139,6 +143,7 @@ export function SalaDeFeed({
     nameFor,
     directory,
     comentariosAbertos: (post) => !estado.comentariosFechados.has(post.payload.id ?? ""),
+    mayDelete: (post) => mayDelete(post),
   }
   const { selecionada, selecionar } = useSelecionada(posts)
   const accoes: AccoesDoFeed = {
@@ -213,12 +218,36 @@ export function SalaDeFeed({
     void bridge.channels.accaoNaSalaDeFeed?.(channel, room, alvo, accao).catch((erro: Error) => toast(traduzirErro(erro), "error"))
   }
 
+  /** The author, or whoever moderates this room (the founder always does). The receivers judge it again. */
+  const mayDelete = (post: ChatMessage): boolean => bridge.channels.deletePostInRoom !== undefined && mayDeleteRoomPost(post, me, pode)
+
+  const deletePost = (post: ChatMessage): void => {
+    const target = post.payload.id
+    if (!target || !bridge.channels.deletePostInRoom) return
+    void confirmar({
+      titulo: strings.social.deleteTitle,
+      corpo: strings.social.deleteConfirm,
+      verbo: strings.social.deleteAction,
+      destructive: true,
+    })
+      .then(async (yes) => {
+        if (!yes) return
+        await bridge.channels.deletePostInRoom?.(channel, room, target)
+        toast(strings.social.deleted)
+      })
+      .catch((error: Error) => toast(traduzirErro(error), "error"))
+  }
+
   const vistaEfectiva: VistaDoFeed = telemovel ? "lista" : vista
   const vazia = posts.length === 0
 
   return (
     <main className="main sala-de-feed">
       <header className="topbar feed-topo">
+        {/* The room's glyph before its name, as the conversation header and the room list draw it. */}
+        <span className="topbar-glifo" aria-hidden="true">
+          <RoomGlyph kind="text" layout="feed" size={20} />
+        </span>
         <h1>{nome}</h1>
         {!publica && (
           <span className="sealed" title={strings.feed.salaQuemVe}>
@@ -342,15 +371,22 @@ export function SalaDeFeed({
                   },
                 ]
               : []),
-            {
-              label: strings.chat.copyText,
-              separatorBefore: souEquipa,
-              onSelect: () => {
-                void copiarTexto(menu.post.payload.caption ?? "")
-                  .then(() => toast(strings.chat.textCopied))
-                  .catch(() => toast(strings.common.copyFailed, "error"))
-              },
-            },
+            ...((menu.post.payload.caption ?? "") !== ""
+              ? [
+                  {
+                    label: strings.chat.copyText,
+                    separatorBefore: souEquipa,
+                    onSelect: () => {
+                      void copiarTexto(menu.post.payload.caption ?? "")
+                        .then(() => toast(strings.chat.textCopied))
+                        .catch(() => toast(strings.common.copyFailed, "error"))
+                    },
+                  },
+                ]
+              : []),
+            ...(mayDelete(menu.post)
+              ? [{ label: strings.social.deletePost, destructive: true, separatorBefore: true, onSelect: () => deletePost(menu.post) }]
+              : []),
           ]}
         />
       )}
