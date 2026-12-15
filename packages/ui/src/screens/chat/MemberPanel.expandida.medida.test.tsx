@@ -23,7 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
  * drawer) and 390 px (the phone's members screen), in the three themes.
  *
  * The panel is the real `MemberPanel`, mounted with React in the page (so the
- * "+N" click and the windowing run for real), inside the app's shell classes,
+ * list, open by default, and the windowing run for real), inside the app's shell classes,
  * with the app's own sheet (`styles.css` and its imports, `styles-aurora.css`
  * after it on Aurora).
  *
@@ -157,7 +157,8 @@ async function abrir(largura: number, altura: number, tema: Tema): Promise<{ pag
   await page.waitForSelector(".member-mais", { timeout: 5000 }).catch(() => {
     throw new Error(`the panel did not mount: ${erros.join(" | ") || "no page error"}`)
   })
-  await page.click(".member-mais")
+  // Open by default since 1.4.15: the list is there with no click, and the line says it hides it.
+  if ((await page.getAttribute(".member-mais", "aria-expanded")) !== "true") throw new Error("the list of people offline did not open by default")
   await page.waitForSelector(".member-janela .member-row")
   await assentar(page)
   return { page, fechar: () => ctx.close() }

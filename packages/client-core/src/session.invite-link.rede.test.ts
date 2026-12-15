@@ -93,6 +93,19 @@ describe("invite link with nobody online (L4)", { timeout: 240_000 }, () => {
     expect(ana!.session.membersOf(canal).map(String)).not.toContain(carla!.address)
   })
 
+  it("L-T26: the chosen lifetime is signed into the link, and the list gives the same URL back to copy (1.4.15)", async () => {
+    const [ana, bruno] = await contasDeTeste(servidor, ["Ana", "Bruno"], { salaComum: false })
+    abertas.push(ana!, bruno!)
+    const canal = await canalComTodos(servidor, ana!, [bruno!])
+    const links = ana!.session.inviteLinks()
+    const url = await links.create(canal, { origin: ORIGEM, validadeMs: 86_400_000 })
+    const [link] = links.linksOf(canal, ORIGEM)
+    expect(link!.url).toBe(url)
+    expect(link!.expira - link!.em).toBe(86_400_000)
+    // Without the origin, no URL: the old shape, for callers that only list.
+    expect(links.linksOf(canal)[0]).not.toHaveProperty("url")
+  })
+
   it("L-T21: a link made by an admin who then lost the role: the joiner is removed by the founder's device and noted as an intruder", async () => {
     const [ana, bruno, dora] = await contasDeTeste(servidor, ["Ana", "Bruno", "Dora"], { salaComum: false })
     abertas.push(ana!, bruno!, dora!)

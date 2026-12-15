@@ -248,13 +248,14 @@ function MemberPanelInteira({
   const estaCa = (address: string): boolean => (presenceFor ? presenceFor(address) !== "idle" : true)
 
   /*
-    A big channel shows only who is online (12/11/2026). The rest is one
-    line, "+X people on this server", that opens a windowed list on request.
-    With 409 members, drawing (and asking names for) everyone on every login
-    was work for people nobody was looking at.
+    A big channel lists who is online first (12/11/2026). The rest is a
+    windowed list under one line that hides it ("+X people on this server"
+    when hidden). Windowed, so only the rows on screen are drawn and asked for
+    names: with 409 members, drawing everyone was work nobody looked at.
   */
   const grande = presenceFor !== undefined && members.length > MEMBROS_PARA_SO_LIGADOS
-  const [verTodos, setVerTodos] = useState(false)
+  // Open by default (1.4.15): the people who are offline show at once; the line hides them.
+  const [verTodos, setVerTodos] = useState(true)
   const visiveis = grande ? members.filter(estaCa) : members
   // Sorted only when open: closed, the line needs only the count.
   const foraDeLinha = grande ? members.filter((membro) => !estaCa(membro)) : []

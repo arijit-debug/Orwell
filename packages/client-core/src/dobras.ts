@@ -85,6 +85,31 @@ export function chavesDeOrdem(entradas: readonly EntradaDeDobra[]): number[] {
  * the same key (the send left AFTER seeing that `seq`); position in the list. Position is
  * the last word because it is the only thing two sends without a `seq` from the same device
  * have in common.
+ *
+ * **What this fixes.** The two folds that decide access, friendships and invites
+ *, consume in array order, and the array is not ordered: `appendHistory` pushes
+ * to the end, and it is the path for EVERYTHING the server delivers, live or
+ * recovered. A `friend.remove` with `seq` 5 recovered from a gap after an `accept`
+ * with `seq` 50 already stored ends up after it in the array and before it in
+ * time: the fold reads accept→remove and declares a live friendship undone. With
+ * invites the form is the same and the consequence is different: an `inviteReply`
+ * read before the `invite` it answers falls through the `if (!tie) continue` in
+ * `foldInviteTies` and is never considered again, so the accepter receives no seat.
+ *
+ * **Why this does NOT reopen the door that `foldFriendTies` closes on `sentAt`.**
+ * `sentAt` is written by the sender, and ordering by it would let someone date a
+ * `friend.accept` before a rejection. `seq` is from the SERVER: the number by which
+ * it orders the channel, the number by which MLS commits apply (`#recuperarUmaVez`
+ * reads strictly by `seq`), and the same number recovery uses as anchor. Whoever
+ * picks it already picks the order we deliver everything in; what they can no
+ * longer do is lie about their position.
+ *
+ * **Our sends have no `seq`** (`-1`: they never go around the server) **and do not
+ * go to the end.** Putting them at the end would open a new door and measure it:
+ * our request followed by their rejection would read rejection→request, and a
+ * rejected request would reappear pending. They take by key the HIGHEST `seq` seen
+ * up to where they are, which is what we know about when they happened; JS `sort`
+ * is stable, so they tie with that event and end up after it, in insertion order.
  */
 export function porOrdemDoServidor<E extends EntradaDeDobra>(entradas: readonly E[]): E[] {
   const chaves = chavesDeOrdem(entradas)

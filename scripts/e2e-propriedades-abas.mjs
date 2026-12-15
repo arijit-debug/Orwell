@@ -35,8 +35,9 @@ const PORTA_DO_SERVIDOR = Number(process.env.E2E_PORTA_DO_SERVIDOR ?? 8474)
 const NOME = `localhost:${PORTA_DA_FRENTE}`
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const SECCOES = ["Geral", "Salas", "Cargos", "Membros", "Convites", "Moderação"]
-const FICHEIRO = { Geral: "geral", Salas: "salas", Cargos: "cargos", Membros: "membros", Convites: "convites", Moderação: "moderacao" }
+// Bans is the seventh tab since 1.4.0 (`geremBans`): the founder sees it.
+const SECCOES = ["Geral", "Salas", "Cargos", "Membros", "Convites", "Moderação", "Banimentos"]
+const FICHEIRO = { Geral: "geral", Salas: "salas", Cargos: "cargos", Membros: "membros", Convites: "convites", Moderação: "moderacao", Banimentos: "banimentos" }
 
 mkdirSync(join(RAIZ, ".dev-data-scr"), { recursive: true })
 mkdirSync(CAPTURAS, { recursive: true })
@@ -128,7 +129,8 @@ console.log("\n1. A Ana cria o canal Clube e abre as propriedades")
 await page.getByRole("button", { name: "Criar comunidade" }).first().click()
 await page.locator("form.prompt input").first().fill("Clube")
 await page.locator("form.prompt button.primary").first().click()
-await page.getByRole("heading", { name: "Clube" }).waitFor({ timeout: 30_000 })
+// The new community opens in its first room ("geral"): its row in the list is what says it exists.
+await page.locator(".channel-row").filter({ hasText: "Clube" }).first().waitFor({ timeout: 30_000 })
 await pausa(1_000)
 await page.locator(".channel-row").filter({ hasText: "Clube" }).first().click({ button: "right" })
 await page.getByRole("menuitem", { name: "Propriedades" }).click()
@@ -186,7 +188,13 @@ verificar(await pergunta.isVisible().catch(() => false), "Esc com o nome mudado 
 await pergunta.getByRole("button", { name: "Descartar", exact: true }).click()
 await folha.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {})
 verificar((await folha.count()) === 0, "e a janela fecha")
-verificar((await page.getByRole("heading", { name: "Clube", exact: true }).count()) > 0, "o canal continua a chamar-se Clube")
+/*
+  The header's heading is the open room (1.4.x, like Discord); the community's name
+  follows it in `.topbar-comunidade`, and the community list has it too.
+*/
+const nomeNoTopo = async () => (await page.locator(".topbar-comunidade").first().textContent())?.trim()
+const linhaDaComunidade = (nome) => page.locator(".channel-row").filter({ hasText: new RegExp(`^\\s*\\S?\\s*${nome}\\s*$`) })
+verificar((await nomeNoTopo()) === "Clube" && (await linhaDaComunidade("Clube").count()) === 1, "o canal continua a chamar-se Clube", await nomeNoTopo())
 
 console.log("\n4. Guardar um nome novo, e fechar com Esc sem nada por guardar")
 await page.locator(".channel-row").filter({ hasText: "Clube" }).first().click({ button: "right" })
@@ -195,7 +203,8 @@ await folha.waitFor({ timeout: 10_000 })
 await folha.getByLabel("Nome", { exact: true }).fill("Clube dos Sábados")
 await folha.getByRole("button", { name: "Guardar", exact: true }).click()
 await folha.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
-verificar(await page.getByRole("heading", { name: "Clube dos Sábados" }).isVisible().catch(() => false), "o nome guardado chega ao cabeçalho")
+await page.locator(".topbar-comunidade", { hasText: "Clube dos Sábados" }).first().waitFor({ timeout: 10_000 }).catch(() => {})
+verificar((await nomeNoTopo()) === "Clube dos Sábados" && (await linhaDaComunidade("Clube dos Sábados").count()) === 1, "o nome guardado chega ao cabeçalho", await nomeNoTopo())
 await page.locator(".channel-row").filter({ hasText: "Clube dos Sábados" }).first().click({ button: "right" })
 await page.getByRole("menuitem", { name: "Propriedades" }).click()
 await folha.waitFor({ timeout: 10_000 })

@@ -202,7 +202,14 @@ try {
       const barra = await page.evaluate(() => ({ caminho: location.pathname, fragmento: location.hash, endereco: location.href }))
       check("o /l/ da raiz chega à app em /app/", barra.caminho === "/app/", barra.caminho)
       check("o segredo saiu da barra de endereço antes do portão", barra.fragmento === "" && !barra.endereco.includes(segredo))
-      check("o portão diz que há um link à espera", await page.getByText("Abriste um link de convite para uma comunidade.", { exact: false }).first().isVisible())
+      /*
+        `.gate` is already on screen during the opening (the splash with its tips sits in
+        the same wrapper), so the line is not there yet when `.gate` first appears: wait
+        for it, with the real gate, instead of reading it at that instant (1.4.15).
+      */
+      const linha = page.getByText("Abriste um link de convite para uma comunidade.", { exact: false }).first()
+      const linhaVista = await linha.waitFor({ state: "visible", timeout: 30_000 }).then(() => true, () => false)
+      check("o portão diz que há um link à espera", linhaVista && (await page.getByRole("heading", { name: "Bem-vindo ao Orwell" }).isVisible()) && (await linha.getAttribute("role")) === "status")
       check("o HTTP não oferece o esquema orwell://", await page.locator('a[href^="orwell:"]').count() === 0)
 
       const antes = Date.now()

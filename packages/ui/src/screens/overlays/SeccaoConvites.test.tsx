@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { AparelhoDaConta, ExploreBridge, ExploreState } from "../../bridge.js"
 import { ConfirmarProvider } from "../../hooks/useConfirmar.js"
+import { localeDaLingua } from "../../lib/format.js"
 import { strings } from "../../strings.js"
 import { SeccaoConvites } from "./SeccaoConvites.js"
 
@@ -49,7 +50,8 @@ describe("the Invites tab: invite links and Explore (T57-T60, L-T25)", () => {
     })
     // The warning is on screen before and after the link is made (point 6 of the Explore plan).
     expect(screen.getByText(texto().membersVisible)).toBeTruthy()
-    expect(explore.linkCreate).toHaveBeenCalledWith("!c:x")
+    // 1.4.15: the chosen lifetime goes with it; 7 days unless the person picks another.
+    expect(explore.linkCreate).toHaveBeenCalledWith("!c:x", { validadeMs: 7 * 86_400_000 })
     expect((screen.getByRole("textbox", { name: texto().linksTitle }) as HTMLInputElement).value).toContain("/l/")
   })
 
@@ -244,6 +246,79 @@ describe("the Invites tab: invite links and Explore (T57-T60, L-T25)", () => {
     cleanup()
     await abrir(ponte({ stateOf: async () => ({ ...publico, estado: "contestado" }) }))
     expect(screen.getByText(texto().stateContested)).toBeTruthy()
+  })
+
+  it("1.4.15: the lifetime is a labelled choice of 1, 7 or 30 days, and the link is made with it", async () => {
+    const explore = ponte()
+    await abrir(explore)
+    const prazo = screen.getByRole("combobox", { name: texto().expiryLabel }) as HTMLSelectElement
+    expect([...prazo.options].map((o) => o.textContent)).toEqual([texto().expiryDays(1), texto().expiryDays(7), texto().expiryDays(30)])
+    expect(prazo.value).toBe("7")
+    await act(async () => {
+      fireEvent.change(prazo, { target: { value: "30" } })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: texto().linkCreate }))
+    })
+    expect(explore.linkCreate).toHaveBeenCalledWith("!c:x", { validadeMs: 30 * 86_400_000 })
+    // The new link comes with its own title and a hint on what to do with it.
+    expect(screen.getByRole("group", { name: texto().linkNewTitle })).toBeTruthy()
+    expect(screen.getByText(texto().linkNewHint)).toBeTruthy()
+  })
+
+  it("1.4.15: with no links, the empty state says what to do", async () => {
+    await abrir(ponte())
+    expect(screen.getByText(texto().linksNone)).toBeTruthy()
+    expect(screen.getByText(texto().linksNoneHint)).toBeTruthy()
+    expect(screen.queryByRole("list", { name: texto().linksActive })).toBeNull()
+  })
+
+  it("1.4.15: each active link shows its end date, who made it, its URL, Copy and Remove; expired and revoked ones are left out", async () => {
+    const agora = Date.now()
+    const url = "https://orwell.example/app/l/%21c#abc.def"
+    const explore = ponte({
+      links: async () => [
+        { linkId: "um", por: "@ana:x", em: agora - 1000, expira: agora + 86_400_000, revogada: false, url },
+        { linkId: "dois", por: "@bruno:x", em: agora - 1000, expira: agora + 86_400_000, revogada: false },
+        { linkId: "velho", por: "@ana:x", em: agora - 10_000, expira: agora - 1, revogada: false },
+        { linkId: "tirado", por: "@ana:x", em: agora - 1000, expira: agora + 86_400_000, revogada: true },
+      ],
+    })
+    const copiar = vi.fn(async () => {})
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: copiar }, configurable: true })
+    await act(async () => {
+      render(<SeccaoConvites channel="!c:x" explore={explore} exploreOn={false} nomeDe={(a) => (a === "@ana:x" ? "Ana" : "Bruno")} />)
+    })
+    const lista = screen.getByRole("list", { name: texto().linksActive })
+    const linhas = lista.querySelectorAll("li")
+    expect(linhas).toHaveLength(2)
+    expect(linhas[0]!.textContent).toContain(texto().linkMadeBy("Ana", new Date(agora - 1000).toLocaleDateString(localeDaLingua())))
+    expect(linhas[0]!.textContent).toContain(url)
+    expect(linhas[1]!.textContent).toContain("Bruno")
+    // A link whose secret this device does not hold has no URL and no Copy.
+    expect(linhas[1]!.querySelector("code")).toBeNull()
+    const copias = screen.getAllByRole("button", { name: texto().linkCopy })
+    expect(copias).toHaveLength(1)
+    // Copy and Remove are described by the row, so a screen reader says which link.
+    expect(copias[0]!.getAttribute("aria-describedby")).toBe(linhas[0]!.querySelector(".convite-texto")!.id)
+    await act(async () => {
+      fireEvent.click(copias[0]!)
+    })
+    expect(copiar).toHaveBeenCalledWith(url)
+    expect(screen.getByRole("button", { name: texto().linkCopied })).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: texto().linkRemove })[1]!)
+    })
+    expect(explore.linkRevoke).toHaveBeenCalledWith("!c:x", "dois")
+  })
+
+  it("1.4.15: the new strings, en-GB and pt-PT", async () => {
+    const { en } = await import("../../linguas/en.js")
+    const { pt } = await import("../../linguas/pt.js")
+    expect([en.explore!.expiryLabel, en.explore!.expiryDays!(1), en.explore!.expiryDays!(30), en.explore!.linksActive]).toEqual(["Link works for", "1 day", "30 days", "Active links"])
+    expect(en.explore!.linkMadeBy!("Ana", "15/12/2026")).toBe("Made by Ana on 15/12/2026")
+    expect([pt.explore.expiryLabel, pt.explore.expiryDays(1), pt.explore.expiryDays(30), pt.explore.linksActive]).toEqual(["A ligação funciona durante", "1 dia", "30 dias", "Ligações activas"])
+    expect(pt.explore.linkMadeBy("Ana", "15/12/2026")).toBe("Criada por Ana a 15/12/2026")
   })
 
   it("without Explore on the server, only the invite links", async () => {

@@ -637,17 +637,23 @@ describe("MemberPanel — canal grande", () => {
   const ligados = new Set(membros.slice(0, 5))
   const presenceFor = (address: string): "active" | "idle" => (ligados.has(address) ? "active" : "idle")
 
-  it("mostra só quem está ligado, e uma linha com quantos faltam", () => {
+  it("a lista de quem não está ligado vem aberta (1.4.15); a linha fecha-a, e fica só quem está ligado e quantos faltam", async () => {
+    const user = userEvent.setup()
     render(panel({ members: membros, presenceFor }))
+    const esconder = screen.getByRole("button", { name: strings.members.esconderMaisPessoas })
+    expect(esconder.getAttribute("aria-expanded")).toBe("true")
+    expect(document.querySelector(".member-janela")).not.toBeNull()
+    await user.click(esconder)
     expect(document.querySelectorAll(".member-row")).toHaveLength(5)
-    expect(screen.getByRole("button", { name: strings.members.maisPessoas(115) })).toBeTruthy()
+    const mais = screen.getByRole("button", { name: strings.members.maisPessoas(115) })
+    expect(mais.getAttribute("aria-expanded")).toBe("false")
+    await user.click(mais)
+    expect(screen.getByRole("button", { name: strings.members.esconderMaisPessoas })).toBeTruthy()
   })
 
-  it("a linha abre a lista inteira em janela, e pede os nomes só das linhas que se vêem", async () => {
-    const user = userEvent.setup()
+  it("aberta, a lista inteira vem em janela, e pede os nomes só das linhas que se vêem", () => {
     const pedirPerfis = vi.fn()
     render(panel({ members: membros, presenceFor, pedirPerfis }))
-    await user.click(screen.getByRole("button", { name: strings.members.maisPessoas(115) }))
     const linhas = document.querySelectorAll(".member-janela .member-row").length
     expect(linhas).toBeGreaterThan(0)
     expect(linhas).toBeLessThan(40)
@@ -703,9 +709,9 @@ describe("MemberPanel — lista em janela", () => {
   it("no DOM, com 400 pessoas e depois de rolar, os espaços mais as linhas dão 400 linhas", async () => {
     const membros = Array.from({ length: 405 }, (_, i) => `@m${String(i).padStart(3, "0")}:s`)
     const presenceFor = (address: string): "active" | "idle" => (membros.indexOf(address) < 5 ? "active" : "idle")
-    const user = userEvent.setup()
     render(panel({ members: membros, presenceFor }))
-    await user.click(screen.getByRole("button", { name: strings.members.maisPessoas(400) }))
+    // Open by default (1.4.15): the window is there with no click.
+    expect(screen.getByRole("button", { name: strings.members.esconderMaisPessoas })).toBeTruthy()
     const caixa = document.querySelector<HTMLUListElement>(".member-janela")!
     const soma = (): number =>
       [...caixa.children].reduce(

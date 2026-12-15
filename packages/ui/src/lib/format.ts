@@ -3,6 +3,7 @@ import type { ConnectionState, Profile } from "../bridge.js"
 import type { ChatMessage } from "../types.js"
 import { eImagem } from "./ficheiros.js"
 import { canalDoMuralNaInterface, fichaNaInterface, tipoNaInterface } from "./tipoDoCanal.js"
+import { documentLanguage } from "../documentLanguage.js"
 import { linguaActual, strings } from "../strings.js"
 
 /**
@@ -647,11 +648,13 @@ export function formatStamp(at: number | undefined): string {
 }
 
 /**
- * The locale of the interface language, for dates and times: en-GB ("9 December 2026",
- * "19:36") and pt-PT. Never the browser's default, never en-US (1.4.11).
+ * The locale of the interface language, for dates, times and numbers: en-GB ("9 December 2026",
+ * "19:36"), pt-PT and pl-PL ("9 grudnia 2026"). Never the browser's default, never en-US (1.4.11).
+ * The one source is `documentLanguage`, which also gives `<html lang>`: until 1.4.15 this was a
+ * two-way choice, and Polish got Portuguese dates. `localeGuard.test.ts` keeps it the only one.
  */
 export function localeDaLingua(): string {
-  return linguaActual() === "en" ? "en-GB" : "pt-PT"
+  return documentLanguage(linguaActual())
 }
 
 /**

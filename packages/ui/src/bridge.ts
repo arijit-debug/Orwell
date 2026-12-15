@@ -2420,6 +2420,8 @@ export interface InviteLinkInfo {
   em: number
   expira: number
   revogada: boolean
+  /** The whole link, to copy again (1.4.15). Absent on a device that does not hold the link's secret. */
+  url?: string
 }
 
 export interface ExploreBridge {
@@ -2433,8 +2435,11 @@ export interface ExploreBridge {
   freeSlots: () => Promise<number>
   publish: (channel: string, choice: { description: string }) => Promise<{ ok: boolean }>
   withdraw: (channel: string) => Promise<{ ok: boolean }>
-  /** Invite links of a community (1.4.9). The URL carries its secret in the fragment only. */
-  linkCreate: (channel: string) => Promise<string>
+  /**
+   * Invite links of a community (1.4.9). The URL carries its secret in the fragment only.
+   * `validadeMs` (1.4.15): how long the link works, at most 30 days; absent, 7 days.
+   */
+  linkCreate: (channel: string, choice?: { validadeMs?: number }) => Promise<string>
   linkJoin: (url: string) => Promise<string>
   linkRevoke: (channel: string, linkId: string) => Promise<{ ok: boolean }>
   links: (channel: string) => Promise<InviteLinkInfo[]>

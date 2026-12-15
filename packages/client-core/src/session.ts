@@ -58,13 +58,10 @@ import { RecusaDoSfu } from "./call-sfu.js"
 import { desempateDaDirecta, type DesempateDaDirecta } from "./desempateDaDirecta.js"
 import { credentialAtLeaf, derivarChaveDoSinal, type ChaveDoSinal } from "@enclave/crypto"
 import {
-  CAPACIDADE_ENVIO_RECUSADO,
   CAPACIDADE_HISTORICO_RECUSADO,
   CAPACIDADE_ESTREIA_DA_DIRECTA,
   CAPACIDADE_DONO_DO_CANAL,
   CAPACIDADE_FIM_DO_RESYNC,
-  CAPACIDADE_ECO_MAGRO,
-  CAPACIDADE_ENVIO_ATRASADO,
   CAPACIDADE_LIGACOES_CURTAS,
   CAPACIDADE_SINAL_EFEMERO,
   CAPACIDADE_BLOB,
@@ -75,7 +72,6 @@ import {
   lerRetrato,
   verifyDeviceChain,
   CAPACIDADE_SALA_PUBLICA,
-  CAPACIDADE_MEMBROS_DA_SALA_PUBLICA,
   CAPACIDADE_NOMES_DA_SALA_PUBLICA,
   CAPACIDADE_FEED_DA_SALA_PUBLICA,
   ambitoDaChamada,
@@ -287,10 +283,7 @@ import { camposDoPerfilParaOFio, camposDoPerfilQueChega } from "./sessao/perfilS
 import {
   CAPABILITY_ROOM_LIMIT,
   CAPACIDADE_LIMITE_DE_CANAIS,
-  CAPACIDADE_LIMITES_DE_CONTA_NOVA,
   CAPACIDADE_MANIFESTO_AO_VIVO,
-  CAPABILITY_CARD_MISSING,
-  CAPACIDADE_PROVA_DE_TRABALHO,
   CODIGO_PROVA_EM_FALTA,
   CODIGO_PROVA_INVALIDA,
   CODIGO_REDE_COM_MUITAS_CONTAS,
@@ -462,6 +455,8 @@ import {
   type EstadoDoVideo,
   type EventoDoVideo,
   type VideoAPublicar,
+  shaDoVideoDoAnexo,
+  tipoDoVideo,
 } from "./videos.js"
 import { lugarLimitado, tempoDoMinuto, tempoLimitado } from "./serverTime.js"
 import { RoomKindRule } from "./roomKindRule.js"
@@ -474,7 +469,7 @@ import type { ReceivedMessage, ConnectionState, StatusRoute, StatusCode, Session
 import { Gravador } from "./sessao/gravador.js"
 import { PausaDaLigacao } from "./pausaDaLigacao.js"
 import { CofreDoCanal, REGRAS_DO_COFRE } from "./cofreDoCanal.js"
-import { CAPACIDADE_COFRE_CIFRADO, nomeDoFacto } from "@enclave/protocol"
+import { nomeDoFacto } from "@enclave/protocol"
 import { GuardaDosGrupos } from "./grupos/guardaDosGrupos.js"
 import { canaisComGrupo } from "./grupos/armazemDeGrupos.js"
 import { esquecerGrupo } from "./grupos/gruposNoCofre.js"
@@ -493,7 +488,8 @@ import { SalaComumMls } from "./salaComum/mls.js"
 import type { InviteLinks } from "./sessao/inviteLinks.js"
 import { notePoolIsCurrent, poolIsFromAnOlderClient } from "./sessao/leafRenewal.js"
 import type { Explore } from "./sessao/explore.js"
-import { umSoCommit, AparelhoSemChaves, gatewayUrlDe, type PacotesReclamados } from "./sessao/pecasDosAparelhos.js"
+import { umSoCommit, AparelhoSemChaves, folhaDoAparelho, gatewayUrlDe, temFolha, type PacotesReclamados } from "./sessao/pecasDosAparelhos.js"
+import { contarPorAbrir, marcarVistos } from "./sessao/caixaDasDenuncias.js"
 import type { PortaDosAparelhosDaSessao } from "./sessao/portas.js"
 import { AparelhosDaSessao } from "./conta/aparelhosDaSessao.js"
 import { ceder, comSeq, refDoIcone } from "./sessao/pecasPequenas.js"
@@ -513,31 +509,9 @@ export { surdezConfirmada, type FalhasSeguidas } from "./sessao/falhasSeguidas.j
 export { mesmoEstado } from "./sessao/igualdade.js"
 export type { ReceivedMessage, ConnectionState, StatusRoute, StatusCode, SessionEvents, EventoDeMedia, SfuAviso } from "./sessao/eventos.js"
 export { INVITE_PATH, formatInviteLink, parseInviteLink, SHORT_INVITE_PATH, CODIGO_DO_CONVITE_CARACTERES, eCodigoDoConvite, novoCodigoDoConvite, formatShortInviteLink, parseShortInviteLink, PAIR_PATH, formatPairLink, formatPairCodeLink, parsePairCode, parsePairLink, FRIEND_PATH, friendLink, parseFriendLink, sameHomeserver } from "./ligacoes.js"
-
-
-/** What one connection sent in whole profiles, by reason: frames and ciphertext bytes. See `profileSendStats`. */
-export interface ProfileSendStats {
-  /** When this connection started (`Date.now()`); the counters cover from here. */
-  since: number
-  byReason: Record<ProfileSendReason, { count: number; bytes: number }>
-}
-
-function noProfileSends(): ProfileSendStats["byReason"] {
-  return {
-    joined: { count: 0, bytes: 0 },
-    changed: { count: 0, bytes: 0 },
-    newcomer: { count: 0, bytes: 0 },
-    request: { count: 0, bytes: 0 },
-    repair: { count: 0, bytes: 0 },
-  }
-}
-
-/** See `Session.diagnostico`. */
-export interface DiagnosticoDaSessao {
-  gravacoesDoCofre: number
-  temporizadoresAtrasados: number
-  maiorAtrasoMs: number
-}
+import { noProfileSends, REJOIN_TURN_MS, REPARAR_PAR_MS, CAPACIDADE_REENVIO, CAPACIDADE_PEDE_PERFIS, CAPACIDADE_PERMISSOES, CAPACIDADE_COFRE_DO_CANAL, semReenvio, MAX_SEALED_BYTES, type ProfileSendStats, type DiagnosticoDaSessao, type ResolverDaProva, type SeatOutcome, type RepairOutcome, type Reenvio, type LugarPorPedir, type SalaListada, type DesfechoDoTrazer, type MediaATrazer } from "./sessao/contrato.js"
+import { VERSAO_ANTIGA_NA_SONDAGEM, GARANTIAS_DO_CLIENTE } from "./sessao/garantiasDoCliente.js"
+export { REJOIN_TURN_MS, REPARAR_PAR_MS, CAPACIDADE_REENVIO, CAPACIDADE_PEDE_PERFIS, CAPACIDADE_PERMISSOES, CAPACIDADE_COFRE_DO_CANAL, MAX_SEALED_BYTES, type ProfileSendStats, type DiagnosticoDaSessao, type ResolverDaProva, type SeatOutcome, type RepairOutcome, type Reenvio, type LugarPorPedir, type SalaListada, type DesfechoDoTrazer, type MediaATrazer } from "./sessao/contrato.js"
 
 /**
  * Why an event did not arrive, which decides whether to ask again.
@@ -560,56 +534,6 @@ type Desfecho = "prova" | "lido" | "saltado" | "buraco" | Recusa
 /** A wait in `#pending`, with the `ref` of its request when it sent one. See `#await`. */
 type Esperante = ((frame: ServerFrame) => void) & { ref?: string }
 
-/**
- * What this client guarantees to the server, said in the `hello`.
- *
- * `commit-after-echo`: a commit of ours is applied only after the echo. It is true on all paths that commit, because all go through `#publicarCommit`, invite, admission, expulsion, remove and restore seat, entry by card. A new path that sends a handshake by another gate makes this false, and the server would lock the room with our word: the second round test in `session.particao-rele.test.ts` runs them all against a server that demands it.
- */
-/*
-  `sinal-efemero` (S4): this client reads and sends `channel.sinal`, the ephemeral frame of hashes and requests of sync between accounts. The server only delivers it to whoever announces it; an old server ignores the name.
-  */
-/*
-  `envio-recusado` (S6): this client reads the rejection of a send for rate limit (`channel.rejected` with `rate-limited`) and retries the send. See `#aoRecusaPorRitmo`.
-  */
-/** What `#sondarHello` answers when the server refuses this app's version. */
-const VERSAO_ANTIGA_NA_SONDAGEM = "versao-antiga" as const
-
-const GARANTIAS_DO_CLIENTE = [
-  "commit-after-echo",
-  // 1.3.44 (P-10): this client reads and writes the channel state in the server cofre.
-  CAPACIDADE_COFRE_CIFRADO,
-  CAPACIDADE_SINAL_EFEMERO,
-  CAPACIDADE_ENVIO_RECUSADO,
-  CAPACIDADE_HISTORICO_RECUSADO,
-  // 1.3.38: this client waits for the end of a `welcome.resync` before resetting its key ring.
-  CAPACIDADE_FIM_DO_RESYNC,
-  // A-101: this client takes its own sends back without the ciphertext, and finds a late ledger act by its `ref`.
-  CAPACIDADE_ECO_MAGRO,
-  // A-044: this client reads a message refused for a stale epoch, catches the channel up and sends it again.
-  CAPACIDADE_ENVIO_ATRASADO,
-  // 1.3.26: this client solves the proof of work, and understands the new-account refusals.
-  CAPACIDADE_PROVA_DE_TRABALHO,
-  CAPACIDADE_LIMITES_DE_CONTA_NOVA,
-  // 1.3.26: this client says which new channel is a community, and reads a refused invite.
-  CAPACIDADE_LIMITE_DE_CANAIS,
-  // 1.3.26: this client tells the server when it creates and deletes a room.
-  CAPABILITY_ROOM_LIMIT,
-  // 1.3.26: this client reads its account's new manifest, sent unasked (the new-device notice).
-  CAPACIDADE_MANIFESTO_AO_VIVO,
-  // Hotfix of 22/11/2026: this client posts the common room card again when told it is missing.
-  CAPABILITY_CARD_MISSING,
-  // 1.4.0: this client joins the public common room. See `salaPublica.ts`.
-  CAPACIDADE_SALA_PUBLICA,
-  // 1.4.1: this client hears members come and go in the public room (`pub.member`).
-  CAPACIDADE_MEMBROS_DA_SALA_PUBLICA,
-  // 1.4.5: this client asks for and answers names in the public room, sealed (`nomesPublicos.ts`).
-  CAPACIDADE_NOMES_DA_SALA_PUBLICA,
-  CAPACIDADE_FEED_DA_SALA_PUBLICA,
-]
-
-/** Finds a nonce for a proof-of-work challenge. The hosts give one that runs in a worker. See `prova-worker.ts`. */
-export type ResolverDaProva = (desafio: DesafioDeTrabalho, aoProgresso?: (fraccao: number) => void) => Promise<ProvaDeTrabalho>
-
 /** The sentences of the new-account refusals (1.3.26). Keys of the interface's error catalog. */
 export const ERRO_CONTA_NOVA_PESSOAS = "this new account added all the people it can today"
 export const ERRO_CONTA_NOVA_CANAIS = "this new account opened all the new channels it can today"
@@ -619,6 +543,13 @@ export const ERRO_CONTA_NOVA_DIRECTA = "this new account must send a friend requ
 export const ERRO_LIMITE_DE_CANAIS = "this account created all the channels it can"
 /** The account created all the rooms (inside channels) it may (1.3.26). The `cause` has `max` and `newAccount`. */
 export const ERROR_ROOM_LIMIT = "this account created all the rooms it can"
+
+/**
+ * The send to a deaf channel, held (1.3.25, P2). A key, like the one above: the
+ * interface gives it code 390, and the outbox keeps the message waiting for the
+ * channel instead of marking it failed. See `#surdoParaEnviar`.
+ */
+export const CANAL_SURDO = "this device is not receiving this channel"
 
 /** How many reconnections to wait for an event before calling it lost. */
 const TENTATIVAS_POR_BURACO = 3
@@ -657,79 +588,6 @@ function semEnderecos(texto: string): string {
   return texto.replace(/@([a-z0-9]{1,6})[a-z0-9-]*:[a-z0-9.-]+(?::\d+)?/gi, "@$1…")
 }
 
-/**
- * What seating somebody actually did — the difference between a repair that
- * moved and one that had nothing to move.
- *
- * The interface needs this to tell the truth after a button press: "invited"
- * and "reseated" both mean a welcome is now waiting for them to open the app,
- * "live" means the cryptography already proves they are reading, and
- * "unproven" means this device has not heard enough from the channel to judge
- * and deliberately did nothing rather than risk re-seating a healthy member.
- */
-export type SeatOutcome = "invited" | "reseated" | "live" | "unproven"
-
-/**
- * A seat outcome, or the rate limiter declining an unattended retry, or a
- * device of an account already seated that has no key packages to be seated
- * with ("device-unreachable": nothing was spent, the brake IS recorded, and
- * the next pass past the cooldown tries again). Ver `repairInvite`.
- */
-export type RepairOutcome = SeatOutcome | "cooldown" | "device-unreachable"
-
-/**
- * How long each member waits its turn before answering a rejoin request.
- *
- * Answers are staggered by position in the member list so the channel's
- * members do not all commit a new seat for the same person at the same
- * instant. Concurrent commits are the fork: MLS applies one of them and the
- * rest are garbage, which splits the channel into groups that share an id and
- * nothing else — two people in "the same room", each alone in a call.
- */
-export const REJOIN_TURN_MS = 3_000
-
-/**
- * The rate limit per pair for repairs that the live connection triggers (F9,
- * 20/10/2026): someone's presence flickering, a friend request from someone
- * already a friend. Ten minutes is enough for flickering presence not to become
- * a flickering repair, and is short next to the six-hour limit on key packages,
- * which stays underneath (`repairInvite`).
- */
-export const REPARAR_PAR_MS = 10 * 60_000
-
-/**
- * What a device says in a channel's device signal so others know it deduplicates
- * its own retransmission (S1, §4.6 of the plan). A 0.5.7 client never says it:
- * it stored each comment or ticket retransmitted as a new entry, so that
- * retransmission only runs where all leaves said it. In the `capacidades` field
- * of `typing`, which a 0.5.7 throws away without rejecting the payload; no new
- * field on the wire.
- */
-export const CAPACIDADE_REENVIO = "reenvio-v1"
-
-/**
- * A profile request (F10, F14): whoever reads it in a channel's device signal
- * publishes their profile in that channel. Goes out when someone in the channel
- * appears without a name.
- */
-export const CAPACIDADE_PEDE_PERFIS = "pede-perfis"
-
-/**
- * The 1.2 permissions model (`permissoes.ts` in the protocol): this device reads
- * the `rank`, the `perms`, and new powers. In the device signal, like
- * retransmission. It is the gate to delegation (decision D13): a non-admin with
- * `gerircargos` only manages roles in a channel where all leaves said so,
- * because a 1.0.x or a 1.1.0 does not accept what they assign.
- */
-export const CAPACIDADE_PERMISSOES = "permissoes-v1"
-
-/**
- * In the device signal (1.3.44, P-10): this device reads the channel state from the
- * server cofre, and knows `canal.chave`. The key is sent only in a channel where
- * every leaf said so, or declares `EXTENSAO_COFRE_DO_CANAL` in its leaf.
- */
-export const CAPACIDADE_COFRE_DO_CANAL = "cofre-do-canal-v1"
-
 /** Our own profile heard from another device of the account. `semBytesDoRetrato`: it had a portrait whose bytes did not come. */
 type PerfilProprioQueChega = PerfilQueChega & { semBytesDoRetrato?: true }
 
@@ -744,27 +602,6 @@ type PerfilProprioQueChega = PerfilQueChega & { semBytesDoRetrato?: true }
  * the reader's language (`packages/ui/src/lib/codigosDeErro.ts`).
  */
 const SEM_ADMINISTRACAO_EM_CONVERSA = "a direct conversation has no administration"
-
-/**
- * The send to a deaf channel, held (1.3.25, P2). A key, like the one above: the
- * interface gives it code 390, and the outbox keeps the message waiting for the
- * channel instead of marking it failed. See `#surdoParaEnviar`.
- */
-export const CANAL_SURDO = "this device is not receiving this channel"
-
-/**
- * What a step of own retransmission returns (S1).
- *
- * `falhas`: how many sends launched (no connection, vault full). The caller only
- * marks the channel done with zero (finding 2 from the 0.7.0 revision). `retido`:
- * stayed unsent because not all leaves announced themselves (§4.6).
- */
-export interface Reenvio {
-  falhas: number
-  retido: boolean
-}
-
-const semReenvio = (): Reenvio => ({ falhas: 0, retido: false })
 
 export function podeResponderAPedidoDePerfis(pedido: {
   eu: string
@@ -891,16 +728,13 @@ const RESERVA_SFRAME = 1_000_000
 interface ChegadaDoPedido {
   em: number
   epoca: bigint | undefined
-  /** The asker's leaf (`#folhaDoAparelho`), when the server named the device. */
+  /** The asker's leaf (`folhaDoAparelho`), when the server named the device. */
   folha: string | undefined
   /** The named device signed the request, and the proof was fresh (1.3.26). See `#provaDoPedido`. */
   provado: boolean
   /** This connection's turn, from the server (`channel.rejoin.ordem`). See `vezDeResponder`. */
   ordem?: number | undefined
 }
-
-/** A slot to request, with request spacing. See `lugaresPorPedir` in the vault. */
-export type LugarPorPedir = { desde: number; tentativas: number; proxima: number }
 
 /**
  * How long to keep requesting a lost slot. It was thirty days, the server's
@@ -923,18 +757,6 @@ function servidorDe(address: string): string | null {
     return null
   }
 }
-
-/**
- * The largest sealed payload this client will hand to a server.
- *
- * The gateway measures the whole frame and refuses an oversized one *fatally*,
- * closing the connection. Discovering that after the message is persisted and
- * on screen is the worst possible order: the person sees a sent message that
- * no one will ever receive. Checked before anything is written, so an image
- * that will not fit fails as a plain, honest error at the composer instead.
- * Kept below the gateway's own ceiling, leaving room for the JSON around it.
- */
-export const MAX_SEALED_BYTES = 11 * 1024 * 1024
 
 /**
  * A request to the SFU waiting for a response, everything except leave.
@@ -960,48 +782,6 @@ type PedidoSfuSemEtiqueta = PedidoSfu extends infer Membro
     : never
   : never
 
-/**
- * A channel as `roomsOf` returns it.
- *
- * `afk` only appears in the channel's AFK room (at most one). See `SalaAfk`.
- */
-export interface SalaListada {
-  room: string
-  name: string
-  category: string
-  kind: "text" | "voice"
-  layout?: string
-  position: number
-  afk?: { minutos: number }
-  /**
-   * The timestamp the vault saved it with (3/11/2026). The interface adds what
-   * arrives in memory, and only a message newer than this can cover it: without
-   * this, an old republish would beat the vault. See `useRooms`.
-   */
-  updatedAt?: number
-}
-
-/** The outcome of `trazerMedia`. */
-/** The `partes.sha256` of a post video attachment, or null for anything else. */
-function shaDoVideoDoAnexo(anexo: unknown): string | null {
-  if (typeof anexo !== "object" || anexo === null) return null
-  const partes = (anexo as { partes?: unknown }).partes
-  const sha = typeof partes === "object" && partes !== null ? (partes as { sha256?: unknown }).sha256 : undefined
-  return typeof sha === "string" ? sha : null
-}
-
-/**
- * What a "Fetch" ended in. On "ninguem" from the members' request, the author's
- * state comes along (`autorLigado`, `autor`; see `DesfechoDoAnexo`): the screen
- * says which of the two it was, and asks again when the author connects.
- */
-export type DesfechoDoTrazer =
-  | { ok: true }
-  | { ok: false; motivo: "ninguem"; autorLigado?: boolean; autor?: string }
-  | { ok: false; motivo: "sem-irmao" | "sem-ligacao" }
-
-/** What `trazerMedia` can fetch: an attachment of a message or post, an account's portrait, or a `sha`. */
-export type MediaATrazer = { channel: string; alvo: string; indice: number } | { a: string } | { sha: string }
 
 export class Session extends Emitter<SessionEvents> {
   #identity: Identity | null = null
@@ -7260,7 +7040,7 @@ What was left behind:
     if (!this.#membroDe(channel)) throw naoMembro(channel)
     if (this.#eDirecta(channel)) throw new Error(SEM_ADMINISTRACAO_EM_CONVERSA, { cause: { channel } })
     if (!fundadorAceita(this.#permissoes.fundadorConhecido(channel), this.identity.address)) throw new Error(ERRO_SO_O_FUNDADOR_MUDA_O_CARGO, { cause: { channel } })
-    await this.send(channel, registoDoFundador(escolha, this.#carimboSeguinte(this.vault.contents.channelRoles[channel]?.[CARGO_FUNDADOR]?.at)))
+    await this.send(channel, registoDoFundador(escolha, nextStamp(this.vault.contents.channelRoles[channel]?.[CARGO_FUNDADOR]?.at)))
   }
 
   /** How each styled role looks (1.4.11): colour, icon, hoist, mentionable. By role id, `admin` and the Founder role included. See `sessao/estiloDoCargo.ts`. */
@@ -7275,7 +7055,7 @@ What was left behind:
     if (!candidatosAoEstilo(this.vault.contents.channelRoles[channel] ?? {}).includes(role) || eIdDeEstilo(role)) throw new Error("that role does not exist in this channel", { cause: { channel, role } })
     if (role === CARGO_FUNDADOR && !fundadorAceita(this.#permissoes.fundadorConhecido(channel), this.identity.address)) throw new Error(ERRO_SO_O_FUNDADOR_MUDA_O_CARGO, { cause: { channel } })
     if (role !== CARGO_FUNDADOR) this.#exigirGestaoDeCargos(channel, (estado) => podeGerirCargo(estado, this.identity.address, role))
-    await this.send(channel, registoDoEstilo(role, estiloParaEnviar(estilo), this.#carimboSeguinte(this.vault.contents.channelRoles[channel]?.[idDoEstilo(role)]?.at)))
+    await this.send(channel, registoDoEstilo(role, estiloParaEnviar(estilo), nextStamp(this.vault.contents.channelRoles[channel]?.[idDoEstilo(role)]?.at)))
   }
 
   /**
@@ -7444,7 +7224,7 @@ What was left behind:
       position: next.position ?? antes?.position ?? this.#posicaoDeUmCargoNovo(channel, id),
       rank,
       removed: false,
-      definedAt: this.#carimboSeguinte(this.vault.contents.channelRoles[channel]?.[id]?.at),
+      definedAt: nextStamp(this.vault.contents.channelRoles[channel]?.[id]?.at),
     })
   }
 
@@ -7491,7 +7271,7 @@ What was left behind:
       position: actual?.position ?? 0,
       rank: actual?.rank ?? 0,
       removed: true,
-      definedAt: this.#carimboSeguinte(this.vault.contents.channelRoles[channel]?.[role]?.at),
+      definedAt: nextStamp(this.vault.contents.channelRoles[channel]?.[role]?.at),
     })
   }
 
@@ -7525,7 +7305,7 @@ What was left behind:
       t: "role.assign",
       subject,
       roles: pedidos,
-      assignedAt: this.#carimboSeguinte(this.vault.contents.channelMemberRolesAt?.[channel]?.[subject]?.at),
+      assignedAt: nextStamp(this.vault.contents.channelMemberRolesAt?.[channel]?.[subject]?.at),
     })
   }
 
@@ -7591,7 +7371,7 @@ What was left behind:
       roles: declarada?.roles ?? [],
       perms: lidas,
       removed: false,
-      updatedAt: this.#carimboSeguinte(guardada?.at),
+      updatedAt: nextStamp(guardada?.at),
     })
   }
 
@@ -7606,20 +7386,6 @@ What was left behind:
     if (this.#eDirecta(channel)) return false
     if (this.#permissoes.mandaEm(channel, this.identity.address)) return true
     return this.permissoesEm(channel, this.identity.address, lugar).includes("gerirsalas") && this.founderOf(channel) !== null
-  }
-
-  /**
-   * The timestamp of a new act on a record with a timestamp (F11, finding 3 from
-   * the 0.7.0 review): the clock, but never below what is stored.
-   *
-   * The higher timestamp wins (`venceCarimbo`). An administrator with the clock
-   * two hours fast would timestamp an act in the future, and that act would beat
-   * all that followed for those two hours: return the role, change the room's
-   * name, nothing stuck. A new act is later than what we know by definition, and
-   * the timestamp says that. The receiver's clock does not enter.
-   */
-  #carimboSeguinte(guardado: number | undefined): number {
-    return nextStamp(guardado)
   }
 
   /**
@@ -7945,7 +7711,7 @@ What was left behind:
             },
           }
         : {}),
-      updatedAt: this.#carimboSeguinte(this.vault.contents.spaceMeta[channel]?.at),
+      updatedAt: nextStamp(this.vault.contents.spaceMeta[channel]?.at),
     })
   }
 
@@ -8230,7 +7996,7 @@ What was left behind:
       roles: next.roles ?? [],
       removed: next.removed ?? false,
       ...(next.perms && next.perms.length > 0 ? { perms: next.perms } : {}),
-      updatedAt: this.#carimboSeguinte(this.vault.contents.channelCategories?.[channel]?.[nome]?.at),
+      updatedAt: nextStamp(this.vault.contents.channelCategories?.[channel]?.[nome]?.at),
     })
   }
 
@@ -8333,7 +8099,7 @@ What was left behind:
       removed: next.removed ?? false,
       ...(afk ? { afk } : {}),
       ...(perms !== undefined ? { perms } : {}),
-      updatedAt: this.#carimboSeguinte(this.vault.contents.channelRooms[channel]?.[next.room]?.at),
+      updatedAt: nextStamp(this.vault.contents.channelRooms[channel]?.[next.room]?.at),
     })
     if (countable && next.removed && this.#serverCapabilities.includes(CAPABILITY_ROOM_LIMIT)) {
       this.#send({ t: "room.release", channel, room: next.room })
@@ -8687,7 +8453,7 @@ What was left behind:
       // Absent means "does not speak about overlays": the receiver keeps the ones it had.
       ...(opcoes.perms !== undefined ? { perms: opcoes.perms } : {}),
       ...(opcoes.slow !== undefined ? { slow: opcoes.slow } : {}), // only when it changes: absent says nothing
-      updatedAt: this.#carimboSeguinte(this.vault.contents.channelRooms[channel]?.[room]?.at),
+      updatedAt: nextStamp(this.vault.contents.channelRooms[channel]?.[room]?.at),
     })
   }
 
@@ -14009,7 +13775,7 @@ What was left behind:
     const temFolhas = leavesOf(grupo.state.ratchetTree, address as UserAddress).length > 0
     if (device !== undefined && pediu !== null && (pediu.length > 0 || temFolhas)) {
       // A named leaf that looks alive, with no proof from the device (1.3.26, I2): nothing to do.
-      if (pediu.length === 0 && this.#temFolha(grupo, address, device)) return
+      if (pediu.length === 0 && temFolha(grupo, address, device)) return
       const manifesto = await this.#manifestoPara(address)
       if (manifesto !== null) {
         if (pediu.length === 0) {
@@ -14201,7 +13967,7 @@ What was left behind:
     const chegada: ChegadaDoPedido = {
       em: Date.now(),
       epoca: grupo ? epochOf(grupo) : undefined,
-      folha: grupo && device !== undefined ? this.#folhaDoAparelho(grupo, address, device) : undefined,
+      folha: grupo && device !== undefined ? folhaDoAparelho(grupo, address, device) : undefined,
       provado,
       ordem,
     }
@@ -14227,18 +13993,6 @@ What was left behind:
   #filaDosPedidosDeLugar = new Map<string, Promise<void>>()
   /** The most recent request in the queue per "channel|address|device". See `#answerRejoin`. */
   #pedidoMaisRecente = new Map<string, number>()
-
-  /** The index and HPKE key of `device`'s leaf of `address`, or "" without one. What tells a repair made. */
-  #folhaDoAparelho(grupo: GroupSession, address: string, device: string): string {
-    const arvore = grupo.state.ratchetTree
-    for (const folha of leavesOf(arvore, address as UserAddress)) {
-      const chave = deviceKeyAtLeaf(arvore, folha)
-      if (chave === undefined || toBase64(chave) !== device) continue
-      const no = arvore[folha * 2]
-      return `${folha}:${no?.nodeType === "leaf" ? toBase64(no.leaf.hpkePublicKey) : "?"}`
-    }
-    return ""
-  }
 
   /**
    * This device is behind in the channel or deaf there (1.3.25 review, finding 2).
@@ -14294,7 +14048,7 @@ What was left behind:
    */
   #soQuemPediu(mortas: string[] | null, device: string | undefined, provado: boolean, grupo: GroupSession, address: string): string[] | null {
     if (device === undefined || mortas === null) return mortas
-    if (!this.#temFolha(grupo, address, device)) return []
+    if (!temFolha(grupo, address, device)) return []
     return provado || mortas.includes(device) ? [device] : []
   }
 
@@ -14312,7 +14066,7 @@ What was left behind:
   #provaDoPedido(frame: Extract<ServerFrame, { t: "channel.rejoin" }>): boolean {
     if (frame.device === undefined || frame.prova === undefined) return false
     const grupo = this.#guarda.grupoDe(frame.channel)
-    if (!grupo || !this.#temFolha(grupo, frame.address, frame.device)) return false
+    if (!grupo || !temFolha(grupo, frame.address, frame.device)) return false
     let chave: Uint8Array
     try {
       chave = fromBase64(frame.device)
@@ -14320,15 +14074,6 @@ What was left behind:
       return false
     }
     return this.#provasDosPedidos.aceitar(frame.prova, frame.channel, frame.address, chave)
-  }
-
-  /** Whether `device` has a leaf of `address` in this group. */
-  #temFolha(grupo: GroupSession, address: string, device: string): boolean {
-    const arvore = grupo.state.ratchetTree
-    return leavesOf(arvore, address as UserAddress).some((folha) => {
-      const chave = deviceKeyAtLeaf(arvore, folha)
-      return chave !== undefined && toBase64(chave) === device
-    })
   }
 
   async #answerRejoinAgora(channel: string, address: string, device?: string, chegada?: ChegadaDoPedido): Promise<void> {
@@ -14353,7 +14098,7 @@ What was left behind:
     const desde: ChegadaDoPedido = chegada ?? {
       em: Date.now(),
       epoca: epochOf(group),
-      folha: device !== undefined ? this.#folhaDoAparelho(group, address, device) : undefined,
+      folha: device !== undefined ? folhaDoAparelho(group, address, device) : undefined,
       provado: false,
     }
     if (address === this.identity.address) {
@@ -14424,7 +14169,7 @@ What was left behind:
       epoch moved. Their commit is the repair; a second one on top would be the fork.
     */
     if (device !== undefined) {
-      if (this.#folhaDoAparelho(current, address, device) !== desde.folha) return
+      if (folhaDoAparelho(current, address, device) !== desde.folha) return
     } else if (epochOf(current) !== desde.epoca) return
 
     /*
@@ -15111,7 +14856,7 @@ What was left behind:
             if (guardarVideo(contents, sha, bytesParaBase64(bytes), at)) contents.armazem = { ...contents.armazem, porMigrar: true }
             return
           }
-          absorverVideo(contents, bytes, this.#tipoDoVideo(contents, sha), this.#armazem)
+          absorverVideo(contents, bytes, tipoDoVideo(contents, sha), this.#armazem)
         },
       },
       outroSinal: (aberto, remetente, epoca) => this.#passagemDaChave.aoSinalAberto(aberto, remetente, epoca),
@@ -15527,7 +15272,7 @@ What was left behind:
    */
   async lerCaixaDeDenuncias(origem = origemDoServidorDe(this.identity.address)): Promise<ItemDaCaixaLido[]> {
     const { ditos, lidos, vistos } = await this.#lerCaixaSemMarcar(origem)
-    await this.vault.update((contents) => this.#marcarVistos(contents, ditos, vistos))
+    await this.vault.update((contents) => marcarVistos(contents, ditos, vistos))
     return lidos
   }
 
@@ -15565,15 +15310,6 @@ What was left behind:
       return { ...item, conteudo: abrirCopia(chave, item) }
     })
     return { ditos, lidos, vistos }
-  }
-
-  /** Takes the ids already told to the server from the vault, and puts the ones seen now. The cap is from the request (200). */
-  #marcarVistos(contents: VaultContents, ditos: readonly string[], vistos: readonly string[]): void {
-    const jaDitos = new Set(ditos)
-    const fica = (contents.caixaVista ?? []).filter((id) => !jaDitos.has(id))
-    for (const id of vistos) if (!fica.includes(id)) fica.push(id)
-    if (fica.length > 0) contents.caixaVista = fica.slice(-200)
-    else delete contents.caixaVista
   }
 
   /**
@@ -15641,32 +15377,20 @@ What was left behind:
         canais.add(denuncia.canal)
         guardadas.push(denuncia)
       }
-      this.#contarPorAbrir(contents, porAbrir)
+      contarPorAbrir(contents, porAbrir)
       for (const item of decisoes) {
         const feitas = (contents.denunciasFeitas ??= [])
         if (feitas.some((feita) => feita.numeroLocal === item.id)) continue
         feitas.push({ numeroLocal: item.id, canal: item.canal, dia: item.dia, decisao: item.decisao })
         decididas.push(item.decisao)
       }
-      this.#marcarVistos(contents, ditos, vistosAgora)
+      marcarVistos(contents, ditos, vistosAgora)
     })
     for (const canal of canais) this.emit("status", { detail: "", code: "denuncia-recebida", channel: canal })
     for (const decisao of decididas) this.emit("status", { detail: "", code: "denuncia-decidida", decisao })
     // The ones this device opened go already open to siblings, by the account
     // channel: a paired device doesn't have the key to open them.
     for (const payload of payloadsDasDenuncias(guardadas)) this.#enviarEstado(payload)
-  }
-
-  /**
-   * Rewrites `copiasPorAbrir` with the copies that the mailbox brought and this
-   * device did not open, minus those that already arrived from a sibling.
-   */
-  #contarPorAbrir(contents: VaultContents, porAbrir: readonly ItemDaCaixaLido[]): void {
-    const jaCa = new Set(Object.values(contents.denuncias ?? {}).flatMap((lista) => lista.map((d) => d.id)))
-    const mapa: Record<string, string> = {}
-    for (const item of porAbrir) if (!jaCa.has(item.id)) mapa[item.id] = item.canal
-    if (Object.keys(mapa).length > 0) contents.copiasPorAbrir = mapa
-    else delete contents.copiasPorAbrir
   }
 
   /**
@@ -16740,19 +16464,6 @@ What was left behind:
 
   // ------------------------------------------------- the post video
 
-  /** The MIME type of a video, from the post that has it in its parts. Without it, `video/mp4`. */
-  #tipoDoVideo(contents: VaultContents, sha: string): string {
-    for (const canal of canaisComEntradas(contents)) {
-      for (const entrada of entradasDoCanal(contents, canal)) {
-        const media = entrada.payload["media"]
-        if (!Array.isArray(media)) continue
-        for (const anexo of media as { partes?: { sha256?: unknown }; mediaType?: unknown }[]) {
-          if (anexo?.partes?.sha256 === sha && typeof anexo.mediaType === "string") return anexo.mediaType
-        }
-      }
-    }
-    return "video/mp4"
-  }
   //
   // Bridge only. Rules are in `videos.ts`, and the format in `video.ts`
   // of the protocol.
@@ -16777,7 +16488,7 @@ What was left behind:
         // In flight until the post enters the vault: otherwise a collection in that window would delete it.
         this.#emVoo.set(sha, Date.now())
         await this.vault.update((contents) => {
-          ficou = absorverVideo(contents, bytes, tipo ?? this.#tipoDoVideo(contents, sha), this.#armazem) === sha
+          ficou = absorverVideo(contents, bytes, tipo ?? tipoDoVideo(contents, sha), this.#armazem) === sha
         })
         // A received video: the post is already in the vault, and it does not stay in flight.
         if (videoEmUso(this.vault.contents, sha)) this.#emVoo.delete(sha)
@@ -18105,7 +17816,7 @@ What was left behind:
    * watching. Between channels there is no global order, and we do not need one, a
    * direct lives in the conversation of both, and that is one thing.
    *
-   * **Within each channel, by SERVER ORDER** (`#porOrdemDoServidor`), not by the
+   * **Within each channel, by SERVER ORDER** (`porOrdemDoServidor` in `dobras.ts`), not by the
    * order things entered the array. See the reason and the cost.
    */
   #friendEvents(): FriendEvent[] {
@@ -18143,42 +17854,9 @@ What was left behind:
    * the key of the highest `seq` seen before it (see `dobras.ts`).
    */
   #livroDoCanal(channel: string): StoredChatMessage[] {
-    return this.#porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel)).filter((entrada) =>
+    return porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel)).filter((entrada) =>
       isFriendPayload(entrada.payload),
     )
-  }
-
-  /**
-   * A channel's entries in SERVER ORDER, with our sends in their place.
-   *
-   * **What this fixes.** The two folds that decide access, friendships and invites
-   *, consume in array order, and the array is not ordered: `appendHistory` pushes
-   * to the end, and it is the path for EVERYTHING the server delivers, live or
-   * recovered. A `friend.remove` with `seq` 5 recovered from a gap after an `accept`
-   * with `seq` 50 already stored ends up after it in the array and before it in
-   * time: the fold reads accept→remove and declares a live friendship undone. With
-   * invites the form is the same and the consequence is different: an `inviteReply`
-   * read before the `invite` it answers falls through the `if (!tie) continue` in
-   * `foldInviteTies` and is never considered again, so the accepter receives no seat.
-   *
-   * **Why this does NOT reopen the door that `foldFriendTies` closes on `sentAt`.**
-   * `sentAt` is written by the sender, and ordering by it would let someone date a
-   * `friend.accept` before a rejection. `seq` is from the SERVER: the number by which
-   * it orders the channel, the number by which MLS commits apply (`#recuperarUmaVez`
-   * reads strictly by `seq`), and the same number recovery uses as anchor. Whoever
-   * picks it already picks the order we deliver everything in; what they can no
-   * longer do is lie about their position.
-   *
-   * **Our sends have no `seq`** (`-1`: they never go around the server) **and do not
-   * go to the end.** Putting them at the end would open a new door and measure it:
-   * our request followed by their rejection would read rejection→request, and a
-   * rejected request would reappear pending. They take by key the HIGHEST `seq` seen
-   * up to where they are, which is what we know about when they happened; JS `sort`
-   * is stable, so they tie with that event and end up after it, in insertion order.
-   */
-  #porOrdemDoServidor(entradas: readonly StoredChatMessage[]): StoredChatMessage[] {
-    // The rule lives in `dobras.ts` since phase S1, for all folds.
-    return porOrdemDoServidor(entradas)
   }
 
   /** The last state we emitted from `amizades`, to avoid repeating it. */
@@ -18275,7 +17953,7 @@ What was left behind:
     // No known recipient, a request made in a room, has no fold to guard it, and
     // the old check runs to read that channel's history.
     if (!par) {
-      const historico = this.#porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel))
+      const historico = porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel))
       for (let i = historico.length - 1; i >= 0; i--) {
         const entrada = historico[i]
         if (!entrada) continue
@@ -18338,7 +18016,7 @@ What was left behind:
   /** In a live direct: my last act is a withdrawal and theirs, next, is an accept. See M1. */
   #aceiteOrfao(channel: string, peer: string): boolean {
     if (!this.#eDirecta(channel) || !this.#guarda.temGrupo(channel)) return false
-    const actos = this.#porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel)).filter((entrada) =>
+    const actos = porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel)).filter((entrada) =>
       isFriendPayload(entrada.payload),
     )
     let meuUltimo = -1
@@ -19640,7 +19318,7 @@ What was left behind:
 
   /** Our friendship acts in this channel, in server order. */
   #meusActosNoCanal(channel: string): StoredChatMessage[] {
-    return this.#porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel)).filter(
+    return porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel)).filter(
       (entrada) => entrada.sender === this.identity.address && isFriendPayload(entrada.payload),
     )
   }
@@ -19811,7 +19489,7 @@ What was left behind:
    * decides if someone enters a channel has to survive closing the app,
    * which is precisely when an accept arrives and nobody is watching.
    *
-   * **And in SERVER order within each channel** (`#porOrdemDoServidor`),
+   * **And in SERVER order within each channel** (`porOrdemDoServidor` in `dobras.ts`),
    * like friendships and with more reason: this fold decides who enters
    * a channel, and a response read before the invite it answers is discarded
    * forever by the `if (!tie) continue` in `foldInviteTies`.
@@ -19819,7 +19497,7 @@ What was left behind:
   #inviteEvents(): InviteEvent[] {
     const eventos: InviteEvent[] = []
     for (const channel of canaisComEntradas(this.vault.contents)) {
-      for (const entrada of this.#porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel))) {
+      for (const entrada of porOrdemDoServidor(entradasDoCanal(this.vault.contents, channel))) {
         // The vault stores payloads with no guaranteed shape (a newer version may have
         // written them). We narrow here to what the fold reads.
         const convite = entrada.payload["invite"]

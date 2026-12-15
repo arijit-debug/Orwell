@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { TextoDeErro } from "../../components/TextoDeErro.js"
-import { linguaActual, strings, traduzirErro } from "../../strings.js"
+import { localeDaLingua } from "../../lib/format.js"
+import { strings, traduzirErro } from "../../strings.js"
 
 /** One ban, as the core lists it. */
 export interface BanListado {
@@ -29,7 +30,7 @@ export function SeccaoBanimentos({
   const [lista, setLista] = useState<readonly BanListado[]>(() => carregar())
   const [aLevantar, setALevantar] = useState<string | null>(null)
   const [erro, setErro] = useState<{ quem: string; erro: unknown } | null>(null)
-  const data = (ms: number): string => new Date(ms).toLocaleDateString(linguaActual() === "pt" ? "pt-PT" : "en-GB")
+  const data = (ms: number): string => new Date(ms).toLocaleDateString(localeDaLingua())
 
   const tirar = async (quem: string): Promise<void> => {
     setALevantar(quem)

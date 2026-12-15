@@ -498,7 +498,7 @@ this channel.
     freeSlots: () => ipcRenderer.invoke("explore:free-slots"),
     publish: (channel: string, choice: unknown) => ipcRenderer.invoke("explore:publish", channel, choice),
     withdraw: (channel: string) => ipcRenderer.invoke("explore:withdraw", channel),
-    linkCreate: (channel: string) => ipcRenderer.invoke("invite-link:create", channel),
+    linkCreate: (channel: string, choice?: { validadeMs?: number }) => ipcRenderer.invoke("invite-link:create", channel, choice),
     linkJoin: (url: string) => ipcRenderer.invoke("invite-link:join", url),
     linkRevoke: (channel: string, linkId: string) => ipcRenderer.invoke("invite-link:revoke", channel, linkId),
     links: (channel: string) => ipcRenderer.invoke("invite-link:list", channel),

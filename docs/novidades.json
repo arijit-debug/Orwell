@@ -1,5 +1,20 @@
 [
   {
+    "versao": "1.4.15",
+    "nome": "Verbum",
+    "data": "2026-12-15",
+    "itens": [
+      {
+        "tipo": "melhoria",
+        "texto": "Community properties, Invites tab: a new layout. Choose how long a new invite link works (1, 7 or 30 days) before you create it. Each active link shows its end date, who made it and when, the link itself, Copy and Remove. With no links yet, the tab says what to do."
+      },
+      {
+        "tipo": "fix",
+        "texto": "Polish: dates and times now show in Polish everywhere. Before, they showed in Portuguese, and in the member and ban lists in English."
+      }
+    ]
+  },
+  {
     "versao": "1.4.14",
     "nome": "Verbum",
     "data": "2026-12-14",

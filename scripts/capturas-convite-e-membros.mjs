@@ -69,7 +69,8 @@ try {
     await page.waitForTimeout(2000)
     // Above 1100 px the column is always there; narrower, the toggle opens it.
     if (!(await page.locator(".member-mais").isVisible())) await page.locator(".members-toggle").first().click({ timeout: 10_000 })
-    await page.locator(".member-mais").click({ timeout: 30_000 })
+    // Open by default since 1.4.15; an older build needs the click.
+    if ((await page.locator(".member-mais").getAttribute("aria-expanded", { timeout: 30_000 })) !== "true") await page.locator(".member-mais").click({ timeout: 30_000 })
     await page.locator(".member-janela .member-row").first().waitFor({ timeout: 30_000 })
     await page.waitForTimeout(1500)
     await page.screenshot({ path: join(OUT, `${rotulo}-1-membros-expandidos.png`) })

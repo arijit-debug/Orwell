@@ -7,7 +7,8 @@ import { Modal } from "../../components/Modal.js"
 import { TextoDeErro } from "../../components/TextoDeErro.js"
 import { useTelemovel } from "../../hooks/useTelemovel.js"
 import { hexDaCor, tintaDoPapel } from "../../lib/roleColours.js"
-import { linguaActual, strings, traduzirErro } from "../../strings.js"
+import { localeDaLingua } from "../../lib/format.js"
+import { strings, traduzirErro } from "../../strings.js"
 
 /**
  * The Members tab of channel properties (1.4.11, Discord's "Members").
@@ -83,7 +84,7 @@ export function ordenarMembros(
   cargos: readonly ChannelRole[],
 ): MembroListado[] {
   const porId = new Map(cargos.map((cargo) => [cargo.role, cargo]))
-  const lingua = linguaActual() === "pt" ? "pt-PT" : "en-GB"
+  const lingua = localeDaLingua()
   const porNome = (a: MembroListado, b: MembroListado): number => a.name.localeCompare(b.name, lingua) || a.address.localeCompare(b.address)
   return [...membros].sort((a, b) => {
     if (ordem === "cargo") return alturaDoMembro(b, porId) - alturaDoMembro(a, porId) || porNome(a, b)
@@ -105,10 +106,10 @@ export function filtrarMembros(membros: readonly MembroListado[], texto: string)
 }
 
 const formatoDaData = (ms: number): string =>
-  new Date(ms).toLocaleDateString(linguaActual() === "pt" ? "pt-PT" : "en-GB", { day: "numeric", month: "short", year: "numeric" })
+  new Date(ms).toLocaleDateString(localeDaLingua(), { day: "numeric", month: "short", year: "numeric" })
 
 export const formatoDaHora = (ms: number): string =>
-  new Date(ms).toLocaleString(linguaActual() === "pt" ? "pt-PT" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+  new Date(ms).toLocaleString(localeDaLingua(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 
 function textoDaEntrada(entrou: MembroListado["entrou"]): string {
   const t = strings.membrosDaComunidade

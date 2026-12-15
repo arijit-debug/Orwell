@@ -1,5 +1,5 @@
-import type { decodeKeyPackage } from "@enclave/crypto"
-import type { DeviceManifest } from "@enclave/protocol"
+import { deviceKeyAtLeaf, leavesOf, type decodeKeyPackage, type GroupSession } from "@enclave/crypto"
+import { toBase64, type DeviceManifest, type UserAddress } from "@enclave/protocol"
 import { isLoopbackHost } from "../ligacoes.js"
 
 /*
@@ -55,4 +55,25 @@ export interface PacotesReclamados {
 export function gatewayUrlDe(host: string): string {
   const scheme = isLoopbackHost(host) ? "ws" : "wss"
   return `${scheme}://${host}/_enclave/gateway`
+}
+
+/** The index and HPKE key of `device`'s leaf of `address`, or "" without one. What tells a repair made. */
+export function folhaDoAparelho(grupo: GroupSession, address: string, device: string): string {
+  const arvore = grupo.state.ratchetTree
+  for (const folha of leavesOf(arvore, address as UserAddress)) {
+    const chave = deviceKeyAtLeaf(arvore, folha)
+    if (chave === undefined || toBase64(chave) !== device) continue
+    const no = arvore[folha * 2]
+    return `${folha}:${no?.nodeType === "leaf" ? toBase64(no.leaf.hpkePublicKey) : "?"}`
+  }
+  return ""
+}
+
+/** Whether `device` has a leaf of `address` in this group. */
+export function temFolha(grupo: GroupSession, address: string, device: string): boolean {
+  const arvore = grupo.state.ratchetTree
+  return leavesOf(arvore, address as UserAddress).some((folha) => {
+    const chave = deviceKeyAtLeaf(arvore, folha)
+    return chave !== undefined && toBase64(chave) === device
+  })
 }

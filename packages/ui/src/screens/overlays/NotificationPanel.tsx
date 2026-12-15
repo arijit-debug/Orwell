@@ -5,7 +5,7 @@ import { Button } from "../../components/Button.js"
 import { Modal } from "../../components/Modal.js"
 import type { Profile } from "../../bridge.js"
 import { ArrobaIcon, ChatIcon, CloseIcon, CompassIcon, EnvelopeIcon, LockIcon, PersonIcon, TelefoneIcon } from "../../icons.js"
-import { dataValida, formatStamp } from "../../lib/format.js"
+import { dataValida, formatStamp, localeDaLingua } from "../../lib/format.js"
 import { openRequestFrom, type Friendships } from "../../lib/friendship.js"
 import {
   agruparPorDia,
@@ -19,7 +19,7 @@ import { notificationTextOf, partesDoCargoAtribuido, type AppNotification } from
 import { hexDaCor, tintaDoPapel } from "../../lib/roleColours.js"
 import { chaveDaOferta, type OfertaDeSucessao } from "../../lib/sucessoes.js"
 import { PedidoCard } from "../chat/PedidoCard.js"
-import { linguaActual, strings } from "../../strings.js"
+import { strings } from "../../strings.js"
 
 /**
  * The bell: what happened while you were not looking, each entry a door to the
@@ -347,16 +347,14 @@ function rotuloDoFiltro(filtro: FiltroDoSino): string {
   }
 }
 
-const localDaLingua = (): string => (linguaActual() === "en" ? "en-GB" : "pt-PT")
-
 function rotuloDoDia(grupo: GrupoDoDia): string {
   if (grupo.dia === "hoje") return strings.notifCenter.hoje
   if (grupo.dia === "ontem") return strings.notifCenter.ontem
-  return (dataValida(grupo.em) ? new Date(grupo.em).toLocaleDateString(localDaLingua(), { weekday: "long", day: "numeric", month: "long" }) : "—")
+  return (dataValida(grupo.em) ? new Date(grupo.em).toLocaleDateString(localeDaLingua(), { weekday: "long", day: "numeric", month: "long" }) : "—")
 }
 
 function horaDe(at: number): string {
-  return (dataValida(at) ? new Date(at).toLocaleTimeString(localDaLingua(), { hour: "2-digit", minute: "2-digit" }) : "—")
+  return (dataValida(at) ? new Date(at).toLocaleTimeString(localeDaLingua(), { hour: "2-digit", minute: "2-digit" }) : "—")
 }
 
 /** One icon per type: at sign, person, phone, envelope, and the chat bubble. */

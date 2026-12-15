@@ -9,7 +9,7 @@ import {
   type PartesDoVideo,
 } from "@enclave/protocol"
 import { orcamentoDeMemoria, type OrcamentoDeMemoria } from "./orcamentoDeMemoria.js"
-import { base64ParaBytes, bytesParaBase64, entradasDoCanal, VIDEO_NO_COFRE_MAX_CARACTERES, videoNoCofre, type VaultContents } from "./vault.js"
+import { base64ParaBytes, bytesParaBase64, canaisComEntradas, entradasDoCanal, VIDEO_NO_COFRE_MAX_CARACTERES, videoNoCofre, type VaultContents } from "./vault.js"
 
 /**
  * Video in posts, in the core (26/10/2026). The wire format is in
@@ -582,4 +582,26 @@ export class VideosDaSessao {
     }
     return true
   }
+}
+
+/** The MIME type of a video, from the post that has it in its parts. Without it, `video/mp4`. */
+export function tipoDoVideo(contents: VaultContents, sha: string): string {
+  for (const canal of canaisComEntradas(contents)) {
+    for (const entrada of entradasDoCanal(contents, canal)) {
+      const media = entrada.payload["media"]
+      if (!Array.isArray(media)) continue
+      for (const anexo of media as { partes?: { sha256?: unknown }; mediaType?: unknown }[]) {
+        if (anexo?.partes?.sha256 === sha && typeof anexo.mediaType === "string") return anexo.mediaType
+      }
+    }
+  }
+  return "video/mp4"
+}
+
+/** The `partes.sha256` of a post video attachment, or null for anything else. */
+export function shaDoVideoDoAnexo(anexo: unknown): string | null {
+  if (typeof anexo !== "object" || anexo === null) return null
+  const partes = (anexo as { partes?: unknown }).partes
+  const sha = typeof partes === "object" && partes !== null ? (partes as { sha256?: unknown }).sha256 : undefined
+  return typeof sha === "string" ? sha : null
 }

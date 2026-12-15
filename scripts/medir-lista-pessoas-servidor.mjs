@@ -219,6 +219,11 @@ for (const [nomeMotor, motor] of Object.entries(MOTORES)) {
             await page.waitForSelector(".member-mais", { timeout: 10_000 })
             await page.waitForTimeout(150)
             const id = `${nomeMotor} ${largura} ${escala}x ${movimento}${densidade ? " compacta" : ""}`
+            // Open by default since 1.4.15: the window is there at once. Close it, to measure the online rows and the line, then open it again below.
+            check(`${id}: the list of people offline is open by default`, (await page.getAttribute(".member-mais", "aria-expanded")) === "true" && (await page.locator(".member-janela").count()) === 1)
+            await page.click(".member-mais")
+            await page.waitForSelector(".member-janela", { state: "detached", timeout: 5_000 })
+            await page.waitForTimeout(150)
 
             // The online groups, before the window opens: each row whole, none on top of another.
             const ligadas = await page.evaluate(() => {

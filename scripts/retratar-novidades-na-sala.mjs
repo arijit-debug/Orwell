@@ -138,7 +138,31 @@ check("sem erros na página", erros.length === 0, erros.join(" | "))
 check("o título e o subtítulo", m.titulo === "Release notes" && /^Orwell version \S+ \d+\.\d+$/.test(m.subtitulo ?? ""), `${m.titulo} / ${m.subtitulo}`)
 check("só a versão mais recente (1.4.13)", m.seccoes === 1 && m.primeira !== undefined, `${m.seccoes} secções, primeira ${m.primeira}`)
 check('depois, "All releases" para o GitHub numa janela nova', JSON.stringify(m.todas) === JSON.stringify([["All releases", "https://github.com/magnuslab-sudo/Orwell/releases", "_blank"]]), JSON.stringify(m.todas))
-check("a página rola dentro da área da conversa", m.rola && m.dentro)
+/*
+  Whether the page scrolls depends on how long the newest notes are: a release with
+  one line fits in 860 px and has nothing to scroll. Then the window gets shorter,
+  so the same page has to overflow, and the scroll is measured there (1.4.15).
+*/
+let rolagem = { rola: m.rola, dentro: m.dentro, altura: 860 }
+if (!m.rola) {
+  await page.setViewportSize({ width: 1280, height: 360 })
+  await page.waitForTimeout(300)
+  rolagem = {
+    ...(await page.evaluate(() => {
+      const vista = document.querySelector(".notas-de-versao")
+      const caixa = vista.getBoundingClientRect()
+      const main = document.querySelector("main.main").getBoundingClientRect()
+      return {
+        rola: vista.scrollHeight > vista.clientHeight && getComputedStyle(vista).overflowY === "auto",
+        dentro: caixa.left >= main.left - 0.5 && caixa.right <= main.right + 0.5 && caixa.bottom <= main.bottom + 0.5,
+      }
+    })),
+    altura: 360,
+  }
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await page.waitForTimeout(300)
+}
+check("a página rola dentro da área da conversa", rolagem.rola && rolagem.dentro, `${rolagem.altura} px de altura`)
 check("sem barra de escrita, com a frase de só ler", !m.composer && m.trancada.length > 0, m.trancada)
 check("os tokens da pele chegam dentro da sombra", m.fundo !== "" && m.fundo !== "rgb(0, 0, 0)", m.fundo)
 check("a página não rola de lado", m.pagina <= 0, String(m.pagina))

@@ -142,6 +142,8 @@ export interface LigacaoVisivel {
   em: number
   expira: number
   revogada: boolean
+  /** The whole link again, to copy (1.4.15). Only when `linksOf` gets the origin; the secret stays in the fragment. */
+  url?: string
 }
 
 /** When the device that just came in by a link publishes the link's card again (1.4.11). */
@@ -177,13 +179,15 @@ export class InviteLinks {
     return lida ? this.#todas(lida.canal)[lida.linkId] : undefined
   }
 
-  linksOf(canal: string): LigacaoVisivel[] {
+  /** The links this device holds for a community. With `origem`, each one carries its URL, built from the stored secret. */
+  linksOf(canal: string, origem?: string): LigacaoVisivel[] {
     return Object.values(this.#todas(canal)).map((l) => ({
       linkId: l.convite.linkId,
       por: l.convite.por,
       em: l.convite.em,
       expira: l.convite.expira,
       revogada: l.revogadaEm !== undefined,
+      ...(origem === undefined ? {} : { url: formatarLigacao(origem, canal, l.convite.linkId, fromBase64(l.segredo)) }),
     }))
   }
 

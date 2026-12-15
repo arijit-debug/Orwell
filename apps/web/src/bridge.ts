@@ -1936,13 +1936,14 @@ function exploreDaSessao(session: Session, origem: () => string): ExploreBridge 
       await session.explore().withdraw(channel)
       return { ok: true }
     },
-    linkCreate: (channel) => session.inviteLinks().create(channel, { origin: origem() }),
+    linkCreate: (channel, choice) =>
+      session.inviteLinks().create(channel, { origin: origem(), ...(choice?.validadeMs === undefined ? {} : { validadeMs: choice.validadeMs }) }),
     linkJoin: (url) => session.inviteLinks().join(url),
     linkRevoke: async (channel, linkId) => {
       await session.inviteLinks().revoke(channel, linkId)
       return { ok: true }
     },
-    links: async (channel) => session.inviteLinks().linksOf(channel),
+    links: async (channel) => session.inviteLinks().linksOf(channel, origem()),
     report: async (listing, choice) => {
       await session.explore().report(listing as Parameters<ReturnType<Session["explore"]>["report"]>[0], choice)
       return { ok: true }

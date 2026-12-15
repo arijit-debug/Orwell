@@ -2,7 +2,8 @@ import { useEffect, useState } from "react"
 import type { DenunciaRecebida } from "@enclave/client-core"
 import { TextoDeErro } from "../../components/TextoDeErro.js"
 import { formatarBytes } from "../../lib/ficheiros.js"
-import { linguaActual, strings, traduzirErro } from "../../strings.js"
+import { localeDaLingua } from "../../lib/format.js"
+import { strings, traduzirErro } from "../../strings.js"
 import { NomeDePessoa } from "../../components/NomeDePessoa.js"
 
 /**
@@ -102,13 +103,11 @@ export function SeccaoDenuncias({
   )
 }
 
-const localDaLingua = (): string => (linguaActual() === "en" ? "en-GB" : "pt-PT")
-
 /** One UTC day (`YYYY-MM-DD`) in full text, no time. In UTC: otherwise a time zone west of UTC would show the previous day. */
 function diaPorExtenso(dia: string): string {
   const data = new Date(`${dia}T00:00:00Z`)
   if (Number.isNaN(data.getTime())) return dia
-  return data.toLocaleDateString(localDaLingua(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+  return data.toLocaleDateString(localeDaLingua(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
 }
 
 /**

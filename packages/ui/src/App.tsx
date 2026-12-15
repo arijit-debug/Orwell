@@ -12126,7 +12126,7 @@ function Shell({
             {...(bridge.explore
               ? {
                   seccaoConvites: (
-                    <SeccaoConvites channel={propriedades} explore={bridge.explore} exploreOn={exploreOn} description={spaceMeta.get(propriedades)?.topic} devices={bridge.pairing} />
+                    <SeccaoConvites channel={propriedades} explore={bridge.explore} exploreOn={exploreOn} description={spaceMeta.get(propriedades)?.topic} devices={bridge.pairing} nomeDe={nameFor} />
                   ),
                 }
               : {})}

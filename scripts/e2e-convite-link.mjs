@@ -17,6 +17,7 @@ import net from "node:net"
 import { tmpdir } from "node:os"
 import { extname, join, normalize } from "node:path"
 import { fileURLToPath } from "node:url"
+import { eCodigoDoConvite, formatShortInviteLink, parseShortInviteLink } from "@enclave/client-core"
 import { chromium } from "playwright"
 import { criarConta } from "./conta.mjs"
 
@@ -82,6 +83,12 @@ const acessos = []
 const frente = http.createServer((pedido, resposta) => {
   acessos.push(`${pedido.method} ${pedido.url}`)
   const caminho = (pedido.url ?? "/").split("?")[0]
+  // Caddy's `redir @curta /app/c 302` (infra/Caddyfile): the short link `/c#…` opens the app at `/app/c`.
+  if (caminho === "/c" || caminho === "/c/") {
+    resposta.writeHead(302, { location: "/app/c" })
+    resposta.end()
+    return
+  }
   if (caminho.startsWith("/app")) {
     const relativo = normalize(decodeURIComponent(caminho.slice("/app".length))).replace(/^(\.\.[/\\])+/, "")
     let ficheiro = join(DIST, relativo)
@@ -172,7 +179,12 @@ function escutar(context, saco) {
 */
 const CONTEXTO = { locale: "pt-PT" }
 
-const dentro = (page) => page.getByRole("button", { name: "Configurações" }).waitFor({ timeout: 90_000 })
+/*
+  The open community: since 1.4.x the header's heading is the open room, and the
+  community's name follows it in `.topbar-comunidade` (exact text, not a prefix).
+*/
+const comunidadeAberta = (page, nome) => page.locator(".topbar-comunidade").filter({ hasText: new RegExp(`^${nome}$`) }).first()
+const dentro = (page) => page.getByRole("button", { name: "Configurações", exact: true }).first().waitFor({ timeout: 90_000 })
 
 try {
   browser = await chromium.launch({ headless: true })
@@ -191,7 +203,7 @@ try {
   await a.getByRole("button", { name: "Criar comunidade" }).first().click()
   await a.locator("form.prompt input").first().fill("adega")
   await a.locator("form.prompt button.primary").first().click()
-  await a.getByRole("heading", { name: "adega" }).waitFor({ timeout: 30_000 })
+  await comunidadeAberta(a, "adega").waitFor({ timeout: 30_000 })
 
   async function cunhar(page) {
     // The single invite sheet, in "by link" mode.
@@ -208,13 +220,18 @@ try {
     return { link, nota }
   }
 
+  /*
+    Since 1.0 "Arca" the sheet gives the SHORT link, `/c#<short code>.<code>`, when the
+    server hands out a short code (always, on a current server): no channel id in it at
+    all. `codigoDe` reads the code with the core's own parser.
+  */
+  const codigoDe = (endereco) => parseShortInviteLink(endereco)?.code ?? ""
   const { link, nota } = await cunhar(a)
   const url = new URL(link)
-  const [canalCodificado, codigo] = url.hash.slice(1).split("/")
-  const canal = decodeURIComponent(canalCodificado ?? "")
+  const codigo = codigoDe(link)
   check("A cunha um link http(s) para o seu próprio anfitrião", url.origin === `http://${NOME}`, url.origin)
-  check("o caminho é o literal /app/convite, sem query", url.pathname === "/app/convite" && url.search === "", url.pathname + url.search)
-  check("o fragmento é canal/código, com um código de 32 caracteres", canal.startsWith("!") && /^[A-Za-z0-9_-]{32}$/.test(codigo ?? ""))
+  check("o caminho é o literal /c, sem query", url.pathname === "/c" && url.search === "", url.pathname + url.search)
+  check("o fragmento é código curto.código, sem o canal, com um código de 16 caracteres", eCodigoDoConvite(codigo) && /^#[^./!:]+\.[^./!:]+$/.test(url.hash), url.hash.replace(/\.[^.]+$/, ".…"))
   check("a folha diz o cuidado a ter com o link", nota.includes("prazo curto"))
   check("e no browser não diz que o link abre no browser", !nota.includes("aplicação instalada"))
 
@@ -256,7 +273,8 @@ try {
   const depois = await b.evaluate(() => ({ pathname: location.pathname, hash: location.hash, search: location.search, historia: history.length, nascer: window.__aoNascer.href }))
   check("(a) logo após o arranque o caminho é /app/", depois.pathname === "/app/", depois.pathname)
   check("(a) e o fragmento está vazio", depois.hash === "" && depois.search === "", `${depois.search}${depois.hash}`)
-  check("(a) a página nasceu mesmo com o link inteiro (a limpeza é obra dela)", depois.nascer === link)
+  // The front (like Caddy) sends `/c` to `/app/c` and the browser keeps the fragment.
+  check("(a) a página nasceu mesmo com o link inteiro (a limpeza é obra dela)", depois.nascer === link.replace("/c#", "/app/c#"))
   // A new context is born at about:blank (1) and navigates to the link (2). A
   // third entry was the `pushState` which this CANNOT be.
   check("(a) a entrada do histórico foi substituída, e não empilhada", depois.historia <= 2, `length=${depois.historia}`)
@@ -265,7 +283,7 @@ try {
   check("e não pergunta nada enquanto não há conta", !(await b.getByText("Convite para uma comunidade").isVisible().catch(() => false)))
 
   const guardado = await b.evaluate(() => sessionStorage.getItem("enclave.convite-pendente"))
-  check("o convite ficou no sessionStorage do separador", typeof guardado === "string" && JSON.parse(guardado).channel === canal)
+  check("o convite ficou no sessionStorage do separador", typeof guardado === "string" && codigoDe(JSON.parse(guardado).curta ?? "") === codigo)
   check("e não no localStorage", await b.evaluate((segredo) => !JSON.stringify({ ...localStorage }).includes(segredo), codigo))
 
   // Create account: the server comes from the production host; on localhost the screen
@@ -280,15 +298,16 @@ try {
   // The phrase from `invite.arrivedBody` (STE100, commit e862136): the name comes from the
   // link, could be fake, and is only confirmed after joining.
   check(
-    "a pergunta diz que o nome do canal pode ser falso",
-    pergunta.includes("O nome pode ser falso") && pergunta.includes("Só o confirmas depois de entrares"),
+    "a pergunta diz que os nomes podem ser falsos",
+    // With the inviter's name from the seal (1.0 "Arca", 5c), both names are named: plural.
+    pergunta.includes("Os nomes podem ser falsos") && pergunta.includes("Só os confirmas depois de entrares"),
   )
   check("depois do portão, pergunta, e diz o servidor", pergunta.includes(NOME), pergunta.replace(/\s+/g, " ").slice(0, 120))
   const tramasAntes = redeB.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem")).length
   check("NUNCA entra sozinho: antes do sim, nenhum invite.redeem saiu", tramasAntes === 0, `${tramasAntes}`)
 
   await b.getByRole("button", { name: "Entrar", exact: true }).click()
-  await b.getByRole("heading", { name: "adega" }).waitFor({ timeout: 60_000 }).then(
+  await comunidadeAberta(b, "adega").waitFor({ timeout: 60_000 }).then(
     () => check("Entrar: o canal aparece e abre", true),
     (erro) => check("Entrar: o canal aparece e abre", false, erro.message.split("\n")[0]),
   )
@@ -297,12 +316,24 @@ try {
   const redimidos = redeB.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem"))
   check("(b) saiu exactamente um invite.redeem", redimidos.length === 1, `${redimidos.length}`)
   check("(b) e o que ele leva é o sha256 do código", redimidos.length === 1 && redimidos[0].includes(hash))
+  // The channel the invite was for, from A's own `invite.create` (the link no longer names it): searched for in the access log at the end.
+  const canal = (() => {
+    for (const linha of redeA) {
+      if (!linha.startsWith("TRAMA> ") || !linha.includes('"invite.create"')) continue
+      try {
+        const trama = JSON.parse(linha.slice("TRAMA> ".length))
+        if (typeof trama.channel === "string") return trama.channel
+      } catch {}
+    }
+    return ""
+  })()
+  check("(b) A disse ao servidor para que canal era o convite (para a procura no registo, no fim)", canal.startsWith("!"), canal.slice(0, 12))
 
   // ---------------------------------------------------------------------------
   // 3. Refusing does not redeem, and cleans up.
   // ---------------------------------------------------------------------------
   const segundo = await cunhar(a)
-  for (const variante of variantes(new URL(segundo.link).hash.split("/")[1])) if (!segredos.includes(variante)) segredos.push(variante)
+  for (const variante of variantes(codigoDe(segundo.link))) if (!segredos.includes(variante)) segredos.push(variante)
   const redeC = []
   const ctxC = await browser.newContext(CONTEXTO)
   escutar(ctxC, redeC)
@@ -315,7 +346,7 @@ try {
   await c.waitForTimeout(3_000)
   check("(d) recusar não manda invite.redeem", redeC.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem")).length === 0)
   check("(d) e limpa o sessionStorage", (await c.evaluate(() => sessionStorage.getItem("enclave.convite-pendente"))) === null)
-  check("(d) o canal não aparece a quem recusou", !(await c.getByRole("heading", { name: "adega" }).isVisible().catch(() => false)))
+  check("(d) o canal não aparece a quem recusou", !(await comunidadeAberta(c, "adega").isVisible().catch(() => false)))
   await c.reload({ waitUntil: "domcontentloaded" })
   await dentro(c)
   await c.waitForTimeout(2_000)
@@ -339,7 +370,7 @@ try {
   }, segundo.link)
   await c.getByRole("heading", { name: "Convite para uma comunidade" }).waitFor({ timeout: 30_000 }).catch(() => {})
   await c.getByRole("button", { name: "Entrar", exact: true }).click().catch(() => {})
-  await c.getByRole("heading", { name: "adega" }).waitFor({ timeout: 60_000 }).then(
+  await comunidadeAberta(c, "adega").waitFor({ timeout: 60_000 }).then(
     () => check("(c) o convite recusado, clicado numa conversa, continua a entrar", true),
     (erro) => check("(c) o convite recusado, clicado numa conversa, continua a entrar", false, erro.message.split("\n")[0]),
   )
@@ -348,24 +379,45 @@ try {
   // 5. From another server it does not redeem.
   // ---------------------------------------------------------------------------
   const antesDoAlheio = redeC.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem")).length
-  // Opened by address on OUR origin (the startup path), for a channel of another server.
-  const alheio = `http://${NOME}/app/convite#${encodeURIComponent("!x:localhost:9999")}/${"Z".repeat(32)}`
-  await c.goto(alheio, { waitUntil: "domcontentloaded" })
-  await dentro(c)
-  await c.getByText("Só podes usar convites do teu servidor", { exact: false }).first().waitFor({ timeout: 10_000 }).then(
-    () => check("um convite de outro servidor é recusado com a frase certa", true),
-    () => check("um convite de outro servidor é recusado com a frase certa", false),
-  )
+  /*
+    A link of ANOTHER server, clicked in the app like the one in step 4. The app reads a
+    link as its own only on this account's server (`lerLigacaoInterna`, by the link's
+    host since 1.0 "Arca"); a link of another server is left to the browser, like any
+    outside link: a new page at that host, no invite prompt here, nothing redeemed. The
+    sentence for an invite of another server read at startup ("Só podes usar convites do
+    teu servidor") is held by `App.convite.test.tsx`.
+  */
+  const alheio = formatShortInviteLink("localhost:9999", "zzzzzzzz", "z".repeat(16))
+  // The other server, answered here: only to see where the browser went (nothing runs there).
+  await ctxC.route("http://localhost:9999/**", (rota) => rota.fulfill({ contentType: "text/html", body: "<!doctype html><title>outro servidor</title>" }))
+  const novaPagina = ctxC.waitForEvent("page", { timeout: 10_000 }).catch(() => null)
+  await c.evaluate((endereco) => {
+    const ancora = document.createElement("a")
+    ancora.href = endereco
+    ancora.target = "_blank"
+    ancora.textContent = "outro convite"
+    document.body.appendChild(ancora)
+    ancora.click()
+    ancora.remove()
+  }, alheio)
+  const fora = await novaPagina
+  await fora?.waitForLoadState("domcontentloaded").catch(() => {})
+  const destinoDeFora = fora ? fora.url() : ""
+  check("um convite de outro servidor não é lido pela app: vai para o browser, para esse servidor", destinoDeFora.startsWith("http://localhost:9999/"), destinoDeFora.replace(/#.*/, "#…"))
+  await fora?.close().catch(() => {})
+  await c.waitForTimeout(2_000)
+  check("e não abre a pergunta do convite", !(await c.getByRole("heading", { name: "Convite para uma comunidade" }).isVisible().catch(() => false)))
   check("e não sai nenhum invite.redeem por causa dele", redeC.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem")).length === antesDoAlheio)
 
   // ---------------------------------------------------------------------------
   // 5a. The forged name. A TRUE invite for the vault, with another channel's name
-  //     written in the link: the server cannot catch it (it only sees the code hash).
-  //     The prompt must say where the name came from, and whoever accepts must know
-  //     they joined somewhere else.
+  //     written in the link. Since 1.0 "Arca" (5c) the prompt does not read the name
+  //     from the link: it opens the server's seal with the code, and shows the name and
+  //     the inviter sealed there. So the forged name never reaches the screen, and
+  //     whoever accepts lands where the prompt said.
   // ---------------------------------------------------------------------------
   const terceiro = await cunhar(a)
-  const codigoTres = new URL(terceiro.link).hash.split("/")[1]
+  const codigoTres = codigoDe(terceiro.link)
   for (const variante of variantes(codigoTres)) if (!segredos.includes(variante)) segredos.push(variante)
   const forjado = `http://${NOME}/app/convite#${encodeURIComponent(`!geral:${NOME}`)}/${codigoTres}`
   const ctxE = await browser.newContext(CONTEXTO)
@@ -376,16 +428,17 @@ try {
   await e.getByRole("heading", { name: "Convite para uma comunidade" }).waitFor({ timeout: 60_000 })
   const perguntaForjada = await e.locator(".convite-chegado").innerText()
   check(
-    "nome forjado: a pergunta mostra o nome do link, e diz que pode ser falso",
-    /"[^"]*geral[^"]*"/.test(perguntaForjada) && perguntaForjada.includes("O nome pode ser falso"),
+    "nome forjado: a pergunta mostra o nome do selo (adega), não o do link, e diz que os nomes podem ser falsos",
+    perguntaForjada.includes('"adega"') && !perguntaForjada.includes("geral") && perguntaForjada.includes("Os nomes podem ser falsos"),
     perguntaForjada.replace(/\s+/g, " ").slice(0, 160),
   )
   await e.getByRole("button", { name: "Entrar", exact: true }).click()
-  await e.getByText("o nome que ele dizia não era o verdadeiro", { exact: false }).first().waitFor({ timeout: 60_000 }).then(
-    () => check("nome forjado: quem aceita é avisado de que o canal que apareceu é outro", true),
-    (erro) => check("nome forjado: quem aceita é avisado de que o canal que apareceu é outro", false, erro.message.split("\n")[0]),
+  await comunidadeAberta(e, "adega").waitFor({ timeout: 60_000 }).then(
+    () => check("nome forjado: quem aceita entra na comunidade que a pergunta disse", true),
+    (erro) => check("nome forjado: quem aceita entra na comunidade que a pergunta disse", false, erro.message.split("\n")[0]),
   )
-  check("nome forjado: e o canal verdadeiro está à vista na barra", await e.locator(".channel-name", { hasText: "adega" }).first().isVisible().catch(() => false))
+  check("nome forjado: e não há aviso de outra comunidade, porque o nome mostrado era o verdadeiro", !(await e.getByText("o nome que ele dizia não era o verdadeiro", { exact: false }).first().isVisible().catch(() => false)))
+  check("nome forjado: e a comunidade verdadeira está à vista na barra", await e.locator(".channel-name", { hasText: "adega" }).first().isVisible().catch(() => false))
   await ctxE.close()
 
   // ---------------------------------------------------------------------------
@@ -396,13 +449,19 @@ try {
   const d = await ctxD.newPage()
   await d.goto(link, { waitUntil: "domcontentloaded" })
   await d.getByRole("heading", { name: "Bem-vindo ao Orwell" }).waitFor({ timeout: 60_000 })
+  await d.locator(".gate-convite").waitFor({ timeout: 30_000 })
+  /*
+    Since the gate's welcome screen (21/11/2026) the card fills the phone screen, so the
+    line sits over the card's top edge by design. What it must not cover is the card's
+    content: its first child (the logo row) has to start below the line.
+  */
   const medidas = await d.evaluate(() => {
     const linha = document.querySelector(".gate-convite").getBoundingClientRect()
-    const cartao = document.querySelector(".gate-card").getBoundingClientRect()
-    return { linha: { topo: linha.top, fundo: linha.bottom, esquerda: linha.left, direita: linha.right }, cartaoTopo: cartao.top, largura: innerWidth, rolagem: document.documentElement.scrollWidth }
+    const conteudo = document.querySelector(".gate-card > *").getBoundingClientRect()
+    return { linha: { topo: linha.top, fundo: linha.bottom, esquerda: linha.left, direita: linha.right }, conteudoTopo: conteudo.top, largura: innerWidth, rolagem: document.documentElement.scrollWidth }
   })
   check("a 390 px a linha do convite cabe no ecrã", medidas.linha.esquerda >= 0 && medidas.linha.direita <= medidas.largura && medidas.rolagem <= medidas.largura, JSON.stringify(medidas.linha))
-  check("e não tapa o cartão do portão", medidas.linha.fundo <= medidas.cartaoTopo, `linha acaba em ${Math.round(medidas.linha.fundo)}, cartão começa em ${Math.round(medidas.cartaoTopo)}`)
+  check("e não tapa o conteúdo do cartão do portão", medidas.linha.fundo <= medidas.conteudoTopo, `linha acaba em ${Math.round(medidas.linha.fundo)}, conteúdo começa em ${Math.round(medidas.conteudoTopo)}`)
   if (process.env.ORWELL_CAPTURAS) await d.screenshot({ path: join(process.env.ORWELL_CAPTURAS, "convite-portao-390.png") })
   await ctxD.close()
 
@@ -418,9 +477,9 @@ try {
   const pedidosDeB = redeB.filter((linha) => linha.startsWith("PEDIDO"))
   check("(b) e B fez mesmo pedidos (a guarda olhou para alguma coisa)", pedidosDeB.length > 3 && redeB.some((linha) => linha.startsWith("TRAMA>")), `${pedidosDeB.length} pedidos`)
 
-  const doConvite = acessos.filter((linha) => linha.includes("/app/convite"))
+  const doConvite = acessos.filter((linha) => /^GET \/(app\/)?c(\/|$|\?|#)/.test(linha))
   check("o registo de acessos da frente viu o convite ser aberto", doConvite.length >= 2, `${doConvite.length}`)
-  check("e só viu o caminho literal: nem canal, nem código, nem query", doConvite.every((linha) => linha === "GET /app/convite"), [...new Set(doConvite)].join(" | "))
+  check("e só viu o caminho literal: nem canal, nem código, nem query", doConvite.every((linha) => linha === "GET /c" || linha === "GET /app/c"), [...new Set(doConvite)].join(" | "))
   check("em registo de acessos nenhum aparece um código", levouOSegredo(acessos).length === 0)
   check("nem no que o homeserver escreveu para a consola", levouOSegredo([registoDoServidor]).length === 0)
   // The channel id is only searched HERE, in the access log. In the WebSocket frames

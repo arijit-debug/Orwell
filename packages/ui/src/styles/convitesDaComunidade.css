@@ -1,0 +1,290 @@
+/* The Invites tab of a community's properties (1.4.15). Two blocks, like the
+   Moderation tab: invite links, then Explore. Only role names and spacing
+   tokens, so the dark, light and Aurora themes paint it with no rule of their
+   own. Targets are 32 px or more; the list row stacks on a phone. The new link
+   and a new row come in with a short rise; under reduced motion they still come
+   in, slower and with opacity only (`convites.movimento.test.ts`). */
+
+.seccao-convites {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-bottom: var(--space-5);
+}
+
+.convites-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.convites-bloco h3 {
+  margin: 0;
+  font-size: var(--font-md, 14px);
+  color: var(--titulo);
+}
+
+.convites-bloco p {
+  margin: 0;
+}
+
+/* Who can see the members: a fact to weigh before sharing, set apart with the accent bar. */
+.convites-nota {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--accent-deep);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--font-sm);
+}
+
+/* Create: the lifetime and the button on one line, aligned on their baseline box. */
+.convites-criar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.convites-criar-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.convites-criar-linha select {
+  min-width: 9rem;
+  min-height: 40px;
+}
+
+.convites-criar-linha .primary {
+  min-height: 40px;
+}
+
+.convites-bloco select:focus-visible,
+.convites-bloco button:focus-visible,
+.convites-bloco input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The new link: a raised card with the field and Copy side by side. */
+.convites-novo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--accent-deep) 45%, var(--line));
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  animation: convites-entra 220ms ease-out both;
+}
+
+.convites-novo-titulo {
+  font-weight: 600;
+  color: var(--titulo);
+}
+
+.convites-novo-linha {
+  display: flex;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.convites-novo-linha input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--poco);
+  color: var(--text);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--font-sm);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.convites-subtitulo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.convites-contagem {
+  min-width: 18px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  color: var(--text);
+  font-size: var(--font-xs);
+  line-height: 1.6;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* No links yet: a quiet dashed box that says what to do. */
+.convites-vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5);
+  border: 1px dashed var(--line-forte);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.convites-vazio .convite-icone {
+  width: 24px;
+  height: 24px;
+  color: var(--text-dim);
+}
+
+.convites-vazio-titulo {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lista-de-convites {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.convite-linha {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  animation: convites-entra 220ms ease-out both;
+}
+
+.convite-linha + .convite-linha {
+  border-top: 1px solid var(--line);
+}
+
+.convite-icone {
+  flex: none;
+  color: var(--accent);
+}
+
+.convite-texto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.convite-prazo {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.convite-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--font-xs);
+}
+
+.convite-accoes {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.convite-accoes .ghost {
+  min-height: 32px;
+  padding: var(--space-2) var(--space-4);
+}
+
+.convites-erro {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--text);
+}
+
+/* Explore: the state line, then the switch with its label on one line. */
+.convites-estado {
+  color: var(--text);
+}
+
+.convites-mostrar {
+  min-height: 32px;
+  cursor: pointer;
+}
+
+@keyframes convites-entra {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes convites-entra-calma {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Phone: the row's actions go under the text, and the new link's Copy under the field. */
+@media (max-width: 640px) {
+  .convite-linha {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .convite-accoes {
+    grid-column: 2;
+  }
+
+  .convite-accoes .ghost {
+    min-height: 40px;
+    flex: 1;
+  }
+
+  .convites-novo-linha {
+    flex-direction: column;
+  }
+
+  .convites-novo-linha .ghost,
+  .convites-criar-linha select,
+  .convites-criar-linha .primary {
+    min-height: 44px;
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .convites-novo {
+    animation: convites-entra-calma 700ms ease-out both !important;
+  }
+  .convite-linha {
+    animation: convites-entra-calma 700ms ease-out both !important;
+  }
+}

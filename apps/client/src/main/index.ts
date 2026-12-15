@@ -1878,13 +1878,20 @@ function registerIpc(window: BrowserWindow): void {
     await session.explore().withdraw(channel)
     return { ok: true }
   })
-  tratar("invite-link:create", (_event, channel: string) => session.inviteLinks().create(channel, { origin: `${origemDoServidorDe(session.identity.address)}/app` }))
+  tratar("invite-link:create", (_event, channel: string, choice?: { validadeMs?: unknown }) => {
+    // The renderer's choice is a number of milliseconds or nothing; the core caps it at 30 days.
+    const validadeMs = Number(choice?.validadeMs)
+    return session.inviteLinks().create(channel, {
+      origin: `${origemDoServidorDe(session.identity.address)}/app`,
+      ...(Number.isFinite(validadeMs) && validadeMs > 0 ? { validadeMs } : {}),
+    })
+  })
   tratar("invite-link:join", (_event, url: string) => session.inviteLinks().join(url))
   tratar("invite-link:revoke", async (_event, channel: string, linkId: string) => {
     await session.inviteLinks().revoke(channel, linkId)
     return { ok: true }
   })
-  tratar("invite-link:list", (_event, channel: string) => session.inviteLinks().linksOf(channel))
+  tratar("invite-link:list", (_event, channel: string) => session.inviteLinks().linksOf(channel, `${origemDoServidorDe(session.identity.address)}/app`))
   tratar("invite-link:pending", () => ligacoesDoSistema.tirar())
   tratar("explore:report", async (_event, listing: Parameters<ReturnType<typeof session.explore>["report"]>[0], choice: { motivo: number; nota: string; boaFe: boolean }) => {
     await session.explore().report(listing, { motivo: Number(choice?.motivo), nota: String(choice?.nota ?? ""), boaFe: choice?.boaFe === true })

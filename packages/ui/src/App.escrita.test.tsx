@@ -223,9 +223,9 @@ async function abrir(opcoes: { lotePorQuadro?: boolean } = {}): Promise<{ user: 
     await Promise.resolve()
   })
   await screen.findByText(`mensagem 299 em ${CANAIS[0]}`, undefined, { timeout: 20_000 })
-  // The member panel is up. Above 50 members it lists who is online and a "+N" row
-  // for the rest, so an offline name is not on screen: the row is.
-  await screen.findByText((texto) => /^\+\d+ /.test(texto) && texto === strings.members.maisPessoas(Number(texto.slice(1).split(" ")[0])))
+  // The member panel is up. Above 50 members the offline people come in a window,
+  // open by default since 1.4.15, under the row that hides them.
+  await screen.findByRole("button", { name: strings.members.esconderMaisPessoas })
   return { user, medida }
 }
 

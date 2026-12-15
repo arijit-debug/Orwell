@@ -44,6 +44,12 @@ export function stampWithinDeviceBound(stamp: number, now: number): boolean {
  * device's clock is late or the held stamp came from a device that is ahead).
  * A held stamp past the device bound is ignored: building on it would be
  * refused everywhere.
+ *
+ * Why (F11, finding 3 of the 0.7.0 review): The higher timestamp wins (`venceCarimbo`). An administrator with the clock
+ * two hours fast would timestamp an act in the future, and that act would beat
+ * all that followed for those two hours: return the role, change the room's
+ * name, nothing stuck. A new act is later than what we know by definition, and
+ * the timestamp says that. The receiver's clock does not enter.
  */
 export function nextStamp(held: number | undefined, now = Date.now()): number {
   const after = (held ?? 0) + 1
