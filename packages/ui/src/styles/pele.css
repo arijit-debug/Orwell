@@ -742,6 +742,14 @@ select option {
   }
 }
 
+/* A row marked `.andante-pausa` (the member list, 1.4.16) holds its tape still
+   while the pointer is over it or it has focus, so the text can be read. The
+   `!important` beats the reduced motion rule below, which is `!important` too:
+   the pause wins in both. */
+.andante-pausa:is(:hover, :focus-within) .andante-caixa.andante .andante-fita {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* With reduced motion the label still scrolls, at half speed. Until 28 October
      2026 it stopped and cut with ellipsis, and on Windows with animations off (which

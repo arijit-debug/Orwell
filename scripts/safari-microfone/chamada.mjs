@@ -155,11 +155,11 @@ try {
     await escrever('[data-servidor="1"]', srv.NOME)
   }
   await escrever('input[name="new-password"]', "frase de teste do safari 2026")
-  await escrever('input[name="confirm-password"]', "frase de teste do safari 2026")
+  // One password field since 1.4.16.
+  if (await js(`return document.querySelector('input[name="confirm-password"]') !== null`)) await escrever('input[name="confirm-password"]', "frase de teste do safari 2026")
   await js(`const b=[...document.querySelectorAll(".gate form button")].find((x)=>x.textContent.trim()==="Criar conta"); b.setAttribute("data-criar","1"); return true`)
   for (let i = 0; i < 200 && (await js(`return document.querySelector('[data-criar="1"]').disabled`)); i++) await dormir(300)
   await clicar('[data-criar="1"]')
-  await clicarTexto("Fazer mais tarde", 120_000).catch(() => {})
   await elemento(".separadores, .sidebar", 120_000)
   await clicarTexto("Comunidades", 10_000).catch(() => {})
   await js(`const c=[...document.querySelectorAll(".channel-name")].find((x)=>x.textContent.includes("Orwell")); c.setAttribute("data-orwell","1"); return true`)

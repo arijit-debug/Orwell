@@ -30,9 +30,10 @@
  * The many-channel shape is measured in Node by the core's budget test
  * (`session.orcamento.rede.test.ts`, A-098), which runs with the client-core suite.
  *
- * Old cores for `mixed-versions`: `E2E_CORE_1336` and `E2E_CORE_1339` (see the
- * header of `e2e-mixed-versions.mjs`). Unset, sibling checkouts of those
- * versions are used when they are built.
+ * Old cores for `mixed-versions`: with `E2E_VERSOES` (1.4.16), one `E2E_CORE_<digits>`
+ * per version, or a sibling checkout `oldcore-<digits>` when built. Without it,
+ * `E2E_CORE_1336` and `E2E_CORE_1339` (see the header of `e2e-mixed-versions.mjs`),
+ * or sibling checkouts of those versions when they are built.
  *
  * Browser gate (one browser at a time on the machine): a step with a
  * browser waits until no other Playwright browser runs on the machine (another
@@ -87,10 +88,19 @@ const irmao = (nome) => {
   const dir = join(RAIZ, "..", nome)
   return existsSync(join(dir, "packages/client-core/dist/index.js")) ? dir : undefined
 }
-const coresAntigos = {
-  E2E_CORE_1336: process.env.E2E_CORE_1336 ?? irmao("core-1336"),
-  E2E_CORE_1339: process.env.E2E_CORE_1339 ?? irmao("core-1339"),
-}
+/**
+ * The old cores of `mixed-versions`: one `E2E_CORE_<version without dots>` for each version in
+ * `E2E_VERSOES` (as `e2e-mixed-versions.mjs` reads them; a sibling worktree `oldcore-<digits>` when
+ * the variable is unset), or the 1.3.36 and 1.3.39 pair when `E2E_VERSOES` is not given.
+ */
+const versoesAntigas = (process.env.E2E_VERSOES ?? "1.3.36,1.3.39").split(",").map((v) => v.trim()).filter(Boolean)
+const coresAntigos = Object.fromEntries(
+  versoesAntigas.map((v) => {
+    const chave = `E2E_CORE_${v.replace(/\./g, "")}`
+    const irmaoPadrao = process.env.E2E_VERSOES ? `oldcore-${v.replace(/\./g, "")}` : `core-${v.replace(/\./g, "")}`
+    return [chave, process.env[chave] ?? irmao(irmaoPadrao)]
+  }),
+)
 /** Steps that need WebKit: skipped as failed when the preflight says the engine cannot load a page. */
 const COM_WEBKIT = new Set(["long-history-iphone", "parity-webkit", "soak-1", "soak-2", "soak-3"])
 const COM_BROWSER = new Set(["webkit-preflight", "long-history-iphone", "long-history-pixel", "parity-webkit", "soak-1", "soak-2", "soak-3"])
@@ -120,7 +130,7 @@ const PASSOS = [
     nome: "mixed-versions",
     comando: ["node", "scripts/e2e-mixed-versions.mjs"],
     env: { ...portas(8972), ...Object.fromEntries(Object.entries(coresAntigos).filter(([, v]) => v)) },
-    quando: () => (Object.values(coresAntigos).every(Boolean) ? null : "old cores not set (E2E_CORE_1336, E2E_CORE_1339)"),
+    quando: () => (Object.values(coresAntigos).every(Boolean) ? null : `old cores not set (${Object.keys(coresAntigos).join(", ")})`),
     limiteMin: 60,
   },
 ]

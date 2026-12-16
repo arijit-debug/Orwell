@@ -43,6 +43,14 @@ export function LinkDraft({
    * not state: changing this is never a reason to redraw.
    */
   const tentados = useRef(new Set<string>())
+  /**
+   * The card as it is now, for a fetch that answers later. The address can change
+   * while the page is fetched (typed here, or the caption's link replaced, F14):
+   * an answer for an address the card no longer holds is dropped, and the fields
+   * merge into the card of now, not into the one of the moment the fetch left.
+   */
+  const actual = useRef(link)
+  actual.current = link
 
   const buscar = (url: string, automatico: boolean): void => {
     if (!url) return
@@ -51,15 +59,17 @@ export function LinkDraft({
     setNote(null)
     void fetchPreviewViaHost(url, (alvo) => bridge.social.linkPreview(alvo))
       .then((preview) => {
+        const agora = actual.current
+        if (normaliseUrl(agora.url) !== url) return
         // What the person already typed beats what the page says: whoever fixed
         // a title does not want to see it undone by a fetch that arrived later.
         onChange({
-          ...link,
+          ...agora,
           url,
-          ...(preview.title && !link.title ? { title: preview.title } : {}),
-          ...(preview.description && !link.description ? { description: preview.description } : {}),
-          ...(preview.siteName && !link.siteName ? { siteName: preview.siteName } : {}),
-          ...(preview.thumbnail && !link.thumbnail ? { thumbnail: preview.thumbnail } : {}),
+          ...(preview.title && !agora.title ? { title: preview.title } : {}),
+          ...(preview.description && !agora.description ? { description: preview.description } : {}),
+          ...(preview.siteName && !agora.siteName ? { siteName: preview.siteName } : {}),
+          ...(preview.thumbnail && !agora.thumbnail ? { thumbnail: preview.thumbnail } : {}),
         })
         if (!preview.title && !preview.thumbnail) setNote(strings.linkCard.fetchEmpty)
       })

@@ -21,11 +21,15 @@ import { PausaDasNotificacoes } from "./PausaDasNotificacoes.js"
 import { PreviaDaCamara } from "./PreviaDaCamara.js"
 import { Field } from "../../components/Field.js"
 import { Modal } from "../../components/Modal.js"
+import { FolhaDeAtalhos } from "../overlays/FolhaDeAtalhos.js"
+import { useTelemovel } from "../../hooks/useTelemovel.js"
+import { plataformaDoTeclado } from "../../lib/atalhosDeVoz.js"
 import { useToast } from "../../components/Toast.js"
 import { usePreferenciaDeLingua } from "../../hooks/useLingua.js"
 import { useCamaras } from "../../hooks/useCamaras.js"
 import { useMicrofones } from "../../hooks/useMicrofones.js"
 import { readPrefs, REGRAS_DE_PEDIDOS, TEMAS, usePrefs } from "../../hooks/usePrefs.js"
+import { TamanhoDoTextoNasDefinicoes } from "./TamanhoDoTexto.js"
 import { CopyIcon, SetaParaTrasIcon } from "../../icons.js"
 import { diagnosticsSnapshot, formatDiagnostics } from "../../lib/diagnostics.js"
 import { formatarBytes } from "../../lib/ficheiros.js"
@@ -299,6 +303,9 @@ export function SettingsScreen({
   const [confirmingDestroy, setConfirmingDestroy] = useState(false)
   /** The "How it works" page, opened on top of settings. */
   const [comoFunciona, setComoFunciona] = useState(false)
+  /** The keyboard shortcuts list (1.4.16). Not on a phone: there are no shortcuts there. */
+  const [folhaDeAtalhos, setFolhaDeAtalhos] = useState(false)
+  const telemovel = useTelemovel()
   // "Report a bug": only where the server announced it (12/11/2026).
   const podeComunicarErro = useComunicarErro(bridge, connection)
   const [comunicarErro, setComunicarErro] = useState(false)
@@ -555,6 +562,13 @@ export function SettingsScreen({
                 </button>
               )}
             </section>
+
+            {/* The text size of this device (1.4.16), next to the theme. */}
+            <TamanhoDoTextoNasDefinicoes
+              valor={prefs.tamanhoDoTexto}
+              onMudar={(tamanhoDoTexto) => setPreferencia({ tamanhoDoTexto })}
+              noComputador={bridge.overlay !== undefined}
+            />
 
             {/* The seasonal touches (1.4.14): snow at start-up and after a greeting. Only in the window. */}
             {epocaDeInverno(new Date()) && <ToquesDaEpoca />}
@@ -1084,6 +1098,15 @@ export function SettingsScreen({
               </section>
             )}
 
+            {!telemovel && (
+              <section className="card settings-card">
+                <h2>{strings.settings.atalhosDeTeclado}</h2>
+                <Button variant="ghost" onClick={() => setFolhaDeAtalhos(true)}>
+                  {strings.settings.atalhosDeTeclado}
+                </Button>
+              </section>
+            )}
+
             {/* "How it works" at the end: someone with a problem finds repair first. The
                 page opens in a sheet, the same one the gate opens without an
                 account. See `ComoFunciona`. */}
@@ -1115,6 +1138,14 @@ export function SettingsScreen({
 
       {confirmingDestroy && <DestroyModal onClose={() => setConfirmingDestroy(false)} />}
       {comoFunciona && <FolhaComoFunciona onClose={() => setComoFunciona(false)} />}
+      {folhaDeAtalhos && (
+        <FolhaDeAtalhos
+          mapaDeVoz={readPrefs().atalhosDeVoz}
+          plataforma={plataformaDoTeclado()}
+          naSecretaria={bridge.atalhosGlobais !== undefined}
+          onFechar={() => setFolhaDeAtalhos(false)}
+        />
+      )}
       {comunicarErro && <ComunicarErro bridge={bridge} connection={connection} onClose={() => setComunicarErro(false)} />}
 
       <LinhaDoEstado connection={connection} />

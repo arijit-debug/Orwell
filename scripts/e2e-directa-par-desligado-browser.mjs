@@ -152,7 +152,7 @@ async function passo(rotulo, aparelho, { carlaAntiga = false } = {}) {
   await novo.getByRole("button", { name: "Amigos", exact: true }).first().click({ trial: true, timeout: 30_000 })
   const folha = await perfilDe(novo, moradaDaCarla)
   await folha.getByRole("button", { name: "Mensagem", exact: true }).click()
-  const caixa = novo.locator('textarea[placeholder="Escreve uma mensagem"]')
+  const caixa = novo.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])')
   const abriu = await caixa.waitFor({ timeout: 60_000 }).then(() => true, () => false)
   check(`[${rotulo}] com a Carla desligada, a directa abre`, abriu, (await avisosVermelhos(novo)).join(" / "))
   if (!abriu) {

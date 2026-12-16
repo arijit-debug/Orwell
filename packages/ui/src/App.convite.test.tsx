@@ -770,3 +770,88 @@ describe('o nome do canal na pergunta do convite (1.0 "Arca", fatia 5c)', () => 
     expect(en.invite?.arrivedBody?.("X", "Y", "Ana") ?? "").toMatch(/^Invitation from Ana to "X", on Y\./)
   })
 })
+
+describe("1.4.16 F10a: a new account made from an invite", () => {
+  /** The create screen opens first, with the invite sentence and its box; fill it and send it. */
+  async function criarDoConvite(user: ReturnType<typeof userEvent.setup>, { desmarcar = false } = {}): Promise<void> {
+    const formulario = await screen.findByRole("form", { name: strings.entrada.criarConta })
+    expect(screen.queryByRole("heading", { name: strings.entrada.bemVindo })).toBeNull()
+    expect(within(formulario).getByText(strings.entrada.conviteNaPagina)).toBeTruthy()
+    const caixa = within(formulario).getByRole("checkbox", { name: strings.entrada.entrarNoConvite }) as HTMLInputElement
+    expect(caixa.checked).toBe(true)
+    if (desmarcar) await user.click(caixa)
+    await user.type(screen.getByLabelText(strings.entrada.nome), "Vera")
+    await user.type(document.querySelector('input[name="new-password"]') as HTMLInputElement, "uma frase comprida")
+    await waitFor(() =>
+      expect((within(formulario).getByRole("button", { name: strings.entrada.criarConta }) as HTMLButtonElement).disabled).toBe(false),
+    )
+    await user.click(within(formulario).getByRole("button", { name: strings.entrada.criarConta }))
+    await dentro()
+  }
+
+  it("a new account made from an invite joins with no second question", async () => {
+    const user = userEvent.setup()
+    const nome = vi.fn(async () => ({ canal: "Clube de Leitura", quem: "Ana" }))
+    const { bridge, redeem, ligar } = bancada({ cofre: "nao-existe", nome })
+    const convite = conviteDeArranque()
+    render(<App bridge={bridge} startupInvite={convite} />)
+    await criarDoConvite(user)
+    ligar()
+    await waitFor(() => expect(redeem).toHaveBeenCalledExactlyOnceWith(formatInviteLink("casa.pt", CANAL, CODIGO)))
+    // The seal's name was asked first, as the dialog's Accept does.
+    expect(nome).toHaveBeenCalled()
+    expect(convite.forget).toHaveBeenCalledOnce()
+    expect(screen.queryByText(strings.invite.arrivedTitle)).toBeNull()
+    expect(screen.queryByRole("button", { name: strings.invite.arrivedAccept })).toBeNull()
+  })
+
+  it("with the box unticked the invite is dropped and nothing is joined", async () => {
+    const user = userEvent.setup()
+    const { bridge, redeem, ligar } = bancada({ cofre: "nao-existe" })
+    const convite = conviteDeArranque()
+    render(<App bridge={bridge} startupInvite={convite} />)
+    await criarDoConvite(user, { desmarcar: true })
+    ligar()
+    await waitFor(() => expect(convite.forget).toHaveBeenCalledOnce())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+    expect(redeem).not.toHaveBeenCalled()
+    expect(screen.queryByText(strings.invite.arrivedTitle)).toBeNull()
+  })
+
+  it("an account that already existed still gets the question", async () => {
+    const { bridge, redeem, ligar } = bancada()
+    const convite = conviteDeArranque()
+    render(<App bridge={bridge} startupInvite={convite} />)
+    await dentro()
+    ligar()
+    expect(await screen.findByText(strings.invite.arrivedTitle)).toBeTruthy()
+    expect(redeem).not.toHaveBeenCalled()
+  })
+
+  it("an invite of another server still gets the other-server dialog", async () => {
+    const user = userEvent.setup()
+    const { bridge, redeem, ligar } = bancada({ cofre: "nao-existe" })
+    const convite = conviteDeArranque({ invite: { server: "outro.pt", channel: "!x:outro.pt", code: CODIGO } })
+    render(<App bridge={bridge} startupInvite={convite} />)
+    await criarDoConvite(user)
+    ligar()
+    expect(await screen.findByText(strings.invite.otherServer("outro.pt", "casa.pt"))).toBeTruthy()
+    expect(redeem).not.toHaveBeenCalled()
+  })
+
+  it("a friend link also opens on the create screen, with no invite box", async () => {
+    const { bridge } = bancada({ cofre: "nao-existe" })
+    render(<App bridge={bridge} startupFriend={{ address: "@ana:casa.pt", invalid: false, forget: vi.fn() }} />)
+    expect(await screen.findByRole("form", { name: strings.entrada.criarConta })).toBeTruthy()
+    expect(screen.getByRole("button", { name: strings.entrada.jaTenhoConta })).toBeTruthy()
+    expect(screen.queryByRole("checkbox", { name: strings.entrada.entrarNoConvite })).toBeNull()
+  })
+
+  it("with no invite, Welcome is first", async () => {
+    const { bridge } = bancada({ cofre: "nao-existe" })
+    render(<App bridge={bridge} />)
+    expect(await screen.findByRole("heading", { name: strings.entrada.bemVindo })).toBeTruthy()
+  })
+})

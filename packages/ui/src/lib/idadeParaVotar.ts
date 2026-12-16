@@ -1,9 +1,5 @@
-import { IDADE_PARA_VOTAR_MS } from "@enclave/protocol"
 import { strings } from "../strings.js"
 import { ehCanalOficial } from "./oficial.js"
-
-const HORA_MS = 60 * 60 * 1000
-const DIA_MS = 24 * HORA_MS
 
 /**
  * Does the 5-day rule for votes (17/11/2026, `idade-da-conta.ts`) apply in this channel?
@@ -23,29 +19,10 @@ export function regraDaIdadeNoCanal(canal: string | null | undefined, commonRoom
  * The line the New poll sheet shows about who can vote (1.4.13), or `null`.
  *
  * Outside the official community: nothing, no limit applies. In it: accounts younger than
- * 5 days cannot vote; and when THIS account is one of them and the poll closes before it
- * turns 5 days, the line says so, with the time left.
+ * 5 days cannot vote. The same line for every account: since 1.4.16 (F21) the sheet of a new
+ * account is the same as an old account's, and a new account learns it cannot vote yet only
+ * when it taps an option (`semVoto`, context 6).
  */
-export function avisoDaNovaVotacao({
-  oficial,
-  criadaEm,
-  fechoEm,
-  agora,
-}: {
-  oficial: boolean
-  criadaEm: number | null
-  fechoEm: number | null
-  agora: number
-}): string | null {
-  if (!oficial) return null
-  if (criadaEm !== null) {
-    const podeVotarEm = criadaEm + IDADE_PARA_VOTAR_MS
-    if (podeVotarEm > agora && (fechoEm === null ? false : fechoEm < podeVotarEm)) {
-      const falta = podeVotarEm - agora
-      const quando =
-        falta < DIA_MS ? strings.contaNova.limites.horas(Math.max(1, Math.ceil(falta / HORA_MS))) : strings.contaNova.limites.dias(Math.ceil(falta / DIA_MS))
-      return strings.votacao.avisoNaoPodesVotar(quando)
-    }
-  }
-  return strings.votacao.avisoContasNovas
+export function avisoDaNovaVotacao({ oficial }: { oficial: boolean }): string | null {
+  return oficial ? strings.votacao.avisoContasNovas : null
 }

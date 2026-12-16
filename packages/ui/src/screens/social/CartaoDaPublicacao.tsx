@@ -11,6 +11,16 @@ import { PostBody } from "./PostBody.js"
 import { PostEngagement } from "./PostEngagement.js"
 
 /**
+ * Where a menu opened by a button goes: the pointer, or, from the keyboard (Enter or Space give
+ * no pointer position), the button's bottom left corner.
+ */
+export function pontoDoMenu(event: React.MouseEvent<HTMLElement>): { x: number; y: number } {
+  if (event.clientX !== 0 || event.clientY !== 0) return { x: event.clientX, y: event.clientY }
+  const caixa = event.currentTarget.getBoundingClientRect()
+  return { x: caixa.left, y: caixa.bottom }
+}
+
+/**
  * The author row of a post: avatar, name, status, time, "edited", and the "…".
  *
  * Shared by every view, so a post says who wrote it and when in the same words
@@ -67,20 +77,18 @@ export function CabecalhoDaPublicacao({
           )}
         </span>
       </div>
-      {/* The post menu, like the message menu: copy the caption is for all, edit
-          and delete only for ours; delete for whoever moderates a room too. */}
-      {(post.sender === me || (post.payload.caption ?? "") !== "" || fonte.mayDelete?.(post) === true) && (
-        <button
-          type="button"
-          className="post-more"
-          aria-haspopup="menu"
-          title={strings.social.postMenu}
-          aria-label={strings.social.postMenu}
-          onClick={(event) => accoes.onPostMenu(post, { x: event.clientX, y: event.clientY })}
-        >
-          …
-        </button>
-      )}
+      {/* The post menu (1.4.16, F16): Copy link for every post, so the "…" is always there.
+          Copy the caption is for all, edit and delete only for ours; delete for whoever moderates a room too. */}
+      <button
+        type="button"
+        className="post-more"
+        aria-haspopup="menu"
+        title={strings.social.postMenu}
+        aria-label={strings.social.postMenu}
+        onClick={(event) => accoes.onPostMenu(post, pontoDoMenu(event))}
+      >
+        …
+      </button>
     </header>
   )
 }

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react"
 import type { Power } from "@enclave/protocol"
 import type { Profile } from "../../bridge.js"
+import { Andante } from "../../components/Andante.js"
 import { Avatar } from "../../components/Avatar.js"
 import { BotaoMais } from "../../components/BotaoMais.js"
 import { Button } from "../../components/Button.js"
@@ -11,6 +12,8 @@ import { Skeleton } from "../../components/Skeleton.js"
 import { MarcaDeChamada } from "../../components/MarcaDeChamada.js"
 import { useVolumes } from "../../hooks/useVolumes.js"
 import { useToqueLongo } from "../../hooks/useToqueLongo.js"
+import { useTamanhoDoTexto } from "../../hooks/useTamanhoDoTexto.js"
+import { ALTURAS_DA_LINHA } from "./alturasDaLinha.js"
 import { CrownIcon, PersonAddIcon, SetaParaTrasIcon } from "../../icons.js"
 import { agruparMembros, type CargoDoMembro } from "../../lib/agruparMembros.js"
 import { tintaDoPapel } from "../../lib/roleColours.js"
@@ -229,7 +232,10 @@ function MemberPanelInteira({
     const abriu = document.activeElement instanceof HTMLElement ? document.activeElement : null
     painel.current?.querySelector<HTMLElement>("button:not([disabled]), [href], input:not([disabled])")?.focus()
     const aoTeclado = (evento: KeyboardEvent): void => {
-      if (evento.key === "Escape") fecharRef.current?.()
+      if (evento.key !== "Escape") return
+      // Taken, so Esc does not also mark the room as read (1.4.16, `useAtalhos`).
+      evento.preventDefault()
+      fecharRef.current?.()
     }
     document.addEventListener("keydown", aoTeclado)
     return () => {
@@ -279,13 +285,22 @@ function MemberPanelInteira({
    * it has not changed a thing: what changed was the order it appears in, and
    * under which heading.
    */
+  /** The state under the name: the status text, otherwise busy or away, otherwise nothing. */
+  const estadoDe = (member: string): string => {
+    const presenca = presenceFor?.(member)
+    return (
+      directory.get(member)?.statusText?.trim() ||
+      (presenca === "busy" ? strings.activity.busy : presenca === "away" ? strings.activity.away : "")
+    )
+  }
+  /** A row with a role AND a state has three lines, and is taller in the windowed list. */
+  const tresLinhas = (member: string): boolean => Boolean(roleFor?.(member)) && estadoDe(member) !== ""
+
   const linhaDe = (member: string): React.JSX.Element => {
     const profile = directory.get(member)
     const papel = roleFor?.(member) ?? null
     const presenca = presenceFor?.(member)
-    const estado =
-      profile?.statusText?.trim() ||
-      (presenca === "busy" ? strings.activity.busy : presenca === "away" ? strings.activity.away : "")
+    const estado = estadoDe(member)
     const labels = (
       <>
         <Avatar profile={profile} fallback={member[1] ?? "?"} endereco={member} presence={presenca}
@@ -317,28 +332,25 @@ function MemberPanelInteira({
               <MarcaDeChamada tipo="silenciado" nome={nameFor(member)} className="member-silenced" size={14} />
             )}
           </span>
-          {/* Line 2: the role, then the state (17/11/2026), as Discord puts the
-              custom status under the name. The state is the status text when there
-              is one, otherwise busy or away. It used to scroll NEXT to the name (the
-              `Andante`); now it is small and faded below, cut with "…", and whole
-              in the tooltip.
-
-              The role's colour comes in by variable, and only on the role: without
-              it the CSS rule falls back to accent. What the colour paints is the
-              role's name, still written, so whoever cannot tell colours apart reads
-              the same thing. No role and no state: no second line, as before. */}
-          {(papel || estado) && (
-            <span className="member-sub member-subline" title={[papel?.label, estado].filter(Boolean).join(" · ")}>
-              {papel && (
-                <span className="member-role" style={tintaDoPapel(papel.tint)}>
-                  <IconeDoCargo icone={papel.icone} />
-                  {papel.label}
-                </span>
-              )}
-              {papel && estado && <span className="member-sub-sep"> · </span>}
-              {estado && <span className="member-estado">{estado}</span>}
+          {/* Line 2, the role (17/11/2026). Its colour comes in by variable, and
+              only on the role: without it the CSS rule falls back to accent. What the
+              colour paints is the role's name, still written, so whoever cannot tell
+              colours apart reads the same thing. */}
+          {papel && (
+            <span className="member-sub member-subline member-cargo-linha" title={papel.label}>
+              <span className="member-role" style={tintaDoPapel(papel.tint)}>
+                <IconeDoCargo icone={papel.icone} />
+                {papel.label}
+              </span>
             </span>
           )}
+          {/* Line 3, the state, on a line of its own (1.4.16, from the founder): the
+              status text, otherwise busy or away. With no role it moves up to line 2.
+              Small and faded, whole in the tooltip; when it does not fit it scrolls in
+              a loop (`Andante`), slower with reduced motion, and it stops while the
+              row is under the pointer or has focus (`.andante-pausa`). The screen
+              reader gets the text once: the loop's copy is hidden from it. */}
+          {estado && <Andante className="member-estado-linha" texto={estado} />}
         </span>
       </>
     )
@@ -346,7 +358,7 @@ function MemberPanelInteira({
     // seeing yourself as others see you is what that screen always promised, and
     // an inert line in the middle of a clickable list just looks broken.
     return (
-      <li key={member}>
+      <li key={member} className={tresLinhas(member) ? "andante-pausa member-tres-linhas" : "andante-pausa"}>
         <button
           className="member-row"
           title={member === me ? strings.sidebar.myProfile : strings.personProfile.openHint(nameFor(member))}
@@ -478,7 +490,7 @@ function MemberPanelInteira({
               <button type="button" className="member-mais" aria-expanded={verTodos} onClick={() => setVerTodos((antes) => !antes)}>
                 {verTodos ? strings.members.esconderMaisPessoas : strings.members.maisPessoas(foraDeLinha.length)}
               </button>
-              {verTodos && <ListaEmJanela membros={foraDeLinha} linhaDe={linhaDe} semNome={(m) => !directory.get(m)?.displayName} pedirPerfis={pedirPerfis} />}
+              {verTodos && <ListaEmJanela membros={foraDeLinha} linhaDe={linhaDe} tresLinhas={tresLinhas} semNome={(m) => !directory.get(m)?.displayName} pedirPerfis={pedirPerfis} />}
             </li>
           )}
 
@@ -540,7 +552,13 @@ export const MEMBROS_PARA_SO_LIGADOS = 50
  * `.member-janela > li` in the CSS, with `flex: none` so the flex column never
  * shrinks it (the 1.3.16 stacked rows).
  */
-export const ALTURA_DA_LINHA = 44
+export const ALTURA_DA_LINHA = ALTURAS_DA_LINHA[1].duas
+/**
+ * A row with a role and a state: three lines (1.4.16), at the Normal text size.
+ * Pinned by `.member-janela > li.member-tres-linhas`. The other sizes have their
+ * own heights: see `alturasDaLinha.ts`.
+ */
+export const ALTURA_DE_TRES_LINHAS = ALTURAS_DA_LINHA[1].tres
 /** Rows drawn above and below the window, so a fast scroll never shows a gap. */
 const MARGEM_DE_LINHAS = 8
 
@@ -550,15 +568,39 @@ const MARGEM_DE_LINHAS = 8
  * `topo` is the scroll offset and `altura` the visible height of the box. The
  * spacers plus the drawn rows always add up to every row at its full height:
  * that sum is what keeps each row where the scroll offset says it is.
+ *
+ * `alturas`, when given, is the height of each row (1.4.16: a row with a role
+ * and a state is taller). Without it every row is `ALTURA_DA_LINHA`.
  */
 export function janelaDaLista(
   total: number,
   topo: number,
   altura: number,
+  alturas?: readonly number[],
 ): { inicio: number; fim: number; acima: number; abaixo: number } {
-  const inicio = Math.min(total, Math.max(0, Math.floor(topo / ALTURA_DA_LINHA) - MARGEM_DE_LINHAS))
-  const fim = Math.max(inicio, Math.min(total, Math.ceil((topo + altura) / ALTURA_DA_LINHA) + MARGEM_DE_LINHAS))
-  return { inicio, fim, acima: inicio * ALTURA_DA_LINHA, abaixo: (total - fim) * ALTURA_DA_LINHA }
+  if (!alturas) {
+    const inicio = Math.min(total, Math.max(0, Math.floor(topo / ALTURA_DA_LINHA) - MARGEM_DE_LINHAS))
+    const fim = Math.max(inicio, Math.min(total, Math.ceil((topo + altura) / ALTURA_DA_LINHA) + MARGEM_DE_LINHAS))
+    return { inicio, fim, acima: inicio * ALTURA_DA_LINHA, abaixo: (total - fim) * ALTURA_DA_LINHA }
+  }
+  // The first row whose bottom is below `topo`, and the first whose top is at or below `topo + altura`.
+  let primeira = total
+  let ultima = total
+  let y = 0
+  const topos: number[] = []
+  for (let i = 0; i < total; i++) {
+    topos.push(y)
+    const fundo = y + (alturas[i] ?? ALTURA_DA_LINHA)
+    if (primeira === total && fundo > topo) primeira = i
+    if (ultima === total && y >= topo + altura) ultima = i
+    y = fundo
+  }
+  const inteira = y
+  const inicio = Math.max(0, Math.min(total, primeira) - MARGEM_DE_LINHAS)
+  const fim = Math.max(inicio, Math.min(total, ultima + MARGEM_DE_LINHAS))
+  const acima = inicio < total ? (topos[inicio] ?? 0) : inteira
+  const abaixo = fim < total ? inteira - (topos[fim] ?? inteira) : 0
+  return { inicio, fim, acima, abaixo }
 }
 
 /**
@@ -569,11 +611,14 @@ export function janelaDaLista(
 function ListaEmJanela({
   membros,
   linhaDe,
+  tresLinhas,
   semNome,
   pedirPerfis,
 }: {
   membros: readonly string[]
   linhaDe: (membro: string) => React.JSX.Element
+  /** The row has a role and a state, and so three lines (1.4.16). */
+  tresLinhas: (membro: string) => boolean
   semNome: (membro: string) => boolean
   pedirPerfis?: ((contas: string[]) => void) | undefined
 }): React.JSX.Element {
@@ -606,7 +651,12 @@ function ListaEmJanela({
       observador?.disconnect()
     }
   }, [])
-  const { inicio, fim, acima, abaixo } = janelaDaLista(membros.length, topo, altura)
+  // Heights per row only when some row is not 44 px (a taller row, or another text
+  // size): the common list keeps the plain sum.
+  const medidas = ALTURAS_DA_LINHA[useTamanhoDoTexto()]
+  const alturas = membros.map((membro) => (tresLinhas(membro) ? medidas.tres : medidas.duas))
+  const comAltas = alturas.some((valor) => valor !== ALTURA_DA_LINHA)
+  const { inicio, fim, acima, abaixo } = janelaDaLista(membros.length, topo, altura, comAltas ? alturas : undefined)
   const janela = membros.slice(inicio, fim)
   useEffect(() => {
     if (!pedirPerfis) return

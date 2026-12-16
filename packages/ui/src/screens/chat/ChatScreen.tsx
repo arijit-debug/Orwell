@@ -26,7 +26,7 @@ import { EmptyState } from "../../components/EmptyState.js"
 import { useToast } from "../../components/Toast.js"
 import { CameraIcon, MicIcon, PeopleIcon, PinIcon, SearchIcon, SetaParaTrasIcon, SmileyIcon } from "../../icons.js"
 import type { CargoDoMembro } from "../../lib/agruparMembros.js"
-import { diasDeCalendario, isDirect, serverOf } from "../../lib/format.js"
+import { diasDeCalendario, isDirect, isFeed, serverOf } from "../../lib/format.js"
 import { strings, translateError, traduzirErro } from "../../strings.js"
 import { RoomIcon } from "../../components/RoomIcon.js"
 import { RoomGlyph } from "../../components/SidebarIcons.js"
@@ -46,6 +46,9 @@ import { useAgora } from "../../hooks/useAgora.js"
 import { formatoDaHora } from "../overlays/SeccaoMembros.js"
 import { CaixaComQuemEscreve } from "./QuemEscreve.js"
 import { EditarMensagem } from "./EditarMensagem.js"
+import { ultimaMensagemPropria } from "../../lib/ultimaMensagemPropria.js"
+import { useZonaDeLargar } from "../../hooks/useZonaDeLargar.js"
+import { avisoDaContaNova } from "../../lib/avisoDaContaNova.js"
 import { MemberPanel } from "./MemberPanel.js"
 import { PinnedPanel } from "./PinnedPanel.js"
 import { BarraDasFixadas } from "./BarraDasFixadas.js"
@@ -176,6 +179,9 @@ export function ChatScreen({
   procuraAberta = false,
   onProcuraAberta,
   onVoltar,
+  onExpulsar,
+  ritmoDaContaNova = null,
+  onPedirAmizadeNaDirecta,
   membrosAbertos,
   onMembrosAbertos,
   onSaltarPara,
@@ -519,6 +525,15 @@ export function ChatScreen({
    * its list, and the header starts with a back arrow. Absent on a computer.
    */
   onVoltar?: (() => void) | undefined
+  /** `/kick` resolved a person (P21): open the expel confirmation, as the member menu does. */
+  onExpulsar?: ((who: string, canal: string) => void) | undefined
+  /** The channel where the server last held a message of this new account (`new-account-slow`, F21). */
+  ritmoDaContaNova?: string | null | undefined
+  /**
+   * A private conversation that is open to write (the person is in a community with
+   * this account) but has no friendship: what sends the request. See F21, context 7.
+   */
+  onPedirAmizadeNaDirecta?: (() => void) | undefined
   /**
    * The members panel, held by the shell on a phone: it is a pushed screen
    * there, with its own history entry. Absent: this screen holds it.
@@ -532,7 +547,7 @@ export function ChatScreen({
     common room, and the links and attachments of new authors there. Only the
     common room: elsewhere a new account works as any other.
   */
-  const { fase: faseDaContaNova } = useContaNova(bridge.session.contaNova, connection)
+  const { contaNova, fase: faseDaContaNova } = useContaNova(bridge.session.contaNova, connection)
   const autoresNovos = useAutoresNovos(bridge.session.autorNovo, oficial, messages)
   /*
     The member list is memoized and holds 400 people in a big channel: its
@@ -825,6 +840,17 @@ export function ChatScreen({
    * conversation has no rooms and keeps both, its text and its call.
    */
   const salaDeVozAberta = salaNoTopo?.kind === "voice"
+  /**
+   * Files dragged over the conversation (P4.2, 1.4.16): the zone, and the drop
+   * handed to the box. Only where there is a box: not in a voice room, a
+   * read-only room or a locked conversation.
+   */
+  const temCaixaDeEscrita = active !== null && !salaAfkAberta && !salaDeVozAberta && !notasDeVersao && !vagas && !escritaTrancada
+  const entradaDeLargados = useRef<((dados: DataTransfer) => void) | null>(null)
+  const zonaDeLargar = useZonaDeLargar({
+    ativa: temCaixaDeEscrita,
+    onLargar: (dados) => entradaDeLargados.current?.(dados),
+  })
   /*
     A message has a menu when it has at least one entry for it: text to copy,
     pin, or edit and delete what is ours. The same three questions the menu
@@ -958,7 +984,15 @@ export function ChatScreen({
    * nudge gets through anyway, just does not move.
    */
   return (
-    <main className={`${active ? "main with-members" : "main"}${shaking ? " buzzing" : ""}${naSala ? " com-sala" : ""}`}>
+    <main
+      className={`${active ? "main with-members" : "main"}${shaking ? " buzzing" : ""}${naSala ? " com-sala" : ""}`}
+      {...zonaDeLargar.propriedades}
+    >
+      {zonaDeLargar.visivel && (
+        <div className="zona-de-largar" role="status">
+          <p>{strings.largar.zona}</p>
+        </div>
+      )}
       <ConnectionBanner state={connection} detail={connectionDetail} />
       {/* `topbar-conversa`: on the phone the header stays on one line, with
           icon-only buttons (1.3.6). See `.topbar.topbar-conversa`. */}
@@ -1334,6 +1368,7 @@ export function ChatScreen({
           <Timeline
             channel={active}
             conversa={chaveDaConversa(active, activeRoom)}
+            nomeDaLista={salaNoTopo?.nome ?? labelFor(active)}
             lugar={sincronia.lugar}
             /* The same truth in both places: without an input bar, emptiness cannot
                ask to find it below. See `escritaTrancada`. */
@@ -1443,7 +1478,29 @@ export function ChatScreen({
             bridge={bridge}
             sala={activeRoom}
             salaGrande={oficial}
-            avisoDeContaNova={oficial && faseDaContaNova === "24h" ? strings.contaNova.avisoNaSala : undefined}
+            /* A new account's limits (F21): nothing before the person acts. The window
+               goes only to the official community, where its limits apply. */
+            contaNova={oficial ? contaNova : null}
+            contextoDoLimite={salaDaBarra}
+            ritmoDaContaNova={
+              oficial && contaNova && ritmoDaContaNova === active && faseDaContaNova !== null
+                ? {
+                    segundos: faseDaContaNova === "24h" ? contaNova.intervaloAte24hS : contaNova.intervaloAte72hS,
+                    ate: faseDaContaNova === "24h" ? contaNova.ate24h : contaNova.ate72h,
+                  }
+                : null
+            }
+            /* A private conversation of a new account with someone who is not a friend
+               (F21, context 7): the core refuses it in the first 72 hours. Said on send,
+               with the request one tap away; the text stays in the box. */
+            {...(ehDirecta && faseDaContaNova !== null && onPedirAmizadeNaDirecta
+              ? {
+                  antesDeEnviar: () => ({
+                    aviso: avisoDaContaNova("a new account starts a private conversation with a friend request"),
+                    accao: { rotulo: strings.limitesDaConta.pedirAmizade, fazer: onPedirAmizadeNaDirecta },
+                  }),
+                }
+              : {})}
             nomeDe={nameFor}
             canal={active ?? ""}
             rascunho={draft}
@@ -1464,6 +1521,46 @@ export function ChatScreen({
             resposta={resposta ? { ...resposta, nome: nameFor(resposta.autor) } : null}
             onAlternarMencao={onAlternarMencao}
             onCancelarResposta={onCancelarResposta}
+            entradaDeLargados={entradaDeLargados}
+            /* `/nick`, `/topic` and `/kick` (P21): only in a community. A direct
+               conversation or a feed gets none, and the box says Error 914. */
+            {...(active !== null && !isDirect(active) && !isFeed(active)
+              ? {
+                  onNick: async (texto: string) => {
+                    if (!bridge.channels.setNickname || address === null) throw new Error("you cannot use this command")
+                    await bridge.channels.setNickname(active, address, texto)
+                  },
+                  /* From `meta`, so the name and the icon stay: a topic must
+                     never take the community's icon with it. */
+                  onTopic: async (texto: string) => {
+                    const actual = bridge.channels.meta?.(active) ?? null
+                    await bridge.channels.setMeta(active, {
+                      name: actual?.name ?? labelFor(active),
+                      topic: texto,
+                      ...(actual?.icon ? { icon: actual.icon } : {}),
+                      ...(actual?.iconRef ? { iconRef: actual.iconRef } : {}),
+                    })
+                  },
+                  /* The same condition that shows "Expel" in the member menu. */
+                  onKick: async (alvo: string) => {
+                    if (!onExpulsar || !(bridge.channels.mayExpel?.(active) ?? false)) throw new Error("you cannot use this command")
+                    onExpulsar(alvo, active)
+                  },
+                  apelidoDe,
+                }
+              : {})}
+            /* Arrow up in the empty box (P4.1): the same edit dialog as the
+               message menu, on the newest own message this device holds. */
+            {...(bridge.channels.editMessage
+              ? {
+                  onEditarUltima: () => {
+                    const ultima = ultimaMensagemPropria(messages, address)
+                    if (!ultima?.payload.id) return false
+                    setAEditar({ id: ultima.payload.id, texto: ultima.payload.body ?? "" })
+                    return true
+                  },
+                }
+              : {})}
             // Only if this conversation allows elbow nudges. Without this no button
             // shows up, the guard is still `useBuzz`, and the input bar
             // does not know and does not need to know what a direct conversation is.

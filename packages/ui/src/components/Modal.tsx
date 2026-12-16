@@ -131,6 +131,8 @@ export function Modal({
         // An open menu INSIDE the dialog (the "⋯" of the profile sheet) closes first. Without
         // this, the key closed the entire sheet below it.
         if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
+        // Taken, so Esc does not also mark the room as read (1.4.16, `useAtalhos`).
+        event.preventDefault()
         event.stopPropagation()
         requestClose()
         return

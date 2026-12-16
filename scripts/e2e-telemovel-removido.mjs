@@ -166,7 +166,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Open a channel's conversation at any width: on the phone through the rail of communities (`separadores.mjs`). */
 const abrirCanal = (page, nome) => abrirComunidade(page, nome)
 async function dizer(page, frase) {
-  const caixa = page.locator('textarea[placeholder="Escreve uma mensagem"]')
+  const caixa = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])')
   await caixa.click()
   await caixa.fill(frase)
   await page.keyboard.press("Enter")

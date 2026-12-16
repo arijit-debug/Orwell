@@ -390,7 +390,6 @@ try {
   await primeira.getByRole("button", { name: "Criar conta", exact: true }).click()
   await primeira.locator('.gate input[autocomplete="nickname"]').fill("Vesna")
   await primeira.locator('input[name="new-password"]').fill("curta")
-  await primeira.locator('input[name="confirm-password"]').fill("curta")
   await primeira.locator(".gate form").getByRole("button", { name: "Criar conta", exact: true }).click()
   await primeira.locator(".gate-card .error").waitFor({ timeout: 5_000 })
   await wait(250)

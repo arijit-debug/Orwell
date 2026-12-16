@@ -86,7 +86,10 @@ export function ProcuraPanel({
       onClose()
     }
     const teclado = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") onClose()
+      if (event.key !== "Escape") return
+      // Taken, so Esc does not also mark the room as read (1.4.16, `useAtalhos`).
+      event.preventDefault()
+      onClose()
     }
     window.addEventListener("mousedown", dispensar, true)
     window.addEventListener("keydown", teclado)

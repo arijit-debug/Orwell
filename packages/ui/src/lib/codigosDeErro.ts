@@ -541,6 +541,28 @@ export const CODIGOS_DE_ERRO: Readonly<Record<string, number>> = {
   // "Install updates" in Settings (Windows, `InstalarActualizacoes.tsx`): the
   // choice did not reach `userData` (disk full, folder without permissions).
   "could not save the update choice": 801,
+  // 1.4.16: 910 lazy screen, 911 to 914 slash commands, 915 post link, 916 to 919 free. 526: a dropped folder.
+  // A folder dropped on a conversation (1.4.16, P4.2, `lib/largar.ts`): the whole drop is refused.
+  "a folder cannot be attached": 526,
+  // A screen loaded on demand did not load (1.4.16, P20.1, `components/EcraPreguicoso.tsx`).
+  "could not load this screen": 910,
+  // `/nick`, `/topic` and `/kick` in the writing box (1.4.16, P21, `lib/comandosDaBarra.ts`).
+  "no member has that name": 911,
+  "more than one member has that name": 912,
+  "you cannot use this command": 913,
+  "this command needs a community": 914,
+  // A post link to a post this device does not hold (1.4.16, F16, `lib/ligacaoDaPublicacao.ts`).
+  "you cannot see this post": 915,
+  // The second 1.4.16 block, 920 to 927 (F21): a new account's limits, said only when an action
+  // is refused. The code goes in the `title` and the log, never in the approved text.
+  // 923 is kept for the daily contacts limit (context 4), which comes in 1.4.17.
+  "a new account sends one message every few seconds here": 920,
+  "a new account shares images, files and gifs here later": 921,
+  "a new account sends links as text here for now": 922,
+  "a new account creates communities later": 924,
+  "a new account creates rooms later": 925,
+  "a new account votes in polls later": 926,
+  "a new account starts a private conversation with a friend request": 927,
   // The screen stopped (1.3.27): a crash in the interface, caught by `ErrorBoundary`
   // instead of a black page. Reloading opens the vault again and the sync continues.
   "the app screen stopped working": 901,

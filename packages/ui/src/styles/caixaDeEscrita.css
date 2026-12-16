@@ -26,6 +26,18 @@
   text-overflow: ellipsis;
 }
 
+/* While the placeholder shows, the box itself is one line with an ellipsis
+   (1.4.16): Chromium and WebKit draw the placeholder's ellipsis from the box,
+   not from `::placeholder`. Firefox forces `pre-wrap` on a text area's
+   placeholder, so there `Composer` shortens the text to the box
+   (`lib/textoQueCabe.ts`); `overflow-wrap: normal` keeps whole words. */
+.chat-composer .composer-line > textarea:placeholder-shown {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
 .chat-composer .composer-line.varias-linhas {
   align-items: flex-end;
 }

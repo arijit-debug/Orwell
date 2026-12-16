@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { imagemValida } from "../../../testes/imagens.js"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { StrictMode, useState } from "react"
 import { Composer } from "./Composer.js"
@@ -226,21 +226,19 @@ describe("Composer — o sinal de escrita", () => {
 })
 
 describe("Composer — pré-visualização de link", () => {
-  it("um endereço no texto oferece pré-visualizar, sem ir buscar nada sozinho", async () => {
-    // Fetching on its own would mean typing an address already tells the device
-    // to talk to the site, before there is a message, and even if the sentence
-    // is deleted after. The click is consent.
+  it("um endereço no texto traz o cartão sozinho, pelo hospedeiro, e o browser não fala com o site (1.4.16, F14)", async () => {
+    // Since 1.4.16 every link is fetched on its own, 700 ms after the last key,
+    // by the host (the main process, or the homeserver), never by this page.
     const user = userEvent.setup()
     const fetchSpy = vi.fn()
     vi.stubGlobal("fetch", fetchSpy)
     hostPreview.mockClear()
     render(<Harness />)
     await user.type(box(), "vê https://exemplo.pt")
-    expect(screen.getByText(strings.chat.linkPreviewAsk)).toBeTruthy()
+    expect(screen.queryByText(strings.chat.linkPreviewAsk)).toBeNull()
+    await waitFor(() => expect(hostPreview).toHaveBeenCalledWith("https://exemplo.pt"), { timeout: 3000 })
+    expect(hostPreview).toHaveBeenCalledTimes(1)
     expect(fetchSpy).not.toHaveBeenCalled()
-    // And not the host either: the fetch moved to be done by it, and the rule
-    // of only fetching after someone clicks still holds.
-    expect(hostPreview).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 
@@ -983,13 +981,13 @@ describe("Composer — comandos com barra", () => {
     expect(box().value).toBe("/away fui almoçar")
   })
 
-  it("/nick, /topic e /kick dizem que chegam na próxima versão, e não enviam nada", () => {
+  it("/nick, /topic e /kick sem comunidade dizem o Erro 914, e não enviam nada (1.4.16)", () => {
     const onSend = vi.fn()
     render(<Harness onSend={onSend} />)
     for (const nome of ["nick", "topic", "kick"]) {
       fireEvent.change(box(), { target: { value: `/${nome} ana` } })
       fireEvent.submit(box().closest("form")!)
-      expect(screen.getByText(strings.barra.naProximaVersao(`/${nome}`))).toBeTruthy()
+      expect(document.querySelector(".chat-composer .field-note.warn")?.textContent).toContain("914")
     }
     expect(onSend).not.toHaveBeenCalled()
   })

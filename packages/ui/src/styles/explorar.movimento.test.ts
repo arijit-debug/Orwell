@@ -13,6 +13,9 @@ describe("Explore under reduced motion: nothing stops, it moves slower", () => {
   it.each([
     [".explorar-cartao", "explorar-entra"],
     [".explorar-folha", "explorar-folha-abre"],
+    // 1.4.16 (P20): the left column and the phone's row of chips.
+    [".explorar-coluna", "explorar-entra"],
+    [".explorar-chips", "explorar-entra"],
   ])("%s has a calm version, with !important, at least three times slower", (seletor, nome) => {
     const calma = regra(reduzido, seletor)
     expect(calma).toMatch(new RegExp(`animation:\\s*${nome}-calma \\d+ms[^;]*!important`))

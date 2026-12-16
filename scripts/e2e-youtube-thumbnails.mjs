@@ -35,7 +35,7 @@ import { abrirCanal, ate, contasDoServidor, criarCanal, dentro, espera, verifica
 import { levantarServidor, RAIZ } from "./servidor-descartavel.mjs"
 
 const PHRASE = "frase-de-verificacao-2026"
-const COMPOSER = 'textarea[placeholder="Escreve uma mensagem"]'
+const COMPOSER = 'textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])'
 const SHOTS = process.env.SHOTS ?? join(RAIZ, "capturas", "youtube-thumbnails")
 mkdirSync(SHOTS, { recursive: true })
 mkdirSync(join(RAIZ, ".verify-data"), { recursive: true })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { App } from "./App.js"
 import { strings } from "./strings.js"
@@ -17,7 +17,7 @@ afterEach(cleanup)
 
 const LAGAR = "!lagar:casa.pt"
 
-async function abrir(): Promise<ReturnType<typeof userEvent.setup>> {
+async function abrir(extra: Record<string, unknown> = {}): Promise<ReturnType<typeof userEvent.setup>> {
   const { bridge } = shellBench({ channels: [LAGAR], history: async () => [] })
   ;(bridge as { explore?: unknown }).explore = {
     available: async () => true,
@@ -33,6 +33,7 @@ async function abrir(): Promise<ReturnType<typeof userEvent.setup>> {
     linkRevoke: async () => ({ ok: true }),
     links: async () => [],
     report: async () => ({ ok: true }),
+    ...extra,
   }
   // Explore is asked for once online (`explore.available`, as the server announces it in hello.ok).
   ;(bridge.on as { connection: unknown }).connection = (h: (e: { state: string }) => void) => {
@@ -61,4 +62,30 @@ describe("the channel column and Explore", () => {
     expect(document.querySelector("aside.sidebar")).not.toBeNull()
     expect(document.querySelector(".app")?.classList.contains("sem-barra")).toBe(false)
   })
+
+  it("a community this account manages and that is public shows in the column, and its row opens Properties (1.4.16)", async () => {
+    // The bench's account founds every channel (`founder: () => ME`).
+    const user = await abrir({ listedStates: async () => ({ [LAGAR]: { estado: "visivel", signer: "@eu:casa.pt", publicadoEm: 1 } }) })
+    await user.click(await screen.findByRole("button", { name: "Explorar comunidades" }))
+    const coluna = await screen.findByRole("navigation", { name: strings.explore.columnLabel })
+    // Still no channel column: the Explore column is its own (`.explorar-coluna`).
+    expect(document.querySelector("aside.sidebar")).toBeNull()
+    expect(coluna.classList.contains("explorar-coluna")).toBe(true)
+    const linha = await within(coluna).findByRole("button", { name: /^Abrir as Propriedades de / })
+    await user.click(linha)
+    const convites = await screen.findByRole("tab", { name: strings.roomProperties.seccoes.convites })
+    expect(convites.getAttribute("aria-selected")).toBe("true")
+  })
+
+  it("a community made public after the app connected shows when Explore opens (1.4.16, e2e of F3)", async () => {
+    // The listed states are read at connection; publishing changes no channel, so Explore reads them again on open.
+    let publica = false
+    const user = await abrir({ listedStates: async () => (publica ? { [LAGAR]: { estado: "visivel", signer: "@eu:casa.pt", publicadoEm: 1 } } : {}) })
+    await new Promise((r) => setTimeout(r, 50))
+    publica = true
+    await user.click(await screen.findByRole("button", { name: "Explorar comunidades" }))
+    const coluna = await screen.findByRole("navigation", { name: strings.explore.columnLabel })
+    expect(await within(coluna).findByRole("button", { name: /^Abrir as Propriedades de / })).toBeTruthy()
+  })
 })
+

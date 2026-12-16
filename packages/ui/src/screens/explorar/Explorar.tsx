@@ -8,8 +8,9 @@ import { inicialDe } from "./inicial.js"
 import { RoomIcon } from "../../components/RoomIcon.js"
 import { SeloOficial } from "../../components/SeloOficial.js"
 import { NOME_CANAL_OFICIAL } from "../../lib/oficial.js"
-
-const ORDENS: readonly OrdemDoExplorar[] = ["tendencias", "novas", "membros"]
+import { guardarOrdemDoExplorar, lerOrdemDoExplorar } from "../../lib/ordemDoExplorar.js"
+import { useTelemovel } from "../../hooks/useTelemovel.js"
+import { ColunaDoExplorar, ListaDasTuas, SeletorDaOrdem, type ComunidadeGerida } from "./ColunaDoExplorar.js"
 
 export interface ExplorarProps {
   explore: ExploreBridge
@@ -29,6 +30,13 @@ export interface ExplorarProps {
    * official card it wins over the index's copy: a member already has it, and fresher.
    */
   iconFor?: ((channel: string) => string | undefined) | undefined
+  /**
+   * The communities this account manages and that are public in Explore (1.4.16, P20): "Your
+   * public communities". Undefined, or a bridge without `listedStates`: the group is not drawn.
+   */
+  geridas?: readonly ComunidadeGerida[] | undefined
+  /** Opens a managed community's Properties on the Invites tab, where its Explore section is. */
+  onGerir?: ((channel: string) => void) | undefined
 }
 
 type Oficial = { canal: string; membros: number; icone?: string | undefined }
@@ -38,13 +46,23 @@ type Estado = { tipo: "a-carregar" } | { tipo: "erro"; mensagem: string } | { ti
  * The Explore destination (1.4.9): public communities, searched and sorted on this device. The
  * server never sees what a person searches for. Every listing here was verified by the core.
  */
-export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial, iconFor }: ExplorarProps): React.JSX.Element {
+export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial, iconFor, geridas, onGerir }: ExplorarProps): React.JSX.Element {
   const text = strings.explore
   const base = useId()
+  const telemovel = useTelemovel()
   const [estado, setEstado] = useState<Estado>({ tipo: "a-carregar" })
   const [procura, setProcura] = useState("")
   const [filtro, setFiltro] = useState("")
-  const [ordem, setOrdem] = useState<OrdemDoExplorar>("tendencias")
+  // Kept per device (1.4.16): the sort a person chose is the one Explore opens with next time.
+  const [ordem, setOrdemNoEcra] = useState<OrdemDoExplorar>(lerOrdemDoExplorar)
+  const setOrdem = useCallback((nova: OrdemDoExplorar): void => {
+    setOrdemNoEcra(nova)
+    guardarOrdemDoExplorar(nova)
+  }, [])
+  /** "Your public communities", drawn only when the host can read which communities are listed. */
+  const tuas = explore.listedStates && onGerir ? geridas : undefined
+  /** The phone's "Yours" chip: the list takes the grid's place. */
+  const [soAsTuas, setSoAsTuas] = useState(false)
   const [aberta, setAberta] = useState<ExploreListing | null>(null)
   const [aEntrar, setAEntrar] = useState(false)
   const [erroDaEntrada, setErroDaEntrada] = useState<string | null>(null)
@@ -70,17 +88,6 @@ export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial, 
     () => (estado.tipo === "pronto" ? procurarAnuncios(ordenarAnuncios(estado.listings, ordem), filtro) : []),
     [estado, ordem, filtro],
   )
-
-  const onOrdemKey = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-    const at = ORDENS.indexOf(ordem)
-    let next: number
-    if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (at - 1 + ORDENS.length) % ORDENS.length
-    else if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (at + 1) % ORDENS.length
-    else return
-    event.preventDefault()
-    setOrdem(ORDENS[next]!)
-    event.currentTarget.ownerDocument.getElementById(`${base}-ordem-${ORDENS[next]}`)?.focus()
-  }
 
   /** The official community, pinned first (1.4.13): from the server, never a signed listing. */
   const oficial = estado.tipo === "pronto" && onEntrarNoOficial ? (estado.oficial ?? null) : null
@@ -144,11 +151,13 @@ export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial, 
   }
 
   return (
-    <main className="main marketplace-main" aria-labelledby={`${base}-title`}>
+    /* On a computer the page has its own left column (1.4.16), on the Marketplace's grid (`.com-coluna`). */
+    <main className={telemovel ? "main marketplace-main" : "main marketplace-main com-coluna"} aria-labelledby={`${base}-title`}>
       <header className="topbar">
         <h1 id={`${base}-title`}>{text.title}</h1>
       </header>
       {antes}
+      {!telemovel && <ColunaDoExplorar ordem={ordem} onOrdem={setOrdem} geridas={tuas} onGerir={(canal) => onGerir?.(canal)} />}
       <div className="marketplace">
         <p className="marketplace-lead">{text.lead}</p>
         <input
@@ -159,24 +168,24 @@ export function Explorar({ explore, isMember, onOpen, antes, onEntrarNoOficial, 
           value={procura}
           onChange={(e) => setProcura(e.target.value)}
         />
-        <div className="marketplace-tabs" role="radiogroup" aria-label={text.sortLabel} onKeyDown={onOrdemKey}>
-          {ORDENS.map((o) => (
-            <button
-              key={o}
-              id={`${base}-ordem-${o}`}
-              type="button"
-              role="radio"
-              className="marketplace-tab"
-              aria-checked={o === ordem}
-              aria-selected={o === ordem}
-              tabIndex={o === ordem ? 0 : -1}
-              onClick={() => setOrdem(o)}
-            >
-              {text.sort[o]}
-            </button>
-          ))}
-        </div>
-        {estado.tipo === "a-carregar" ? (
+        {telemovel && (
+          /* The phone (1.4.16): no column; the sort and "Yours" are one row of chips that scrolls on its own. */
+          <div className="explorar-chips">
+            <SeletorDaOrdem ordem={ordem} onOrdem={setOrdem} orientacao="horizontal" className="explorar-chips-ordem" classeDoBotao="explorar-chip" />
+            {tuas !== undefined && (
+              <button type="button" className="explorar-chip" aria-pressed={soAsTuas} onClick={() => setSoAsTuas((ligado) => !ligado)}>
+                {text.yoursChip}
+              </button>
+            )}
+          </div>
+        )}
+        {telemovel && soAsTuas && tuas !== undefined ? (
+          tuas.length === 0 ? (
+            <EmptyState title={text.yoursEmptyTitle} body={text.yoursEmptyBody} />
+          ) : (
+            <ListaDasTuas geridas={tuas} onGerir={(canal) => onGerir?.(canal)} />
+          )
+        ) : estado.tipo === "a-carregar" ? (
           <ul className="marketplace-grid" aria-busy="true">
             {[0, 1, 2].map((i) => (
               <li key={i}>

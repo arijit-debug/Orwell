@@ -146,6 +146,138 @@
   min-height: 44px;
 }
 
+/* The left column on a computer (1.4.16, P20): the sort, then "Your public communities". It sits in
+   the Marketplace's column area (`.com-coluna`). Its own class: Explore never draws `aside.sidebar`. */
+.explorar-coluna {
+  grid-area: coluna;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-4);
+  border-right: 1px solid var(--line);
+  background: var(--bg-side);
+  animation: explorar-entra 180ms ease-out both;
+}
+
+.explorar-coluna-grupo h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.explorar-ordens,
+.explorar-tuas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.explorar-ordem,
+.explorar-tua {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.explorar-tua {
+  color: var(--text);
+}
+
+.explorar-ordem:hover,
+.explorar-tua:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.explorar-ordem[aria-checked="true"] {
+  background: var(--bg-hover);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.explorar-tua-nome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorar-tuas-vazia p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.explorar-tuas-vazia-titulo {
+  font-weight: 600;
+}
+
+/* The phone (1.4.16): one row of chips under the search. The row scrolls sideways inside itself;
+   the page never does. Each chip is a 44 px target. */
+.explorar-chips {
+  display: flex;
+  gap: var(--space-2);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  animation: explorar-entra 180ms ease-out both;
+}
+
+.explorar-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.explorar-chips-ordem {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.explorar-chip {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text-dim);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.explorar-chip[aria-checked="true"],
+.explorar-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.explorar-ordem:focus-visible,
+.explorar-tua:focus-visible,
+.explorar-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 @keyframes explorar-entra {
   from {
     opacity: 0;
@@ -197,5 +329,11 @@
   }
   .explorar-folha {
     animation: explorar-folha-abre-calma 640ms ease-out both !important;
+  }
+  .explorar-coluna {
+    animation: explorar-entra-calma 600ms ease-out both !important;
+  }
+  .explorar-chips {
+    animation: explorar-entra-calma 600ms ease-out both !important;
   }
 }

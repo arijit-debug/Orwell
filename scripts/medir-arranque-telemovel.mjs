@@ -42,7 +42,7 @@ import { chromium, webkit } from "playwright"
 import { criarConta } from "./conta.mjs"
 import { irParaEmparelhar } from "./fase7-comum.mjs"
 import { levantarServidor } from "./frente-lenta.mjs"
-import { appAberta, escolherComunidade, nomesDasComunidades, profundidade } from "./separadores.mjs"
+import { appAberta, appDesenhada, escolherComunidade, nomesDasComunidades, profundidade } from "./separadores.mjs"
 import { juntarComPalavras } from "./juntar-aparelho.mjs"
 import { SONDA_DE_LAG, lerLag, orcamentoDoTelemovel } from "./sonda-de-lag.mjs"
 
@@ -161,7 +161,7 @@ const SONDA = () => {
     // On a phone the communities are faces on the rail (option B); the sidebar lists only the chosen one.
     if (d.querySelector(".channel-name, .carril-comunidade:not(.carril-nova)")) marcar(notas.ecra, "canais")
     if (d.querySelector(".message, .msg, [data-message-id]")) marcar(notas.ecra, "mensagem")
-    if (d.querySelector('textarea[placeholder="Escreve uma mensagem"]')) marcar(notas.ecra, "caixa")
+    if (d.querySelector('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])')) marcar(notas.ecra, "caixa")
     // Usable: the app is there, and the opening (and its fading copy) no longer covers it.
     const html = d.documentElement
     if (notas.ecra.app !== undefined && !d.querySelector(".abertura") && !html.classList.contains("abertura-a-segurar") && !html.classList.contains("abertura-a-sair")) marcar(notas.ecra, "utilizavel")
@@ -201,7 +201,8 @@ async function medirAbertura(ctx, rotulo, { frase = null, alvo } = {}) {
     await page.evaluate(() => (window.__arranque.ecra.submeteu = performance.now()))
     await page.keyboard.press("Enter")
   }
-  const entrou = await appAberta(page, 180_000).then(() => true, () => false)
+  // "App" is when the app is drawn, as in every earlier measure; "utilizavel" in the screen marks is when the opening lets go.
+  const entrou = await appDesenhada(page, 180_000).then(() => true, () => false)
   const tEntrou = Date.now() - inicio
   // The first conversation the person opens: the channel with most history.
   let tConversa = -1
@@ -320,6 +321,26 @@ try {
   console.log(`  ..  telemóvel emparelhado; histórico e canais ${histOk ? "chegaram" : "NÃO chegaram em 4 min"}`)
   await wait(4_000)
   await tel.close()
+
+  // "Remember session" is off by default since `MANTER_SESSAO_POR_OMISSAO`
+  // became false (`packages/ui/src/screens/gate/Unlock.tsx`): a paired phone
+  // asks for the password on its next open. Turn it on once, at the gate, with
+  // the box ticked, so the opens below measure a remembered session.
+  {
+    const p = await ctxTel.newPage()
+    await p.goto(APP, { waitUntil: "domcontentloaded" })
+    const campo = p.locator('.gate-card input[type="password"]').first()
+    await campo.waitFor({ timeout: 120_000 })
+    const caixa = p.locator('input[name="memorizar"]')
+    if ((await caixa.count()) === 0) throw new Error('the gate has no "remember session" box: the opens below cannot be remembered')
+    await caixa.setChecked(true)
+    await campo.fill(FRASE)
+    await p.keyboard.press("Enter")
+    await appAberta(p)
+    await wait(4_000)
+    await p.close()
+    console.log("  ..  sessão memorizada ligada no portão")
+  }
 
   // More while the phone is closed: work for the next start's catch-up.
   for (const canal of canais) for (let i = 1; i <= 20; i++) await bruno.session.send(canal, mensagem(`${i} depois no ${canais.indexOf(canal) + 1}`))

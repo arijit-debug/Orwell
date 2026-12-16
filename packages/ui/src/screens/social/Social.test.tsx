@@ -12,6 +12,7 @@ import { strings } from "../../strings.js"
 import { Social } from "./Social.js"
 import { chaveDaVista } from "../../lib/vistaDoFeed.js"
 import { moradaDeTeste } from "../../../testes/moradas.js"
+import { ligacaoDaPublicacao } from "../../lib/ligacaoDaPublicacao.js"
 
 afterEach(cleanup)
 /* These cases read the List view, card by card. The view switcher (slice C)
@@ -488,9 +489,42 @@ describe("Social — editar e apagar publicações", () => {
     expect(screen.queryByRole("menuitem", { name: strings.social.deletePost })).toBeNull()
   })
 
-  it("um post alheio sem legenda não tem menu nenhum", () => {
+  it("1.4.16 (F16): a post of someone else without a caption still has the \"…\" menu, with Copy link only", async () => {
+    // Before 1.4.16 it had no menu: there was nothing to copy. Now every post has a link.
+    const user = userEvent.setup()
     render(<Harness feed={[post("p1", "@ana:s", { caption: "" })]} />)
-    expect(screen.queryByRole("button", { name: strings.social.postMenu })).toBeNull()
+    await user.click(screen.getByRole("button", { name: strings.social.postMenu }))
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([strings.social.copyLink])
+  })
+
+  it("1.4.16 (F16): Copy link writes the post's link (author and id in the fragment)", async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
+    render(<Harness feed={[post("p1", "@ana:s", { caption: "olá" })]} />)
+    await user.click(screen.getByRole("button", { name: strings.social.postMenu }))
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([strings.social.copyLink, strings.chat.copyText])
+    await user.click(screen.getByRole("menuitem", { name: strings.social.copyLink }))
+    expect(writeText).toHaveBeenCalledWith(ligacaoDaPublicacao("s", "@me:s", { autor: "@ana:s", id: "p1" }))
+    expect(await screen.findByText(strings.media.ligacaoCopiada)).toBeTruthy()
+  })
+
+  it("1.4.16 (F16): the \"…\" button says More actions, opens a menu, and Escape gives the focus back", async () => {
+    const user = userEvent.setup()
+    render(<Harness feed={[post("p1", "@me:s", { caption: "minha" })]} />)
+    const botao = screen.getByRole("button", { name: strings.social.postMenu })
+    expect(strings.social.postMenu).toBe("Mais ações")
+    expect(botao.getAttribute("aria-haspopup")).toBe("menu")
+    botao.focus()
+    await user.keyboard("{Enter}")
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      strings.social.copyLink,
+      strings.chat.copyText,
+      strings.social.edit,
+      strings.social.deletePost,
+    ])
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("menuitem")).toBeNull()
+    expect(document.activeElement).toBe(botao)
   })
 
   it("uma publicação editada declara-o, com a data", () => {
@@ -797,3 +831,32 @@ describe("Social — o que se escreve enquanto a publicação sai", () => {
     expect((screen.getByPlaceholderText(strings.social.titlePlaceholder) as HTMLInputElement).value).toBe("")
   })
 })
+
+describe("Social: a cleaner top (1.4.16, F17)", () => {
+  it("the feed's top has no lock badge", () => {
+    render(<Harness feed={[post("p1", "@ana:s", { caption: "olá" })]} />)
+    expect(document.querySelector(".topbar .sealed")).toBeNull()
+    expect(screen.queryByText("Só amigos")).toBeNull()
+  })
+
+  it("no post writes the author's id next to the name", () => {
+    render(<Harness feed={[post("p1", "@ana:s", { caption: "olá" })]} />)
+    expect(screen.queryByText(/@ana/)).toBeNull()
+  })
+})
+
+describe("Social: the title field (1.4.16, F20)", () => {
+  it("is the shared field, Título, with no text that explains it", () => {
+    render(<Harness feed={[]} />)
+    const titulo = screen.getByRole("textbox", { name: strings.social.titlePlaceholder })
+    expect(strings.social.titlePlaceholder).toBe("Título")
+    expect((titulo as HTMLInputElement).maxLength).toBe(120)
+    expect(document.body.textContent).not.toMatch(/opcional/i)
+  })
+
+  it("a post without a title shows no title, in no view", () => {
+    render(<Harness feed={[post("p1", "@ana:s", { caption: "Umas palavras que não são título" })]} />)
+    expect(document.querySelector(".post-title")).toBeNull()
+  })
+})
+

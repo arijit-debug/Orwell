@@ -6,7 +6,8 @@
  * at 1280px and 390px, and walks the way in of 21/11/2026:
  *
  * - "Bem-vindo ao Orwell", then "Criar conta" (name and password in one form,
- *   no profile picture), then "Guarda o ficheiro da conta" and "Fazer mais tarde";
+ *   no profile picture, one password field with its eye since 1.4.16), and no
+ *   account-file step after it;
  * - no page scrolls horizontally, and every button, link and field is 44 px or more;
  * - the profile is saved with the name and no picture;
  * - no errors on the page.
@@ -53,11 +54,21 @@ const ponte = {
   profile: { set: async (perfil) => { window.perfisGuardados.push(perfil); return { ok: true } } },
 }
 
+// 1.4.16 F10a: "?convite=1" opens as a page with a community invite would; "?tema=" sets the skin.
+const pedido = new URLSearchParams(location.search)
+if (pedido.get("tema")) document.documentElement.dataset.theme = pedido.get("tema")
+const comConvite = pedido.get("convite") === "1"
+
 function Demo() {
   return (
     <BridgeContext.Provider value={ponte}>
       <ToastProvider>
-        <Setup onDone={(a) => { window.contaCriada = a }} onUnlockInstead={() => {}} onJoinInstead={() => {}} />
+        <Setup
+          onDone={(a) => { window.contaCriada = a }}
+          onUnlockInstead={() => {}}
+          onJoinInstead={() => {}}
+          {...(comConvite ? { telaInicial: "criar", conviteInicial: "https://casa.example/c#ab2cd3ef.0123456789abcdef" } : {})}
+        />
       </ToastProvider>
     </BridgeContext.Provider>
   )
@@ -129,17 +140,21 @@ for (const [largura, altura] of [
   await page.getByRole("button", { name: "Criar conta", exact: true }).click()
   await page.locator('.gate input[autocomplete="nickname"]').fill("Vesna")
   await page.locator('input[name="new-password"]').fill("frase-comprida-o-suficiente")
-  await page.locator('input[name="confirm-password"]').fill("frase-comprida-o-suficiente")
   await page.waitForTimeout(400)
   await semRolarDeLado("2-criar-conta")
   await alvos("2-criar-conta")
   check(`${largura} criar conta: sem pergunta de imagem de perfil`, (await page.locator('.gate input[type="file"]').count()) === 0)
+  // 1.4.16 F10a: one password field, with the eye; shown, it is text, and it stays 44 px.
+  check(`${largura} criar conta: um só campo de palavra-passe`, (await page.locator('input[name="confirm-password"]').count()) === 0)
+  const olho = page.getByRole("button", { name: "Mostrar a palavra-passe" })
+  await olho.click()
+  check(`${largura} criar conta: o olho mostra a palavra-passe`, (await page.locator('input[name="new-password"]').getAttribute("type")) === "text")
+  await semRolarDeLado("2b-palavra-passe-visivel")
+  await alvos("2b-palavra-passe-visivel")
+  await page.getByRole("button", { name: "Esconder a palavra-passe" }).click()
   await page.locator(".gate form").getByRole("button", { name: "Criar conta", exact: true }).click()
-  await page.getByRole("heading", { name: "Guarda o ficheiro da conta" }).waitFor({ timeout: 10_000 })
-  await page.waitForTimeout(400)
-  await semRolarDeLado("3-guardar-o-ficheiro")
-  await alvos("3-guardar-o-ficheiro")
-  await page.getByRole("button", { name: "Fazer mais tarde" }).click()
+  // No account-file step since 1.4.16: the app opens.
+  check(`${largura} criar conta: sem o passo do ficheiro`, (await page.getByRole("heading", { name: "Guarda o ficheiro da conta" }).count()) === 0)
   await page.waitForFunction(() => window.contaCriada, null, { timeout: 10_000 })
   const perfis = await page.evaluate(() => window.perfisGuardados)
   check(
@@ -149,6 +164,39 @@ for (const [largura, altura] of [
   )
   check(`${largura}: sem erros na página`, erros.length === 0, erros.join(" | "))
   await ctx.close()
+}
+
+/*
+  1.4.16 F10a: the create screen of a page opened with a community invite, in
+  the three skins, at both widths. Captures in capturas/criar-com-convite/.
+*/
+const CAPTURAS = join(RAIZ, "capturas", "criar-com-convite")
+mkdirSync(CAPTURAS, { recursive: true })
+for (const [largura, altura] of [
+  [1280, 860],
+  [390, 844],
+]) {
+  for (const tema of ["escuro", "claro", "aurora"]) {
+    const ctx = await browser.newContext({ viewport: { width: largura, height: altura } })
+    const page = await ctx.newPage()
+    await page.goto(`file://${join(SAIDA, "index.html")}?convite=1&tema=${tema}`)
+    await page.getByRole("form", { name: "Criar conta" }).waitFor({ timeout: 10_000 })
+    await page.waitForTimeout(400)
+    const caixa = page.locator('input[name="entrar-no-convite"]')
+    check(`${largura} ${tema} convite: a frase e a caixa marcada`, (await page.getByText("Abriste um convite para uma comunidade.").count()) === 1 && (await caixa.isChecked()))
+    check(`${largura} ${tema} convite: "Já tenho conta" está lá`, (await page.getByRole("button", { name: "Já tenho conta" }).count()) === 1)
+    const { doc, janela } = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, janela: window.innerWidth }))
+    check(`${largura} ${tema} convite: não rola na horizontal`, doc <= janela, `${doc} em ${janela}`)
+    const pequenos = await page.evaluate(() =>
+      [...document.querySelectorAll(".gate button, .gate a, .gate input:not([type=checkbox]):not(.sr-only)")]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({ texto: (el.textContent || el.getAttribute("aria-label") || el.getAttribute("name") || "").trim().slice(0, 30), altura: Math.round(el.getBoundingClientRect().height) }))
+        .filter((a) => a.altura < 44),
+    )
+    check(`${largura} ${tema} convite: alvos de 44 px ou mais`, pequenos.length === 0, JSON.stringify(pequenos))
+    await page.screenshot({ path: join(CAPTURAS, `criar-com-convite-${tema}-${largura}.png`), fullPage: true })
+    await ctx.close()
+  }
 }
 
 await browser.close()

@@ -282,7 +282,7 @@ async function separador(page, nome) {
 }
 
 async function dizer(page, frase) {
-  const caixa = page.getByPlaceholder("Escreve uma mensagem").first()
+  const caixa = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
   await caixa.click()
   await caixa.fill(frase)
   await page.keyboard.press("Enter")
@@ -478,7 +478,7 @@ try {
     const linha = page.locator(".people-aside .direct-row", { hasText: com }).first()
     const ha = await linha.waitFor({ timeout: 60_000 }).then(() => true, () => false)
     if (ha) await linha.click()
-    return ha && (await page.getByPlaceholder("Escreve uma mensagem").first().waitFor({ timeout: 30_000 }).then(() => true, () => false))
+    return ha && (await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first().waitFor({ timeout: 30_000 }).then(() => true, () => false))
   }
   check("a conversa privada aparece e abre do lado da Ana", await abrirDirecta(a, BIA))
   check("e do lado da Bia", await abrirDirecta(b, ANA))

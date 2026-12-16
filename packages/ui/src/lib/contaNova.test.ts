@@ -85,10 +85,14 @@ describe("the channel cap and the room cap (1.3.26)", () => {
 describe("os avisos da conta nova e da fila", () => {
   const contexto = { now: 10_000, connectedAt: 9_000, lastToastAt: new Map<string, number>() }
 
-  it("chegam à pessoa mesmo nos primeiros segundos depois de ligar", () => {
-    for (const code of ["new-account", "new-account-slow", "common-room-queued"]) {
-      const decisao = routeStatus({ detail: "30", level: "info", code, route: "toast" }, contexto)
-      expect(decisao.target, code).toBe("toast")
+  it("a fila chega à pessoa mesmo nos primeiros segundos depois de ligar", () => {
+    const decisao = routeStatus({ detail: "30", level: "info", code: "common-room-queued", route: "toast" }, contexto)
+    expect(decisao.target).toBe("toast")
+  })
+
+  it("os limites da conta nova nunca são toast: dizem-se onde a pessoa agiu (1.4.16, F21)", () => {
+    for (const code of ["new-account", "new-account-slow"]) {
+      expect(routeStatus({ detail: "30", level: "info", code, route: "toast" }, contexto).target, code).toBe("log")
     }
   })
 

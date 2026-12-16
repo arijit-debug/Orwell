@@ -1,0 +1,107 @@
+/* "Go to" (Mod+K) and the keyboard shortcuts list (1.4.16).
+   Both are `.prompt` cards (`overlays.css`); this only adds what they hold. */
+
+.saltar-para {
+  width: min(520px, calc(100vw - 2 * var(--space-5)));
+  max-height: min(560px, 80vh);
+}
+
+.saltar-para-campo {
+  width: 100%;
+}
+
+.saltar-para-seccao {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--text-dim);
+}
+
+.saltar-para-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.saltar-para-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.saltar-para-linha[aria-selected="true"] {
+  background: var(--bg-hover);
+}
+
+.saltar-para-nome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saltar-para-tipo,
+.saltar-para-ajuda,
+.saltar-para-vazio {
+  font-size: var(--font-sm);
+  color: var(--text-dim);
+}
+
+.saltar-para-tipo {
+  flex: none;
+}
+
+.saltar-para-ajuda,
+.saltar-para-vazio {
+  margin: 0;
+}
+
+/* The shortcuts list: one row per command, the name on the left and the key on the right. */
+.folha-de-atalhos-corpo {
+  padding: 0 var(--space-6) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.folha-de-atalhos-grupo h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-sm);
+  color: var(--text-dim);
+}
+
+.folha-de-atalhos-grupo dl {
+  margin: 0;
+}
+
+.folha-de-atalhos-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+
+.folha-de-atalhos-linha dt {
+  min-width: 0;
+}
+
+.folha-de-atalhos-linha dd {
+  margin: 0;
+  flex: none;
+}
+
+.folha-de-atalhos-linha kbd {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  font-size: var(--font-sm);
+}

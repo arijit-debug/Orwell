@@ -42,3 +42,6 @@ scripts/movel-wkwebview/smoke
 *.log
 # Screenshots of the light theme and Aurora (scripts/retratar-*-tema*.mjs): kept outside the repository, too heavy for it
 capturas/tema-claro/
+
+# The release gate's logs (scripts/gate.mjs). The result file goes to docs/plans/gate/.
+.saida-gate/

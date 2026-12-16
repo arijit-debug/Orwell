@@ -18,7 +18,7 @@
 import http from "node:http"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { criarConta } from "./conta.mjs"
+import { criarConta, passarOFicheiroDaConta } from "./conta.mjs"
 import { ate, criarCanal, dentro, verificador } from "./fase7-comum.mjs"
 import { abrirSecretaria } from "./secretaria.mjs"
 import { RAIZ, levantarServidor } from "./servidor-descartavel.mjs"
@@ -56,7 +56,8 @@ async function abrirMarketplace() {
 try {
   await criarConta(page, { nome: "Ana", frase: FRASE, servidor: srv.NOME, ficheiro: false })
   // The account file is a save dialog in the app: later, for this script.
-  await page.getByRole("button", { name: "Fazer mais tarde" }).click({ timeout: 30_000 }).catch(() => {})
+  // Since 1.4.16 there is no such step, and this goes straight on.
+  await passarOFicheiroDaConta(page, { guardar: false, timeout: 30_000 }).catch(() => {})
   await dentro(page)
   await criarCanal(page, CLUBE)
 

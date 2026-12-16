@@ -234,6 +234,12 @@ export const en: Traducao = {
     nome: "Name",
     palavraPasse: "Password",
     palavraPasseOutraVez: "Type the password again",
+    /** 1.4.16 F10a: the create screen with an invite on the page, and the eye on the one password field. */
+    jaTenhoConta: "I already have an account",
+    mostrarPalavraPasse: "Show the password",
+    esconderPalavraPasse: "Hide the password",
+    conviteNaPagina: "You opened an invite to a community.",
+    entrarNoConvite: "Join the community of this invite",
     minimo: "Minimum 8 characters.",
     curta: "The password has fewer than 8 characters.",
     diferentes: "The passwords are not the same.",
@@ -246,7 +252,6 @@ export const en: Traducao = {
     guardarTexto: "You need it to sign in to your account on another device.",
     guardarFicheiro: "Save the file",
     aPrepararFicheiro: "Preparing the file…",
-    maisTarde: "Do it later",
     faixa: "You have not saved the account file yet.",
     faixaGuardar: "Save",
     guardado: "Account file saved.",
@@ -1139,10 +1144,8 @@ export const en: Traducao = {
 
   social: {
     title: "Posts",
-    sealed: "Friends only",
-    sealedTitle: "Only your friends can see your posts.",
     placeholder: "Write a post. Only your friends can see it.",
-    titlePlaceholder: "Title (optional)",
+    titlePlaceholder: "Title",
     imagesFull: (n: number): string => `Only ${n} images fit in one post.`,
     imagesNoRoom: "This post will not take more images. Publish what you have and put the image in another one.",
     fileAdd: "Attach file",
@@ -1219,7 +1222,9 @@ export const en: Traducao = {
     imageGo: (n: number): string => `See photograph ${n}`,
     copyAuthor: "Copy address",
     authorCopied: "address copied",
-    postMenu: "Post options",
+    /* The "…" of a post (1.4.16, F16): a menu with Copy link, Copy text, Edit and Delete post. */
+    postMenu: "More actions",
+    copyLink: "Copy link",
     edit: "Edit",
     editingChip: "Editing the post: only the caption changes.",
     editCancel: "Cancel",
@@ -1593,8 +1598,6 @@ export const en: Traducao = {
   /** A new account in its first days (1.3.26). See `anti-abuso.ts` in the protocol. */
   contaNova: {
     aviso: "Your account is new. Some features are limited for a few days.",
-    avisoNaSala:
-      "Your account is new. Some features open in 24 h. In the common room, links show as plain text, and you cannot send images, files or GIFs.",
     ritmo: (segundos: number) =>
       `Your account is new. In the common room, you can send 3 messages, and then 1 message every ${segundos} seconds. The app sends your message soon.`,
     naFila: "Joining the common room… Many people joined in the last hour. The app joins when there is space.",
@@ -1602,7 +1605,7 @@ export const en: Traducao = {
     /* Each limit of a new account, named, with when it ends (1.4.13). See `lib/limitesDaContaNova.ts`. */
     verLimites: "See the limits",
     limitesTitulo: "Limits of a new account",
-    limitesLead: "These limits stop spam. They end on their own.",
+    limitesLead: "To protect the community against spam, abuse and automated accounts, some features open step by step in the first days. These limits are temporary and end on their own.",
     limites: {
       horas: (n: number): string => (n === 1 ? "1 hour" : `${n} hours`),
       dias: (n: number): string => (n === 1 ? "1 day" : `${n} days`),
@@ -1813,8 +1816,6 @@ export const en: Traducao = {
     aboutContact: "Contact and support",
     noName: "No name",
     nomeDoEndereco: "From the address",
-    sealed: "Your channels",
-    sealedTitle: "Only people in your channels can see your profile.",
     editProfile: "Edit profile",
     postSingular: "post",
     postPlural: "posts",
@@ -1824,9 +1825,6 @@ export const en: Traducao = {
     newPost: "New post",
     postsListLabel: "Your posts",
     openPost: "Open the post",
-    foundedTitle: "Channels I founded",
-    foundedEmpty: "You have not founded a channel yet.",
-    foundedOpen: (nome: string): string => `Open ${nome}`,
   },
 
   enquadrar: {
@@ -1948,6 +1946,10 @@ export const en: Traducao = {
     atalhoNenhum: "No shortcut",
     atalhoAGravar: "Press a key or a side mouse button. Esc cancels.",
     atalhoInvalido: "That key cannot be a shortcut.",
+    /** A combination Orwell keeps for itself (Mod+K, Mod+/, Esc, Shift+Esc, 1.4.16). */
+    atalhoReservado: "Orwell uses this key combination. Choose another one.",
+    /** Settings, Help: the button that opens the keyboard shortcuts list (1.4.16). */
+    atalhosDeTeclado: "Keyboard shortcuts",
     atalhoRato: (botao: number): string => `Mouse ${botao}`,
     atalhoAvisoComum: "This key types text. The shortcut works only when the app is in front and outside text boxes.",
     atalhoAvisoEscreve: "This key types a symbol. During a call, it stops typing in other apps.",
@@ -1985,6 +1987,11 @@ export const en: Traducao = {
     temas: { escuro: "Dark", claro: "Light", sistema: "System", aurora: "Aurora" },
     temaNota: "System follows your device's theme. Only changes this device.",
     maisTemas: "More themes in the Marketplace",
+    textSize: "Text size",
+    textSizes: ["Small", "Normal", "Large", "Very large"],
+    textSizeHint: "This changes the text on this device only.",
+    textSizeSample: "This is how a message looks.",
+    zoomHint: (mod: string) => "In the desktop app, " + mod + " and + or - change the zoom. " + mod + " and 0 puts it back.",
     seasonalTouches: "Seasonal touches",
     seasonalTouchesNote: "Snow while Orwell starts and when someone wishes happy holidays. Until 6 January.",
     instalarActualizacoes: "Install updates",
@@ -2724,6 +2731,23 @@ export const en: Traducao = {
     dica: (nome: string, tecla: string): string => `${nome} (${tecla})`,
   },
 
+  largar: {
+    zona: "Drop the files here to attach them to the message.",
+  },
+
+  /*
+    The limits of a new account, said only when an action is refused (1.4.16, F21).
+    The time left is short and always rounded up, never zero.
+  */
+  limitesDaConta: {
+    minutos: (n: number): string => `${n} min`,
+    horas: (n: number): string => `${n} h`,
+    dias: (n: number): string => (n === 1 ? "1 day" : `${n} days`),
+    porque: "Why this limit?",
+    consultar: "See the limits",
+    pedirAmizade: "Send friend request",
+  },
+
   emoji: {
     open: "Emoji",
     title: "Emoji",
@@ -2747,6 +2771,17 @@ export const en: Traducao = {
       simbolos: "Symbols",
       bandeiras: "Flags",
     },
+  },
+
+  /** Mod+K, "Go to" (1.4.16). Everything it searches is on this device. */
+  saltar: {
+    titulo: "Go to",
+    campo: "Go to a room, a community or a person",
+    vazio: "Nothing matches.",
+    recentes: "Recent",
+    tipos: { sala: "Room", comunidade: "Community", pessoa: "Person" },
+    salaEm: (sala: string, comunidade: string): string => sala + " in " + comunidade,
+    ajuda: "Enter opens. Esc closes.",
   },
 
   personProfile: {
@@ -2823,11 +2858,8 @@ export const en: Traducao = {
   },
 
   votacao: {
-    semVotoContaNova: "You can vote 5 days after you create your account.",
     /* The New poll sheet, in the official community only (1.4.13). */
     avisoContasNovas: "In the official community, accounts younger than 5 days cannot vote.",
-    avisoNaoPodesVotar: (quando: string): string =>
-      `In the official community, accounts younger than 5 days cannot vote. You can vote in ${quando}, and this poll closes before that.`,
     criar: "Create poll",
     titulo: "New poll",
     perguntaLabel: "Question",
@@ -3196,6 +3228,23 @@ export const en: Traducao = {
     ativar: "Unmute notifications",
     marca: "Notifications muted",
   },
+  /** The keyboard shortcuts list (Mod+/) and what Esc and Shift+Esc say (1.4.16). */
+  atalhos: {
+    titulo: "Keyboard shortcuts",
+    grupos: { navegacao: "Navigation", mensagens: "Messages", formatacao: "Formatting", voz: "Voice" },
+    salaAcima: "Go to the room above",
+    salaAbaixo: "Go to the room below",
+    saltar: "Go to a room, a community or a person",
+    marcarSala: "Mark the room as read",
+    marcarComunidade: "Mark the community as read",
+    estaLista: "Show this list",
+    editarUltima: "Edit your last message (with the text box empty)",
+    responder: "Reply to the message that has the focus",
+    enviar: "Send the message",
+    novaLinha: "Start a new line",
+    lida: "Room marked as read.",
+    comunidadeLida: "Community marked as read.",
+  },
   respostas: {
     responder: "Reply",
     aResponderA: "Replying to",
@@ -3210,6 +3259,16 @@ export const en: Traducao = {
     apagada: "The original message was deleted.",
     ausente: "The original message is not on this device.",
     porCarregar: "Load the original message",
+  },
+  /** What the screen reader says about new messages (1.4.16). See `lib/anunciosDoLeitor.ts`. */
+  leitorDeEcra: {
+    lista: (sala: string) => "Messages in " + sala,
+    linha: (quem: string, texto: string) => quem + ": " + texto,
+    imagem: "image",
+    ficheiro: "file",
+    votacao: "poll",
+    spoiler: "hidden text",
+    muitas: (n: number) => n + " new messages",
   },
   etiquetas: {
     cargo: "role",
@@ -3284,16 +3343,18 @@ export const en: Traducao = {
       me: "Write an action in the third person. It shows in italics.",
       away: "Set your personal message. With no text, it clears it.",
       estado: "Set your personal message. With no text, it clears it.",
-      nick: "Change your name. It comes in the next version.",
-      topic: "Change the channel topic. It comes in the next version.",
-      kick: "Remove a person from the channel. It comes in the next version.",
+      nick: "Change your nickname in this community. With no text, it removes it.",
+      topic: "Change the topic of this community.",
+      kick: "Remove a person from this community.",
     },
     meVazio: "Write what you do after /me.",
     estadoPosto: "Your personal message changed.",
     estadoApagado: "Your personal message was cleared.",
     estadoLongo: (max: number): string => `The personal message has a maximum of ${max} characters.`,
     estadoIndisponivel: "You cannot change the personal message here. Change it on the account card.",
-    naProximaVersao: (comando: string): string => `${comando} comes in the next version. The message was not sent.`,
+    topicVazio: "Write the topic after /topic.",
+    topicPosto: "The topic changed.",
+    kickVazio: "Write the name of the person after /kick.",
   },
   saiuDeBeta: {
     titulo: "Orwell is out of beta.",
@@ -3489,6 +3550,14 @@ export const en: Traducao = {
     /* What a member who does not manage the community sees (1.4.11, T62). */
     publicNotice: "This community is public in Explore.",
     publicBell: (comunidade: string): string => `${comunidade} is now public in Explore. Anyone with the link can see who the members are.`,
+    /* The left column (1.4.16, P20): the sort, and the public communities this account manages. "Yours" is the phone's chip. */
+    columnLabel: "Explore sections",
+    sortTitle: "Sort",
+    yoursTitle: "Your public communities",
+    yoursChip: "Yours",
+    yoursEmptyTitle: "You have no public communities",
+    yoursEmptyBody: "Open the Properties of a community and choose Show this community in Explore.",
+    yoursManage: (nome: string): string => `Open the Properties of ${nome}`,
   },
 
   marketplace: {
@@ -3697,7 +3766,47 @@ export const errosEn: Record<string, FraseDeErro> = {
   "the account password is missing": "Type the account password to finish.",
   "sync this device before you change the password": "Sync this device before you change the password",
   "the system did not confirm that it is you": "The system did not confirm that it is you. Try again.",
+  "could not load this screen": "This screen did not load. Reload Orwell.",
+  "you cannot see this post": "You cannot see this post. Only the author's friends can see it.",
   "the app screen stopped working": "The app screen stopped. Your messages are safe. Reload to continue. If a sync was in progress, it continues after you reload.",
+  "a folder cannot be attached": "You cannot attach a folder. Choose the files.",
+  "no member has that name": "No person in this community has this name.",
+  "more than one member has that name": "More than one person has this name. Type @ and choose the person.",
+  "you cannot use this command": "You do not have permission to use this command.",
+  "this command needs a community": "This command works only in a community.",
+  // The new-account refusals (1.4.16, F21): the founder's approved texts. The detail carries `tempo` (and `segundos`).
+  "a new account sends one message every few seconds here": (d) => {
+    if (!(typeof d["tempo"] === "string" && typeof d["segundos"] === "number")) return "Your account is new. Some features are limited for a few days."
+    const x = d["tempo"] as string
+    const s = d["segundos"] as number
+    return `New accounts can send one message every ${s} seconds. This limit ends in ${x}.`
+  },
+  "a new account shares images, files and gifs here later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Your account is new. Some features are limited for a few days."
+    const x = d["tempo"] as string
+    return `You can share images, files and GIFs in this community in ${x}.`
+  },
+  "a new account sends links as text here for now": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Your account is new. Some features are limited for a few days."
+    const x = d["tempo"] as string
+    return `Link previews will be available in ${x}. Until then, links show as text.`
+  },
+  "a new account creates communities later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Your account is new. Some features are limited for a few days."
+    const x = d["tempo"] as string
+    return `You can create new communities in ${x}.`
+  },
+  "a new account creates rooms later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Your account is new. Some features are limited for a few days."
+    const x = d["tempo"] as string
+    return `You can create new rooms in ${x}.`
+  },
+  "a new account votes in polls later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Your account is new. Some features are limited for a few days."
+    const x = d["tempo"] as string
+    return `You can take part in polls in ${x}.`
+  },
+  "a new account starts a private conversation with a friend request": "To start a private conversation, send a friend request first.",
   "there is no such account on this device": "This account is no longer on this device.",
   "could not reach the homeserver": "Could not reach the server.",
   "the server did not take the log": "The server did not take the log. Copy it and paste it in the report.",

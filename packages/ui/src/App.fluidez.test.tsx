@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event"
 import { formatInviteLink } from "@enclave/client-core"
 import type { EnclaveBridge } from "./bridge.js"
 import { App, INTERVALO_DO_PULSO_MS, SILENCIO_DO_PULSO_MS } from "./App.js"
-import { adiarOFicheiro, criarContaNoPortao } from "./testes/portao.js"
+import { criarContaNoPortao } from "./testes/portao.js"
 import { SINGLE_ACCOUNT_ID, storedAccountName } from "./lib/accountNames.js"
 import { strings } from "./strings.js"
 
@@ -23,7 +23,10 @@ import { strings } from "./strings.js"
  */
 
 afterEach(cleanup)
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+})
 
 const ME = "@me:casa.pt"
 
@@ -676,6 +679,37 @@ describe("o ficheiro da conta, numa faixa dentro da app (21/11/2026)", () => {
   })
 })
 
+describe("1.4.16 F10a: the file banner waits for the first message of a new account", () => {
+  it("hidden for an account created in this session until its first message, and shown after it", async () => {
+    const user = userEvent.setup()
+    const { bridge, ligar, canais, send } = bancada({ cofre: "nao-existe", aparelhos: () => 1 })
+    bridge.channels.list = async () => [FEED, GERAL]
+    render(<App bridge={bridge} />)
+    await criarContaNoPortao(user)
+    // No account-file step between the form and the app.
+    await dentro()
+    expect(screen.queryByRole("heading", { name: strings.entrada.guardarTitulo })).toBeNull()
+    ligar()
+    canais([FEED, GERAL])
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    })
+    expect(screen.queryByText(strings.entrada.faixa)).toBeNull()
+
+    const caixa = await screen.findByPlaceholderText(strings.chat.composerPlaceholder)
+    await user.type(caixa, "a primeira{Enter}")
+    await waitFor(() => expect(send).toHaveBeenCalled())
+    expect((await screen.findAllByText(strings.entrada.faixa)).length).toBeGreaterThan(0)
+  })
+
+  it("shown for an account opened from a vault", async () => {
+    const { bridge, ligar } = bancada({ exportar: true, aparelhos: () => 1 })
+    render(<App bridge={bridge} />)
+    ligar()
+    expect((await screen.findAllByText(strings.entrada.faixa)).length).toBeGreaterThan(0)
+  })
+})
+
 describe("um aparelho que entrou noutro sítio (21/11/2026)", () => {
   const entrou = (chave: string) => ({
     detail: `${chave}|${Math.floor(Date.now() / 1000)}`,
@@ -797,7 +831,6 @@ describe("the display name outside the vault (21/11/2026)", () => {
     const user = userEvent.setup()
     render(<App bridge={statusless.bridge} />)
     await criarContaNoPortao(user, { nome: "Vera" })
-    await adiarOFicheiro(user)
     await dentro()
     await waitFor(() => expect(storedAccountName(SINGLE_ACCOUNT_ID)).toBe("Vera"))
   })
@@ -816,7 +849,6 @@ describe("a primeira vez", () => {
     render(<App bridge={bridge} />)
 
     await criarContaNoPortao(user)
-    await adiarOFicheiro(user)
     await dentro()
     ligar()
 

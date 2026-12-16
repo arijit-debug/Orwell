@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import type { EnclaveBridge } from "./bridge.js"
 import { App } from "./App.js"
+import { LimitesDaContaNova } from "./components/LimitesDaContaNova.js"
 import { desligarEstadoDaConta } from "./lib/estadoDaConta.js"
 import { strings } from "./strings.js"
 import { moradaDeTeste } from "../testes/moradas.js"
@@ -184,7 +185,7 @@ describe("a newcomer with no community (1.4.13)", () => {
     expect(vazio().textContent).not.toContain("Explorar")
   })
 
-  it("the notice \"Your account is new\" opens the list of limits, each with when it ends", async () => {
+  it("a new account at login: no notice (1.4.16, F21); the sheet of limits still names each one, with when it ends", async () => {
     const statusRef: { current: ((status: unknown) => void) | null } = { current: null }
     const agora = Date.now()
     const contaNova = { ate24h: agora + 23 * 3_600_000, ate72h: agora + 71 * 3_600_000, intervaloAte24hS: 30, intervaloAte72hS: 10 }
@@ -195,8 +196,14 @@ describe("a newcomer with no community (1.4.13)", () => {
       statusRef.current?.({ code: "new-account", level: "info", route: "toast", detail: String(contaNova.ate24h) })
       await Promise.resolve()
     })
-    fireEvent.click(await screen.findByRole("button", { name: strings.contaNova.verLimites }))
+    // "Nunca aparece a quem não bateu no limite": no toast, no button, before any try.
+    expect(screen.queryByRole("button", { name: strings.contaNova.verLimites })).toBeNull()
+    expect(document.body.textContent).not.toContain(strings.contaNova.aviso)
+    cleanup()
+    // The sheet "Porquê este limite?" opens: the approved lead, and the list as before.
+    render(<LimitesDaContaNova conta={contaNova} onFechar={() => {}} />)
     const folha = await screen.findByRole("dialog", { name: strings.contaNova.limitesTitulo })
+    expect(folha.textContent).toContain(strings.contaNova.limitesLead)
     expect(within(folha).getAllByRole("listitem")).toHaveLength(7)
     expect(folha.textContent).toContain("podes votar daqui a 5 dias")
   })

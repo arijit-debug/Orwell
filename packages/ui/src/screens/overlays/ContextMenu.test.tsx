@@ -75,6 +75,12 @@ describe("ContextMenu", () => {
     expect(onClosed).toHaveBeenCalledOnce()
   })
 
+  it("Escape is taken by the menu, so it does not also mark the room as read", () => {
+    render(<Harness items={[{ label: "Abrir", onSelect: () => {} }]} onClosed={vi.fn()} />)
+    // `fireEvent` returns false when a listener called `preventDefault`.
+    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false)
+  })
+
   describe("uma entrada com barra (o volume de uma pessoa na chamada)", () => {
     const barra = (aoMudar = vi.fn(), onSelect = vi.fn()): MenuItem[] => [
       { label: "Ver perfil", onSelect: () => {} },

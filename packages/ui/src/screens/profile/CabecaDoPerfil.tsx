@@ -7,20 +7,8 @@ import { NomeDePessoa } from "../../components/NomeDePessoa.js"
 import { strings } from "../../strings.js"
 
 /**
- * "@ana" from "@ana:orwell.pt": the handle the person chose, without the
- * server. The full address is never written out on a profile ("I do not want
- * the ids exposed"); it is copied with the button next to the name.
- */
-export function pegaDe(address: string | null): string | null {
-  if (!address?.startsWith("@")) return null
-  const fim = address.indexOf(":")
-  const local = address.slice(1, fim < 0 ? undefined : fim)
-  return local ? `@${local}` : null
-}
-
-/**
  * The head of a profile, yours or another person's (approved profile mockup,
- * 12/2026): the portrait, the name, "@handle · place", the status, the bio,
+ * 12/2026): the portrait, the name, the place, the status, the bio,
  * "N posts · N friends", and the buttons on the same row on a wide screen
  * (below the facts, full width, on a phone: `vistaDoPerfil.css`).
  *
@@ -58,7 +46,6 @@ export function CabecaDoPerfil({
   accoes?: React.ReactNode
 }): React.JSX.Element {
   const Titulo = nivel
-  const pega = pegaDe(address)
   const lugar = profile?.place?.trim()
   return (
     <section className="perfil-cabeca">
@@ -75,11 +62,8 @@ export function CabecaDoPerfil({
           {/* The id is not read: it is copied, next to the name. See `BotaoCopiarId`. */}
           {address && <BotaoCopiarId id={address} rotulo={strings.copiarId.de(nome)} />}
         </div>
-        {(pega || lugar) && (
-          <p className="perfil-pega">
-            {[pega, lugar].filter(Boolean).join(" · ")}
-          </p>
-        )}
+        {/* The id is not written (1.4.16, F17): it is copied with the button next to the name. */}
+        {lugar && <p className="perfil-pega">{lugar}</p>}
         {presenca}
         {profile?.statusText && <p className="profile-status">{profile.statusText}</p>}
         {profile?.bio && <p className="profile-bio perfil-bio">{bioVisivel(profile.bio)}</p>}

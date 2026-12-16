@@ -135,7 +135,7 @@ try {
     // The common room, as `abrirCanal` in `fase7-comum.mjs` opens a channel.
     // On a phone: the Communities tab, the face on the rail, the line (no drawer since option B).
     await abrirComunidade(page, "Orwell", { timeout: 90_000 })
-    const caixa = page.locator('textarea[placeholder="Escreve uma mensagem"]').first()
+    const caixa = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
     await caixa.waitFor({ timeout: 60_000 })
     // Bruno is the room's first member, and admits whoever arrives; then says something.
     const sala = bruno.commonRoom

@@ -151,7 +151,7 @@ export async function abrirComunidade(page, nome, { timeout = 60_000 } = {}) {
   if (await noTelemovel(page)) await escolherComunidade(page, nome)
   else await page.getByRole("button", { name: "Comunidades", exact: true }).first().click().catch(() => {})
   await page.locator(".channel-name", { hasText: nome }).first().click({ timeout })
-  await page.locator('textarea[placeholder="Escreve uma mensagem"]').first().waitFor({ timeout: 30_000 })
+  await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first().waitFor({ timeout: 30_000 })
 }
 
 /**
@@ -180,7 +180,7 @@ export async function abrirDirecta(page, texto, { timeout = 60_000 } = {}) {
   let linha = page.locator(".direct-row button.direct-open")
   if (texto) linha = linha.filter({ hasText: texto })
   await linha.first().click({ timeout })
-  await page.locator('textarea[placeholder="Escreve uma mensagem"]').first().waitFor({ timeout })
+  await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first().waitFor({ timeout })
 }
 
 /** Open a screen of "Tu" (phone) or the same destination on a computer: "O teu perfil", "Feed", "Configurações". */
@@ -201,12 +201,20 @@ export async function abrirNoTu(page, entrada) {
  * tabs on a phone (the rail is not drawn there). The same sign as
  * `criarContaEEntrar` in `conta.mjs`.
  */
-export function appAberta(page, timeout = 90_000) {
+/** The app is drawn (Settings on the rail, or the phone's tab bar), even if the opening still covers it. */
+export function appDesenhada(page, timeout = 90_000) {
   return page
     .getByRole("button", { name: "Configurações", exact: true })
     .or(page.locator(".separadores"))
     .first()
     .waitFor({ timeout })
+}
+
+export async function appAberta(page, timeout = 90_000) {
+  await appDesenhada(page, timeout)
+  // The opening's tip hold (1.3.40) keeps its veil over the drawn app, taking the pointer, for up to 5 s after an
+  // unlock: a click then lands on the veil and only skips the hold. The app is open for a script once it is gone.
+  await page.locator(".abertura-veu-salta").waitFor({ state: "detached", timeout }).catch(() => {})
 }
 
 /**

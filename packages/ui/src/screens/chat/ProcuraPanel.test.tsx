@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Profile } from "../../bridge.js"
 import type { Achado } from "../../lib/procura.js"
@@ -172,6 +172,11 @@ describe("ProcuraPanel", () => {
     await user.keyboard("{Escape}")
 
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it("Escape is taken by the sheet, so it does not also mark the room as read", () => {
+    render(painel())
+    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false)
   })
 
   it("a caixa fica pronta a escrever assim que a folha abre", () => {

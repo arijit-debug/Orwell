@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import type { RichDoc } from "@enclave/protocol"
 import { LinhaDoEstado } from "../../components/LinhaDoEstado.js"
 import type { ConnectionState, Profile } from "../../bridge.js"
@@ -6,66 +6,19 @@ import type { ChatMessage } from "../../types.js"
 import { Button } from "../../components/Button.js"
 import { ConnectionBanner } from "../../components/ConnectionBanner.js"
 import { Modal } from "../../components/Modal.js"
-import { LockIcon } from "../../icons.js"
-import { formatStamp, nomeEmFalta } from "../../lib/format.js"
+import { formatStamp, nomeEmFalta, serverOf } from "../../lib/format.js"
+import { copiarTexto } from "../../lib/copiar.js"
+import { ligacaoDaPublicacao } from "../../lib/ligacaoDaPublicacao.js"
+import { itensDoMenuDaPublicacao } from "../../lib/menuDaPublicacao.js"
+import { ContextMenu } from "../overlays/ContextMenu.js"
+import { pontoDoMenu } from "../social/CartaoDaPublicacao.js"
 import { strings, traduzirErro } from "../../strings.js"
 import { useBridge } from "../../App.js"
 import { useToast } from "../../components/Toast.js"
 import { useConfirmar } from "../../hooks/useConfirmar.js"
 import { PostDetail } from "../social/PostDetail.js"
-import { RoomIcon } from "../../components/RoomIcon.js"
 import { ProfileBody } from "./ProfileBody.js"
 import { NomeDePessoa } from "../../components/NomeDePessoa.js"
-
-/** A channel this account founded, already with the name and icon resolved. */
-export interface CanalFundado {
-  canal: string
-  nome: string
-  icone?: string | undefined
-  oficial?: boolean | undefined
-}
-
-/**
- * "Channels I founded", on your own profile.
- *
- * Only on your own: whoever founded a channel is a fact the core knows about each
- * channel (`channels.founder`), but the list of channels of SOMEONE ELSE would be
- * the list of places they are in, and that is shown to no one. Empty, it says it is
- * empty, instead of disappearing: whoever looks for the section finds it.
- */
-export function CanaisFundados({
-  canais,
-  onAbrir,
-}: {
-  canais: readonly CanalFundado[]
-  onAbrir: (canal: string) => void
-}): React.JSX.Element {
-  const titulo = useId()
-  return (
-    <section className="profile-fundados" aria-labelledby={titulo}>
-      <h3 id={titulo}>{strings.profile.foundedTitle}</h3>
-      {canais.length === 0 ? (
-        <p className="field-note">{strings.profile.foundedEmpty}</p>
-      ) : (
-        <ul>
-          {canais.map((canal) => (
-            <li key={canal.canal}>
-              <button
-                type="button"
-                className="profile-fundado"
-                aria-label={strings.profile.foundedOpen(canal.nome)}
-                onClick={() => onAbrir(canal.canal)}
-              >
-                <RoomIcon channel={canal.canal} label={canal.nome} icon={canal.icone} official={canal.oficial ?? false} size={32} />
-                <span className="profile-fundado-nome">{canal.nome}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
 
 /**
  * Your own profile, rendered from the same pieces that show anyone else's.
@@ -90,10 +43,9 @@ export function ProfileScreen({
   onEdit,
   connection,
   connectionDetail,
-  canaisFundados,
-  onAbrirCanal,
   amigos,
   onGuardarSobre,
+  publicacaoInicial,
 }: {
   profile: Profile
   address: string | null
@@ -110,15 +62,25 @@ export function ProfileScreen({
   onEdit: () => void
   connection: ConnectionState
   connectionDetail: string | null
-  /** Missing (or no `onAbrirCanal`), the section does not render. See `CanaisFundados`. */
-  canaisFundados?: readonly CanalFundado[] | undefined
-  onAbrirCanal?: ((canal: string) => void) | undefined
   /** How many friends, for "N posts · N friends". Absent: not shown. */
   amigos?: number | undefined
   /** Save the About page (12/2026). Absent: no "Edit About". */
   onGuardarSobre?: ((doc: RichDoc | null) => Promise<void>) | undefined
+  /** A post link to one of this account's posts (1.4.16, F16): its sheet opens, once per link opened. */
+  publicacaoInicial?: { id: string; pedido: number } | undefined
 }): React.JSX.Element {
   const [open, setOpen] = useState<ChatMessage | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  // A menu belongs to the post it opened on: another post, or none, closes it.
+  useEffect(() => setMenu(null), [open])
+  const pedidoAberto = useRef(0)
+  useEffect(() => {
+    if (publicacaoInicial === undefined || publicacaoInicial.pedido === pedidoAberto.current) return
+    const alvo = posts.find((post) => post.payload.id === publicacaoInicial.id)
+    if (!alvo) return
+    pedidoAberto.current = publicacaoInicial.pedido
+    setOpen(alvo)
+  }, [publicacaoInicial, posts])
   const heading = useId()
   const bridge = useBridge()
   const toast = useToast()
@@ -145,10 +107,6 @@ export function ProfileScreen({
         <h1>
           <NomeDePessoa nome={profile.displayName || nomeEmFalta(address ?? undefined)} endereco={address} />
         </h1>
-        <span className="sealed" title={strings.profile.sealedTitle}>
-          <LockIcon size={13} />
-          {strings.profile.sealed}
-        </span>
       </header>
 
       <div className="profile-scroll">
@@ -170,9 +128,6 @@ export function ProfileScreen({
               {strings.profile.editProfile}
             </Button>
           }
-          depoisDaCabeca={
-            canaisFundados && onAbrirCanal ? <CanaisFundados canais={canaisFundados} onAbrir={onAbrirCanal} /> : undefined
-          }
           amigos={amigos}
           onGuardarSobre={onGuardarSobre}
         />
@@ -187,11 +142,17 @@ export function ProfileScreen({
                 both places gave two headings with the same name, which reads poorly
                 and sounds worse. */}
             <h2 id={heading}>{formatStamp(open.payload.postedAt)}</h2>
-            {open.sender === address && (
-              <Button variant="danger" onClick={() => deletePost(open)}>
-                {strings.social.deletePost}
-              </Button>
-            )}
+            {/* The "…" of a post (1.4.16, F16), as in the feed: no red button in the header. */}
+            <button
+              type="button"
+              className="post-more"
+              aria-haspopup="menu"
+              title={strings.social.postMenu}
+              aria-label={strings.social.postMenu}
+              onClick={(event) => setMenu(pontoDoMenu(event))}
+            >
+              …
+            </button>
             <Button variant="ghost" onClick={() => setOpen(null)}>
               {strings.common.close}
             </Button>
@@ -199,6 +160,18 @@ export function ProfileScreen({
           <div className="sheet-body">
             <PostDetail post={open} messages={messages} me={address} directory={directory} nameFor={nameFor} />
           </div>
+          {menu && (
+            <ContextMenu
+              at={menu}
+              onClose={() => setMenu(null)}
+              items={itensDoMenuDaPublicacao(open, {
+                ligacao: address !== null && open.payload.id ? ligacaoDaPublicacao(serverOf(address), address, { autor: open.sender, id: open.payload.id }) : null,
+                copiar: copiarTexto,
+                avisar: toast,
+                ...(open.sender === address ? { onApagar: () => deletePost(open) } : {}),
+              })}
+            />
+          )}
         </Modal>
       )}
     </main>

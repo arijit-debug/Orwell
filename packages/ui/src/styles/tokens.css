@@ -281,6 +281,53 @@
   --z-toast: 130;
 }
 
+/*
+  The text size of this device (1.4.16, P16.3): Settings, Account, "Text size".
+  `data-texto` on the root, from `applyPrefs` and, before the vault opens, from
+  `aplicarTemaCedo`. Step 1 (Normal) is the root's own values. The second
+  selector, with `[data-theme]`, outweighs the Aurora root rule, which sets the
+  same tokens on `:root[data-theme="aurora"]`.
+*/
+html[data-texto="0"],
+html[data-texto="0"][data-theme] {
+  --font-xs: 10px;
+  --font-sm: 11px;
+  --font-base: 13px;
+  --font-md: 14px;
+  --font-lg: 16px;
+  --font-xl: 20px;
+}
+
+html[data-texto="1"],
+html[data-texto="1"][data-theme] {
+  --font-xs: 11px;
+  --font-sm: 12px;
+  --font-base: 14px;
+  --font-md: 15px;
+  --font-lg: 18px;
+  --font-xl: 22px;
+}
+
+html[data-texto="2"],
+html[data-texto="2"][data-theme] {
+  --font-xs: 13px;
+  --font-sm: 14px;
+  --font-base: 16px;
+  --font-md: 17px;
+  --font-lg: 21px;
+  --font-xl: 25px;
+}
+
+html[data-texto="3"],
+html[data-texto="3"][data-theme] {
+  --font-xs: 14px;
+  --font-sm: 16px;
+  --font-base: 18px;
+  --font-md: 20px;
+  --font-lg: 23px;
+  --font-xl: 29px;
+}
+
 /* ------------------------------------------------------- light theme */
 
 /*

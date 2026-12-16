@@ -9,6 +9,7 @@ import {
 } from "@enclave/client-core"
 import type { ConviteLido } from "./conviteDeArranque.js"
 import { CAMINHO_DA_MENSAGEM, lerLigacaoDaMensagem, type AlvoDaMensagem } from "./ligacaoDaMensagem.js"
+import { lerLigacaoDaPublicacao, type AlvoDaPublicacao } from "./ligacaoDaPublicacao.js"
 import { CAMINHO_CURTO_DO_AMIGO, eCaminhoDeAmigo, lerLigacaoDeAmigo } from "./ligacaoDeAmigo.js"
 import { lerLigacao } from "@enclave/protocol"
 
@@ -44,6 +45,8 @@ export type LigacaoInterna =
   | { tipo: "amigo"; address: string }
   | { tipo: "amigo-invalido" }
   | { tipo: "mensagem"; alvo: AlvoDaMensagem }
+  /** A post of a personal feed (1.4.16, F16): the message path with `#/publicacao/<author>/<id>`. */
+  | { tipo: "publicacao"; alvo: AlvoDaPublicacao }
   /** Our message path with a fragment that does not read: handled here, and it does nothing. */
   | { tipo: "mensagem-invalida" }
   /**
@@ -102,6 +105,8 @@ export function lerLigacaoInterna(href: string, servidor: string): LigacaoIntern
     return amigo ? { tipo: "amigo", address: amigo.address } : { tipo: "amigo-invalido" }
   }
   if (caminho === CAMINHO_DA_MENSAGEM) {
+    const publicacao = url.search ? null : lerLigacaoDaPublicacao(url.hash)
+    if (publicacao) return { tipo: "publicacao", alvo: publicacao }
     const alvo = url.search ? null : lerLigacaoDaMensagem(url.hash)
     /*
       A message link that does not read does nothing, like one to a channel

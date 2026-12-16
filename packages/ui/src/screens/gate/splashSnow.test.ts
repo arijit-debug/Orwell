@@ -194,6 +194,43 @@ describe("snow on the opening screen", () => {
     expect(slowFlakes).toBeLessThan(full?.flakes.length ?? 0)
   })
 
+  /*
+    1.4.16 F18: the snow that sat on the top bar of the Orwell mark is gone. It
+    did not follow the mark's animation. The falling snow stays, with the same
+    life cycle. The mark gets a real size here, so the old cap would draw.
+  */
+  it("in the season, the opening has the falling snow and no snow sits on the mark", () => {
+    const gate = document.body.appendChild(splash())
+    const mark = gate.querySelector(".abertura-marca") as Element
+    mark.getBoundingClientRect = () => ({ left: 147, top: 300, width: 96, height: 96, right: 243, bottom: 396, x: 147, y: 300, toJSON: () => ({}) }) as DOMRect
+    aberturaMontou(gate)
+    expect(splashSnow()?.running).toBe(true)
+    for (let frame = 0; frame < 5; frame++) {
+      drawn = 0
+      vi.advanceTimersByTime(16)
+      runFrames()
+      // One fill per frame: the flakes. Before 1.4.16 the cap on the mark added two (its edge, then the white).
+      expect(drawn).toBe(1)
+    }
+    expect(splashSnow()?.flakes.length).toBeGreaterThan(0)
+  })
+
+  it("the mark of the exit copy gets no snow either, while the falling snow goes on over it", async () => {
+    const gate = document.body.appendChild(splash())
+    aberturaMontou(gate)
+    aberturaDesmontou(gate)
+    gate.remove()
+    await afterCommit()
+    for (const mark of document.querySelectorAll(".abertura-veu .abertura-marca")) {
+      mark.getBoundingClientRect = () => ({ left: 147, top: 300, width: 96, height: 96, right: 243, bottom: 396, x: 147, y: 300, toJSON: () => ({}) }) as DOMRect
+    }
+    drawn = 0
+    vi.advanceTimersByTime(16)
+    runFrames()
+    expect(splashSnow()?.running).toBe(true)
+    expect(drawn).toBe(1)
+  })
+
   it("reduced motion: the flakes still fall from frame to frame", () => {
     reduced = true
     aberturaMontou(document.body.appendChild(splash()))

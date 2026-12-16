@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import type { EnclaveBridge } from "./bridge.js"
 import { App } from "./App.js"
+import { LimitesDaContaNova } from "./components/LimitesDaContaNova.js"
 import { desligarEstadoDaConta } from "./lib/estadoDaConta.js"
 import { pl } from "./linguas/pl.js"
 import { definirLingua, strings } from "./strings.js"
@@ -205,7 +206,7 @@ describe("the app in Polish (1.4.14)", () => {
     noPortuguese()
   })
 
-  it("the new-account notice lists its limits with Polish plurals", async () => {
+  it("the new-account limits list with Polish plurals, and no notice at login (F21)", async () => {
     const statusRef: { current: ((status: unknown) => void) | null } = { current: null }
     const agora = Date.now()
     const contaNova = { ate24h: agora + 23 * 3_600_000, ate72h: agora + 71 * 3_600_000, intervaloAte24hS: 30, intervaloAte72hS: 10 }
@@ -216,7 +217,10 @@ describe("the app in Polish (1.4.14)", () => {
       statusRef.current?.({ code: "new-account", level: "info", route: "toast", detail: String(contaNova.ate24h) })
       await Promise.resolve()
     })
-    fireEvent.click(await screen.findByRole("button", { name: pl.contaNova!.verLimites! }))
+    // 1.4.16 (F21): no notice at login. The sheet, opened from a refusal, keeps its Polish list.
+    expect(screen.queryByRole("button", { name: pl.contaNova!.verLimites! })).toBeNull()
+    cleanup()
+    render(<LimitesDaContaNova conta={contaNova} onFechar={() => {}} />)
     const folha = await screen.findByRole("dialog", { name: pl.contaNova!.limitesTitulo! })
     expect(within(folha).getAllByRole("listitem")).toHaveLength(7)
     // 5 days: the "many" form ("5 dni"), never an English or Portuguese word.

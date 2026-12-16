@@ -769,7 +769,10 @@ function ChannelSidebarInteira({
       ?.querySelector<HTMLElement>("button:not([disabled]), [href], input:not([disabled])")
       ?.focus()
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") closeRef.current()
+      if (event.key !== "Escape") return
+      // Taken, so Esc does not also mark the room as read (1.4.16, `useAtalhos`).
+      event.preventDefault()
+      closeRef.current()
     }
     document.addEventListener("keydown", onKey)
     return () => {

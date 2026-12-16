@@ -1,5 +1,8 @@
 import { newRoomId, type SoLeitura } from "@enclave/protocol"
-import { useId, useState } from "react"
+import { useContext, useId, useState } from "react"
+import { BridgeContext } from "../../App.js"
+import { AvisoDeLimite } from "../../components/AvisoDeLimite.js"
+import { avisoDaContaNova, tempoQueFalta, type AvisoDaContaNova } from "../../lib/avisoDaContaNova.js"
 import { Button } from "../../components/Button.js"
 import { Field } from "../../components/Field.js"
 import { Interruptor } from "../../components/Interruptor.js"
@@ -10,6 +13,9 @@ import type { ChannelRole } from "../../bridge.js"
 import { EscolhaDeQuemEscreve } from "./QuemEscreve.js"
 import { LAYOUT_DE_VAGAS, NOME_DA_SALA_DE_VAGAS } from "../../lib/oficial.js"
 import { RoomGlyph } from "../../components/SidebarIcons.js"
+
+/** The core's key for the room cap (`ERROR_ROOM_LIMIT`); its cause says `newAccount`. */
+const ERRO_LIMITE_DE_SALAS = "this account created all the rooms it can"
 
 /**
  * Create a room inside a channel.
@@ -108,6 +114,9 @@ export function NewRoom({
   const [soLeitura, setSoLeitura] = useState<SoLeitura>({ soLeitura: false, quemEscreve: [] })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** A new account at its room cap (F21, context 5b): said here, after "Criar", with the time left. */
+  const [recusa, setRecusa] = useState<AvisoDaContaNova | null>(null)
+  const bridge = useContext(BridgeContext)
   const [eprivada, setPrivada] = useState(privada?.porOmissao ?? false)
 
   const submit = (event: React.FormEvent<HTMLFormElement>): void => {
@@ -122,6 +131,7 @@ export function NewRoom({
     }
     setBusy(true)
     setError(null)
+    setRecusa(null)
     void onSubmit({
       // Random and short. Intentionally does not come from the name: two equal
       // names are two rooms, and a renamed room is still the same. The prefix
@@ -148,6 +158,19 @@ export function NewRoom({
       ...(privada !== undefined ? { privada: eprivada } : {}),
     }).catch((cause: Error) => {
       setBusy(false)
+      // The cap of a new account lasts its first 72 hours: the time left comes from that window.
+      const novaConta = cause.message === ERRO_LIMITE_DE_SALAS && (cause.cause as { newAccount?: unknown } | undefined)?.newAccount === true
+      if (novaConta && bridge?.session.contaNova) {
+        void bridge.session.contaNova().then(
+          (conta) => {
+            if (conta && conta.ate72h > Date.now()) {
+              setRecusa(avisoDaContaNova("a new account creates rooms later", { tempo: tempoQueFalta(conta.ate72h - Date.now()) }))
+            } else setError(traduzirErro(cause))
+          },
+          () => setError(traduzirErro(cause)),
+        )
+        return
+      }
       setError(traduzirErro(cause))
     })
   }
@@ -308,6 +331,7 @@ export function NewRoom({
             <TextoDeErro texto={error} />
           </p>
         )}
+        {recusa && <AvisoDeLimite aviso={recusa} />}
       </div>
 
       <footer className="sheet-actions">

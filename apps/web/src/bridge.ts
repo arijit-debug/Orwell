@@ -1176,6 +1176,16 @@ export function createBrowserBridge(opcoes: OpcoesDaPonte = {}): PonteDoBrowser 
             () => new Worker(new URL("./prova-worker.ts", import.meta.url), { type: "module" }) as unknown as TrabalhadorDaProva,
           ),
         }),
+      // The same, early (1.4.16 F10b): the create screen starts it before the identity exists, for the server in its field.
+      prepararContaNovaCedo: async (servidor, aoProgresso) => {
+        const desafio = await session.desafioDeRegisto(servidor)
+        if (desafio === null) return false
+        const resolver = resolverNumTrabalhador(
+          () => new Worker(new URL("./prova-worker.ts", import.meta.url), { type: "module" }) as unknown as TrabalhadorDaProva,
+        )
+        session.definirProvaDeTrabalho(await resolver(desafio, aoProgresso))
+        return true
+      },
       contaNova: async () => session.contaNova,
       criarCanais: () => session.criarCanais(),
       roomQuota: () => session.roomQuota(),
@@ -1307,6 +1317,8 @@ export function createBrowserBridge(opcoes: OpcoesDaPonte = {}): PonteDoBrowser 
       postNaSala: (channel, room, caption, tags, extras) =>
         session.postNaSala(channel, room, caption, tags, {
           ...(extras?.rich ? { rich: extras.rich } : {}),
+          // The title (1.4.16, F20): the schema already had it; the room composer now sends it.
+          ...(extras?.title ? { title: extras.title } : {}),
           ...(extras?.media
             ? {
                 media: extras.media.map((item) => ({

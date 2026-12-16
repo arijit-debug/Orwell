@@ -134,6 +134,47 @@
   min-height: 48px;
 }
 
+/* The one password field and its eye (1.4.16 F10a): a 44 px button inside the field's right end. */
+.setup-frase {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.entrada-formulario .setup-frase input {
+  padding-right: 52px;
+}
+
+.setup-ver-frase {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.setup-ver-frase:hover,
+.setup-ver-frase[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.setup-ver-frase:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.setup-ver-frase:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .entrada-formulario .field-note,
 .entrada-formulario .error {
   margin: calc(-1 * var(--space-2)) 0 0;
@@ -488,4 +529,20 @@
   right: var(--space-3);
   width: auto;
   bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+
+/*
+  The create screen on a phone (1.4.16): an invite link now opens straight on it, so it keeps the phone's floor
+  of the other gate screens, text of 12 px or more and a 44 px target for each box with its label. `:root` makes
+  the rule outweigh the Aurora copy of `.field-note`.
+*/
+@media (max-width: 520px) {
+  :root .gate .field-note,
+  :root .gate .contador-do-nome {
+    font-size: max(12px, var(--font-xs));
+  }
+
+  :root .gate label.checkbox {
+    min-height: 44px;
+  }
 }

@@ -1,20 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { BridgeContext } from "../../App.js"
 import type { EnclaveBridge } from "../../bridge.js"
 import { ToastProvider } from "../../components/Toast.js"
 import { codigoDoErro } from "../../lib/codigosDeErro.js"
 import { definirLingua, strings } from "../../strings.js"
-import { abrirCriarConta, adiarOFicheiro, enviarCriarConta, FRASE_DE_TESTE, preencherCriarConta } from "../../testes/portao.js"
+import { abrirCriarConta, enviarCriarConta, FRASE_DE_TESTE, preencherCriarConta } from "../../testes/portao.js"
+import { contaCriadaAgora } from "../../lib/contaCriadaAgora.js"
 import { CHAVE_DA_INTENCAO } from "./outraEntrada.js"
 import { Setup } from "./Setup.js"
 
 /**
  * The gate of a device with no vault (21/11/2026, mock-ups `Main` and `Desktop`):
  * "Bem-vindo ao Orwell" and three ways in; "Criar conta" in one form; the
- * server asked before the vault exists; "Guarda o ficheiro da conta", which can
- * wait.
+ * server asked before the vault exists. Since 1.4.16 (F10a) there is one
+ * password field, and the account file is asked for after the first message.
  */
 
 type Modo = "aberto" | "convite" | "fechado" | "versao-antiga" | null
@@ -45,11 +46,14 @@ function ponte({
   modo = "aberto",
   connect,
   preparar,
+  cedo,
   existe = false,
 }: {
   modo?: Modo | "sem-sonda"
   connect?: () => Promise<{ ok: boolean }>
   preparar?: ((aoProgresso: (fraccao: number) => void) => Promise<boolean>) | null
+  /** 1.4.16 F10b: the early proof. Missing: a host without it. */
+  cedo?: (servidor: string, aoProgresso: (fraccao: number) => void) => Promise<boolean>
   existe?: boolean
 } = {}): EnclaveBridge {
   let cofre = existe
@@ -92,6 +96,7 @@ function ponte({
         return { ok: true }
       },
       ...(preparar === null ? {} : { prepararContaNova: preparar ?? (async () => true) }),
+      ...(cedo ? { prepararContaNovaCedo: cedo } : {}),
     },
     profile: {
       set: async (perfil: unknown) => {
@@ -102,11 +107,18 @@ function ponte({
   } as unknown as EnclaveBridge
 }
 
+/** The account was made and the app opens: `onDone` ran. */
+let onDoneAtual: ReturnType<typeof vi.fn> = vi.fn()
+async function criada(): Promise<void> {
+  await waitFor(() => expect(onDoneAtual).toHaveBeenCalled())
+}
+
 function montar(
   bridge: EnclaveBridge,
   props: Partial<React.ComponentProps<typeof Setup>> = {},
 ): { onDone: ReturnType<typeof vi.fn>; onJoinInstead: ReturnType<typeof vi.fn> } {
   const onDone = vi.fn()
+  onDoneAtual = onDone
   const onJoinInstead = vi.fn()
   render(
     <ToastProvider>
@@ -180,7 +192,6 @@ describe("Criar conta: nome e palavra-passe num ecrã", () => {
     await abrirCriarConta(user)
     expect(screen.getByLabelText(strings.entrada.nome)).toBeTruthy()
     expect(screen.getByLabelText(strings.entrada.palavraPasse)).toBeTruthy()
-    expect(screen.getByLabelText(strings.entrada.palavraPasseOutraVez)).toBeTruthy()
     expect(screen.getByText(strings.entrada.minimo)).toBeTruthy()
     expect(screen.queryByLabelText(strings.entrada.codigoDeConvite)).toBeNull()
     await user.click(screen.getByRole("button", { name: strings.entrada.tenhoConvite }))
@@ -189,36 +200,57 @@ describe("Criar conta: nome e palavra-passe num ecrã", () => {
     expect(document.querySelector('input[type="file"]')).toBeNull()
   })
 
-  it("cria a conta com a palavra-passe do campo, o nome no perfil e sem imagem, e mostra o passo do ficheiro", async () => {
+  it("the account is created and the app opens with no account-file step", async () => {
     const user = userEvent.setup()
     const { onDone } = montar(ponte())
     await abrirCriarConta(user)
     await preencherCriarConta(user, { nome: "Vera" })
     enviarCriarConta()
-    expect(await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })).toBeTruthy()
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("@abc:localhost:8448"))
+    expect(screen.queryByRole("heading", { name: strings.entrada.guardarTitulo })).toBeNull()
     expect(registo.criados).toEqual([FRASE_DE_TESTE])
     expect(registo.perfis).toEqual([{ displayName: "Vera", donations: [] }])
-    await adiarOFicheiro(user)
-    expect(onDone).toHaveBeenCalledWith("@abc:localhost:8448")
+    // The file is asked for later, by the banner, after the first message.
+    expect(await contaCriadaAgora("@abc:localhost:8448")).toBe(true)
   })
 
-  it("uma palavra-passe curta não cria nada, e diz porquê junto aos campos", async () => {
+  it("one password field, and no second one", async () => {
+    const user = userEvent.setup()
+    montar(ponte())
+    await abrirCriarConta(user)
+    expect(document.querySelectorAll('input[name="new-password"]')).toHaveLength(1)
+    expect(document.querySelector('input[name="confirm-password"]')).toBeNull()
+    expect(screen.queryByLabelText(strings.entrada.palavraPasseOutraVez)).toBeNull()
+    const campo = screen.getByLabelText(strings.entrada.palavraPasse) as HTMLInputElement
+    expect(campo.getAttribute("autocomplete")).toBe("new-password")
+  })
+
+  it("Show the password switches the field to text and back", async () => {
+    const user = userEvent.setup()
+    montar(ponte())
+    await abrirCriarConta(user)
+    const campo = screen.getByLabelText(strings.entrada.palavraPasse) as HTMLInputElement
+    expect(campo.type).toBe("password")
+    const mostrar = screen.getByRole("button", { name: strings.entrada.mostrarPalavraPasse })
+    expect(mostrar.getAttribute("type")).toBe("button")
+    expect(mostrar.getAttribute("aria-pressed")).toBe("false")
+    await user.click(mostrar)
+    expect(campo.type).toBe("text")
+    const esconder = screen.getByRole("button", { name: strings.entrada.esconderPalavraPasse })
+    expect(esconder.getAttribute("aria-pressed")).toBe("true")
+    await user.click(esconder)
+    expect(campo.type).toBe("password")
+    // The button does not send the form.
+    expect(registo.criados).toEqual([])
+  })
+
+  it("a short password creates nothing", async () => {
     const user = userEvent.setup()
     montar(ponte())
     await abrirCriarConta(user)
     await preencherCriarConta(user, { frase: "curta" })
     enviarCriarConta()
     expect((await screen.findByRole("alert")).textContent).toBe(strings.entrada.curta)
-    expect(registo.criados).toEqual([])
-  })
-
-  it("duas palavras-passe diferentes não criam nada", async () => {
-    const user = userEvent.setup()
-    montar(ponte())
-    await abrirCriarConta(user)
-    await preencherCriarConta(user, { frase: "uma frase comprida", outraVez: "outra frase comprida" })
-    enviarCriarConta()
-    expect((await screen.findByRole("alert")).textContent).toBe(strings.entrada.diferentes)
     expect(registo.criados).toEqual([])
   })
 
@@ -231,7 +263,7 @@ describe("Criar conta: nome e palavra-passe num ecrã", () => {
     await user.click(caixa)
     await preencherCriarConta(user)
     enviarCriarConta()
-    await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })
+    await criada()
     expect(registo.ordem.indexOf("sala:true")).toBeLessThan(registo.ordem.indexOf("connect"))
   })
 
@@ -245,7 +277,7 @@ describe("Criar conta: nome e palavra-passe num ecrã", () => {
     expect(caixa.checked).toBe(false)
     await preencherCriarConta(user)
     enviarCriarConta()
-    await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })
+    await criada()
     expect(registo.ordem).toContain("sala:false")
   })
 
@@ -255,7 +287,7 @@ describe("Criar conta: nome e palavra-passe num ecrã", () => {
     await abrirCriarConta(user)
     await preencherCriarConta(user)
     enviarCriarConta()
-    await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })
+    await criada()
     expect(registo.ordem.indexOf("sala:true")).toBeLessThan(registo.ordem.indexOf("connect"))
   })
 
@@ -290,7 +322,7 @@ describe("Criar conta: o que o servidor diz, antes do cofre", () => {
     await preencherCriarConta(user)
     await user.type(campo, "ABCD-EFGH-IJKL-MNOP")
     enviarCriarConta()
-    await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })
+    await criada()
     expect(registo.ordem.indexOf("convite:ABCD-EFGH-IJKL-MNOP")).toBeLessThan(registo.ordem.indexOf("connect"))
   })
 
@@ -337,7 +369,7 @@ describe("Criar conta: o que o servidor diz, antes do cofre", () => {
     const campo = screen.getByLabelText(strings.entrada.codigoDeConvite)
     await user.type(campo, "CODIGO-BOM")
     enviarCriarConta()
-    await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })
+    await criada()
     // The vault was made once: the retry resumed at the connection.
     expect(registo.criados).toHaveLength(1)
     expect(registo.ordem).toContain("convite:CODIGO-BOM")
@@ -368,7 +400,7 @@ describe("Criar conta: o que o servidor diz, antes do cofre", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("232")
     await user.type(screen.getByLabelText(strings.entrada.codigoDeConvite), "CODIGO-BOM")
     enviarCriarConta()
-    await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })
+    await criada()
     expect(registo.ordem).toContain("connect")
   })
 
@@ -392,15 +424,8 @@ describe("Criar conta: o que o servidor diz, antes do cofre", () => {
     const ligacao = "https://orwell.example/app/c#ab2cd3ef.0123456789abcdef"
     fireEvent.change(screen.getByLabelText(strings.entrada.codigoDeConvite), { target: { value: ligacao } })
     enviarCriarConta()
-    await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })
+    await criada()
     expect(registo.ordem).toContain(`comunidade:${ligacao}`)
-  })
-
-  it("a página aberta por uma ligação de convite traz o campo aberto e preenchido", async () => {
-    const user = userEvent.setup()
-    montar(ponte(), { conviteInicial: "https://casa.pt/convite#canal/CODIGO" })
-    await abrirCriarConta(user)
-    expect((screen.getByLabelText(strings.entrada.codigoDeConvite) as HTMLInputElement).value).toBe("https://casa.pt/convite#canal/CODIGO")
   })
 
   it("a prova de trabalho mostra o progresso no botão, e só depois liga", async () => {
@@ -421,7 +446,7 @@ describe("Criar conta: o que o servidor diz, antes do cofre", () => {
     expect(await screen.findByRole("button", { name: strings.gate.aPrepararConta(42) })).toBeTruthy()
     expect(registo.ordem).not.toContain("connect")
     soltar()
-    await screen.findByRole("heading", { name: strings.entrada.guardarTitulo })
+    await criada()
     expect(registo.ordem).toContain("connect")
   })
 })
@@ -469,22 +494,203 @@ describe("a Privacidade, os Termos e a idade só no orwell.pt", () => {
   })
 })
 
-describe("Guarda o ficheiro da conta", () => {
-  it('"Guardar o ficheiro" descarrega e entra; "Fazer mais tarde" entra sem marcar', async () => {
+describe("1.4.16 F10a: an invite on the page, fewer steps", () => {
+  const LIGACAO = "https://casa.pt/app/c#ab2cd3ef.0123456789abcdef"
+
+  it("opened with an invite: the create screen is first, with I already have an account, which opens the three ways in", async () => {
     const user = userEvent.setup()
-    URL.createObjectURL = vi.fn(() => "blob:conta")
-    URL.revokeObjectURL = vi.fn()
-    const clicar = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+    montar(ponte(), { telaInicial: "criar" })
+    expect(await screen.findByRole("form", { name: strings.entrada.criarConta })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: strings.entrada.bemVindo })).toBeNull()
+    await user.click(screen.getByRole("button", { name: strings.entrada.jaTenhoConta }))
+    expect(await screen.findByRole("heading", { name: strings.entrada.bemVindo })).toBeTruthy()
+    expect(screen.getByRole("button", { name: strings.entrada.comFicheiro })).toBeTruthy()
+    expect(screen.getByRole("button", { name: strings.entrada.comOutroAparelho })).toBeTruthy()
+  })
+
+  it("opened with a community invite: the sentence and the ticked box show", async () => {
+    const user = userEvent.setup()
+    const { onDone } = montar(ponte(), { telaInicial: "criar", conviteInicial: LIGACAO })
+    await screen.findByRole("form", { name: strings.entrada.criarConta })
+    expect(screen.getByText(strings.entrada.conviteNaPagina)).toBeTruthy()
+    const caixa = screen.getByRole("checkbox", { name: strings.entrada.entrarNoConvite }) as HTMLInputElement
+    expect(caixa.checked).toBe(true)
+    // Two fields: the name and the password. The invite reaches the session without a third one.
+    expect(screen.queryByLabelText(strings.entrada.codigoDeConvite)).toBeNull()
+    await preencherCriarConta(user)
+    enviarCriarConta()
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("@abc:localhost:8448", { entrarNoConvite: true }))
+  })
+
+  it("with the box unticked, the choice goes to the app as no", async () => {
+    const user = userEvent.setup()
+    const { onDone } = montar(ponte(), { telaInicial: "criar", conviteInicial: LIGACAO })
+    await user.click(await screen.findByRole("checkbox", { name: strings.entrada.entrarNoConvite }))
+    await preencherCriarConta(user)
+    enviarCriarConta()
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("@abc:localhost:8448", { entrarNoConvite: false }))
+  })
+
+  it("with no invite: Welcome is first, as before", async () => {
+    const user = userEvent.setup()
     const { onDone } = montar(ponte())
+    expect(await screen.findByRole("heading", { name: strings.entrada.bemVindo })).toBeTruthy()
+    await abrirCriarConta(user)
+    expect(screen.queryByRole("button", { name: strings.entrada.jaTenhoConta })).toBeNull()
+    expect(screen.queryByText(strings.entrada.conviteNaPagina)).toBeNull()
+    expect(screen.queryByRole("checkbox", { name: strings.entrada.entrarNoConvite })).toBeNull()
+    await preencherCriarConta(user)
+    enviarCriarConta()
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("@abc:localhost:8448"))
+    expect(onDone.mock.calls[0]).toHaveLength(1)
+  })
+})
+
+describe("1.4.16 F10b: the proof of work starts early", () => {
+  it("the proof starts when the create screen opens, not at the button", async () => {
+    const user = userEvent.setup()
+    const cedo = vi.fn(async () => true)
+    montar(ponte({ cedo }))
+    await screen.findByRole("heading", { name: strings.entrada.bemVindo })
+    expect(cedo).not.toHaveBeenCalled()
+    await abrirCriarConta(user)
+    await waitFor(() => expect(cedo).toHaveBeenCalledWith("localhost:8448", expect.any(Function)))
+    expect(registo.criados).toEqual([])
+    expect(registo.ordem).not.toContain("connect")
+  })
+
+  it("a ready proof is not solved again at the button", async () => {
+    const user = userEvent.setup()
+    const cedo = vi.fn(async () => true)
+    const preparar = vi.fn(async () => true)
+    montar(ponte({ cedo, preparar }))
+    await abrirCriarConta(user)
+    await waitFor(() => expect(cedo).toHaveBeenCalledOnce())
+    await preencherCriarConta(user)
+    enviarCriarConta()
+    await criada()
+    expect(preparar).not.toHaveBeenCalled()
+    expect(cedo).toHaveBeenCalledOnce()
+    expect(registo.ordem).toContain("connect")
+  })
+
+  it("a proof still running shows its progress on the button, and the account connects when it ends", async () => {
+    const user = userEvent.setup()
+    let soltar: () => void = () => {}
+    let progresso: (fraccao: number) => void = () => {}
+    const cedo = vi.fn(
+      (_servidor: string, aoProgresso: (fraccao: number) => void) =>
+        new Promise<boolean>((resolve) => {
+          progresso = aoProgresso
+          soltar = () => resolve(true)
+        }),
+    )
+    const preparar = vi.fn(async () => true)
+    montar(ponte({ cedo, preparar }))
+    await abrirCriarConta(user)
+    await waitFor(() => expect(cedo).toHaveBeenCalledOnce())
+    await preencherCriarConta(user)
+    enviarCriarConta()
+    act(() => progresso(0.3))
+    expect(await screen.findByRole("button", { name: strings.gate.aPrepararConta(30) })).toBeTruthy()
+    act(() => progresso(0.6))
+    expect(await screen.findByRole("button", { name: strings.gate.aPrepararConta(60) })).toBeTruthy()
+    expect(registo.ordem).not.toContain("connect")
+    soltar()
+    await criada()
+    expect(preparar).not.toHaveBeenCalled()
+  })
+
+  it("changing the server drops the proof and starts another", async () => {
+    const user = userEvent.setup()
+    const pedidos: string[] = []
+    const cedo = vi.fn((servidor: string) => {
+      pedidos.push(servidor)
+      // The first one never ends: the account must not wait for it.
+      return servidor === "localhost:8448" ? new Promise<boolean>(() => {}) : Promise.resolve(true)
+    })
+    const preparar = vi.fn(async () => true)
+    montar(ponte({ cedo, preparar }))
+    await abrirCriarConta(user)
+    await waitFor(() => expect(pedidos).toEqual(["localhost:8448"]))
+    await user.click(screen.getByRole("button", { name: strings.gate.advanced }))
+    const campo = screen.getByLabelText(strings.gate.server)
+    await user.clear(campo)
+    await user.type(campo, "casa.pt")
+    fireEvent.blur(campo)
+    await waitFor(() => expect(pedidos).toEqual(["localhost:8448", "casa.pt"]))
+    await preencherCriarConta(user)
+    enviarCriarConta()
+    await criada()
+    expect(preparar).not.toHaveBeenCalled()
+  })
+
+  it("an expired proof is solved again once, with no error on screen", async () => {
+    const user = userEvent.setup()
+    const cedo = vi.fn(async () => true)
+    const preparar = vi.fn(async () => true)
+    let tentativa = 0
+    montar(
+      ponte({
+        cedo,
+        preparar,
+        connect: async () => {
+          tentativa++
+          if (tentativa === 1) throw new Error("the account check did not pass")
+          registo.ordem.push("connect")
+          return { ok: true }
+        },
+      }),
+    )
+    await abrirCriarConta(user)
+    await waitFor(() => expect(cedo).toHaveBeenCalledOnce())
+    await preencherCriarConta(user)
+    enviarCriarConta()
+    await criada()
+    expect(tentativa).toBe(2)
+    // The second try asked a new challenge and solved it, at the button.
+    expect(preparar).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(registo.criados).toHaveLength(1)
+  })
+
+  it("a second refusal shows the error with its code", async () => {
+    const user = userEvent.setup()
+    const cedo = vi.fn(async () => true)
+    const { onDone } = montar(
+      ponte({
+        cedo,
+        connect: async () => {
+          throw new Error("the account check did not pass")
+        },
+      }),
+    )
+    await abrirCriarConta(user)
+    await waitFor(() => expect(cedo).toHaveBeenCalledOnce())
+    await preencherCriarConta(user)
+    enviarCriarConta()
+    expect((await screen.findByRole("alert")).textContent).toContain(String(codigoDoErro("the account check did not pass")))
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it("a host without the early method works as before", async () => {
+    const user = userEvent.setup()
+    const preparar = vi.fn(async () => true)
+    montar(ponte({ preparar }))
     await abrirCriarConta(user)
     await preencherCriarConta(user)
     enviarCriarConta()
-    await screen.findByText(strings.entrada.guardarTexto)
-    const guardar = screen.getByRole("button", { name: strings.entrada.guardarFicheiro })
-    await waitFor(() => expect((guardar as HTMLButtonElement).disabled).toBe(false))
-    await user.click(guardar)
-    expect(clicar).toHaveBeenCalled()
-    await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
-    expect(localStorage.getItem("enclave.ficheiroGuardado")).not.toBeNull()
+    await criada()
+    expect(preparar).toHaveBeenCalledOnce()
+  })
+
+  it("a closed server starts no proof", async () => {
+    const user = userEvent.setup()
+    const cedo = vi.fn(async () => true)
+    montar(ponte({ modo: "fechado", cedo }))
+    await abrirCriarConta(user)
+    await screen.findByRole("alert")
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(cedo).not.toHaveBeenCalled()
   })
 })

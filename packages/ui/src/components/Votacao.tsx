@@ -1,5 +1,7 @@
-import { useContext } from "react"
+import { useContext, useState } from "react"
 import { SemVotoContext } from "./semVoto.js"
+import { AvisoDeLimite } from "./AvisoDeLimite.js"
+import type { AvisoDaContaNova } from "../lib/avisoDaContaNova.js"
 import { strings } from "../strings.js"
 import { useAgora } from "../hooks/useAgora.js"
 import { formatarDataEHora } from "../lib/format.js"
@@ -57,9 +59,10 @@ export function Votacao({
   const fechada = fechoEm !== null && fechoEm <= agora
   // A closed poll reads and does not vote: the same shape as an old host without `onVote`.
   const aVotar = fechada ? undefined : onVote
-  // An account younger than 5 days: the options show as buttons, off, with the reason below.
+  // An account younger than 5 days (F21): the options look normal; a tap is refused, and only
+  // then the notice comes, below them. The vote does not leave.
   const semVoto = useContext(SemVotoContext)
-  const desligada = aVotar !== undefined && semVoto !== null
+  const [recusa, setRecusa] = useState<AvisoDaContaNova | null>(null)
 
   return (
     <section className="votacao">
@@ -96,8 +99,7 @@ export function Votacao({
                   aria-pressed={escolhida}
                   aria-label={rotulo}
                   title={rotulo}
-                  disabled={desligada}
-                  onClick={() => aVotar(indice)}
+                  onClick={() => (semVoto ? setRecusa(semVoto()) : aVotar(indice))}
                 >
                   {conteudo}
                 </button>
@@ -121,7 +123,7 @@ export function Votacao({
         })}
       </ul>
 
-      {desligada && <p className="hint votacao-sem-voto">{semVoto}</p>}
+      {recusa && semVoto && <AvisoDeLimite aviso={recusa} />}
 
       <p className="votacao-rodape">
         <span>{total === 0 ? strings.votacao.semVotos : strings.votacao.total(total)}</span>

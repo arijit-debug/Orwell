@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { PinnedMessage, Profile } from "../../bridge.js"
 import { strings } from "../../strings.js"
 import { PinnedPanel } from "./PinnedPanel.js"
@@ -87,5 +87,10 @@ describe("a folha das fixadas, com anexos", () => {
     expect(imagem.src).toBe(miniatura)
     expect(screen.getByText("regras.pdf")).toBeTruthy()
     expect(screen.queryByText(strings.chat.pinnedNoText)).toBeNull()
+  })
+
+  it("Escape is taken by the sheet, so it does not also mark the room as read", () => {
+    render(panel({}))
+    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false)
   })
 })

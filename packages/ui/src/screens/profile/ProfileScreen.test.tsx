@@ -9,6 +9,7 @@ import { ConfirmarProvider } from "../../hooks/useConfirmar.js"
 import { strings } from "../../strings.js"
 import { ProfileScreen } from "./ProfileScreen.js"
 import { moradaDeTeste } from "../../../testes/moradas.js"
+import { ligacaoDaPublicacao } from "../../lib/ligacaoDaPublicacao.js"
 
 const MURAL_ME = moradaDeTeste("mural me", "s")
 
@@ -529,9 +530,11 @@ describe("ProfileScreen: a cabeça e a página Sobre", () => {
     )
   }
 
-  it('diz "@pega · lugar" e "N publicações · N amigos", sem nunca escrever o endereço inteiro', () => {
+  // 1.4.16 (F17): the "@handle" is no longer written; the place stays on its line.
+  it('diz o lugar e "N publicações · N amigos", sem nunca escrever o endereço nem a pega', () => {
     montar()
-    expect(document.querySelector(".perfil-pega")?.textContent).toBe("@me · Lisboa")
+    expect(document.querySelector(".perfil-pega")?.textContent).toBe("Lisboa")
+    expect(document.body.textContent).not.toContain("@me")
     expect(document.querySelector(".perfil-contas")?.textContent).toBe(
       `1 ${strings.profile.postSingular} · 46 ${strings.profile.friendPlural}`,
     )
@@ -572,19 +575,73 @@ describe("ProfileScreen: a cabeça e a página Sobre", () => {
  * one has "Delete post", with the confirmation built into the page.
  */
 describe("ProfileScreen: deleting a post", () => {
-  it("the post sheet offers Delete post; confirmed, it deletes and closes; Cancel deletes nothing", async () => {
+  // 1.4.16 (F16): Delete post moved from a red button in the sheet header into the "…" menu.
+  it("the post sheet offers Delete post in its \"…\" menu; confirmed, it deletes and closes; Cancel deletes nothing", async () => {
     const user = userEvent.setup()
     mount([post("own-post", { caption: "Serra de São Mamede" })])
     await user.click(screen.getByRole("button", { name: /Serra de São Mamede/ }))
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: strings.social.deletePost }))
+    const apagar = async (): Promise<void> => {
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: strings.social.postMenu }))
+      await user.click(screen.getByRole("menuitem", { name: strings.social.deletePost }))
+    }
+    await apagar()
     const question = await screen.findByRole("alertdialog")
     expect(within(question).getByText(strings.social.deleteTitle)).toBeTruthy()
     expect(within(question).getByText(strings.social.deleteConfirm)).toBeTruthy()
     await user.click(within(question).getByRole("button", { name: strings.confirmar.cancelar }))
     expect(socialMock.remove).not.toHaveBeenCalled()
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: strings.social.deletePost }))
+    await apagar()
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: strings.social.deleteAction }))
     expect(socialMock.remove).toHaveBeenCalledWith("own-post")
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 })
+
+describe("ProfileScreen: the post sheet's \"…\" menu (1.4.16, F16)", () => {
+  it("has no red button, and its \"…\" opens Copy link, Copy text ‖ Delete post by keyboard; Escape gives the focus back", async () => {
+    const user = userEvent.setup()
+    mount([post("own-post", { caption: "Serra de São Mamede" })])
+    await user.click(screen.getByRole("button", { name: /Serra de São Mamede/ }))
+    const folha = screen.getByRole("dialog")
+    expect(folha.querySelector(".btn-danger, [data-variant='danger'], .danger")).toBeNull()
+    const mais = within(folha).getByRole("button", { name: strings.social.postMenu })
+    expect(mais.getAttribute("aria-haspopup")).toBe("menu")
+    mais.focus()
+    await user.keyboard(" ")
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([strings.social.copyLink, strings.chat.copyText, strings.social.deletePost])
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("menuitem")).toBeNull()
+    expect(document.activeElement).toBe(mais)
+  })
+
+  it("Copy link writes the link to this post", async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined)
+    mount([post("own-post", { caption: "Serra" })])
+    await user.click(screen.getByRole("button", { name: /Serra/ }))
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: strings.social.postMenu }))
+    await user.click(screen.getByRole("menuitem", { name: strings.social.copyLink }))
+    expect(writeText).toHaveBeenCalledWith(ligacaoDaPublicacao("s", "@me:s", { autor: "@me:s", id: "own-post" }))
+  })
+
+  it("a post link to one of this account's posts opens its sheet", async () => {
+    mount([post("own-post", { caption: "Serra" })], undefined, { publicacaoInicial: { id: "own-post", pedido: 1 } })
+    expect(await screen.findByRole("dialog")).toBeTruthy()
+  })
+})
+
+describe("ProfileScreen: a cleaner head (1.4.16, F17)", () => {
+  it("does not write the account's id, and keeps the button that copies it", () => {
+    mount([])
+    expect(screen.queryByText(/@me/)).toBeNull()
+    expect(screen.getByRole("button", { name: strings.copiarId.de("Eu") })).toBeTruthy()
+  })
+
+  it("has no Channels I founded section and no lock badge at the top", () => {
+    mount([])
+    expect(document.querySelector(".profile-fundados")).toBeNull()
+    expect(document.querySelector(".topbar .sealed")).toBeNull()
+    expect(screen.queryByText("Comunidades que fundei")).toBeNull()
+  })
+})
+

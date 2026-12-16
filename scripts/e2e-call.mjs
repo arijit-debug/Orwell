@@ -192,8 +192,8 @@ await b.page.getByRole("heading", { name: room }).waitFor({ timeout: 30_000 })
 
 // A message first: proof that the channel is alive in both directions before
 // blaming the call for anything.
-await a.page.getByPlaceholder("Escreve uma mensagem").fill("olá da sonda A")
-await a.page.getByPlaceholder("Escreve uma mensagem").press("Enter")
+await a.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').fill("olá da sonda A")
+await a.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').press("Enter")
 const heard = await b.page
   .getByText("olá da sonda A")
   .waitFor({ timeout: 45_000 })

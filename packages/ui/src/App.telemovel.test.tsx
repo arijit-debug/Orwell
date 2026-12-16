@@ -511,31 +511,43 @@ describe("telemóvel: a linha da comunidade e as portas de entrada (decisões de
     expect(document.querySelector(".join-link")).toBeNull()
   })
 
-  it("on a computer, at the channel cap, the + of the column stays, grey, with the 3 days sentence as its tip", async () => {
-    await abrir(noTecto({ criados: 1, maximo: 1, contaNova: true }))
+  it("on a computer, at an old account's channel cap, the + of the column stays, grey, with the sentence as its tip", async () => {
+    await abrir(noTecto({ criados: 5, maximo: 5, contaNova: false }))
     const mais = await waitFor(() => {
       const botao = document.querySelector<HTMLElement>(".header-add.no-tecto")
       expect(botao).not.toBeNull()
       return botao as HTMLElement
     })
     expect(mais.getAttribute("aria-label")).toBe(strings.sidebar.createRoom)
-    expect(mais.getAttribute("data-tip")).toBe(strings.sidebar.channelLimit({ maximo: 1, contaNova: true }))
+    expect(mais.getAttribute("data-tip")).toBe(strings.sidebar.channelLimit({ maximo: 5, contaNova: false }))
     expect(screen.queryByText(strings.sidebar.noRoomsBefore, { exact: false })).toBeNull()
     expect(document.querySelector(".join-link")).toBeNull()
   })
 
-  it("at the room cap, New room stays, grey, with the room sentence; under it, it works", async () => {
-    await abrir(atRoomCap({ created: 12, max: 12, newAccount: true }))
+  it("a new account at its channel cap keeps the + as an old account's (1.4.16, F21): the refusal comes after Criar", async () => {
+    await abrir(noTecto({ criados: 1, maximo: 1, contaNova: true }))
+    await waitFor(() => expect(screen.getByRole("button", { name: strings.sidebar.createRoom })).toBeTruthy())
+    expect(document.querySelector(".header-add.no-tecto")).toBeNull()
+  })
+
+  it("at an old account's room cap, New room stays, grey, with the room sentence; under it, it works", async () => {
+    await abrir(atRoomCap({ created: 30, max: 30 }))
     const nova = await waitFor(() => {
       const botao = screen.getByRole("button", { name: strings.sidebar.newRoom })
       expect(botao.getAttribute("aria-disabled")).toBe("true")
       return botao
     })
-    expect(nova.getAttribute("data-tip")).toBe(strings.sidebar.roomLimit({ max: 12, newAccount: true }))
+    expect(nova.getAttribute("data-tip")).toBe(strings.sidebar.roomLimit({ max: 30 }))
     cleanup()
     await abrir(atRoomCap({ created: 29, max: 30 }))
     const livre = await screen.findByRole("button", { name: strings.sidebar.newRoom })
     expect(livre.getAttribute("aria-disabled")).toBeNull()
+  })
+
+  it("a new account at its room cap keeps New room as an old account's (F21): the refusal comes after Criar", async () => {
+    await abrir(atRoomCap({ created: 12, max: 12, newAccount: true }))
+    const nova = await screen.findByRole("button", { name: strings.sidebar.newRoom })
+    await waitFor(() => expect(nova.getAttribute("aria-disabled")).toBeNull())
   })
 
   it("under the cap, and with a host that does not say, the + stays", async () => {
@@ -883,7 +895,8 @@ describe("Explore (1.4.9, decision OC2 of the Explore plan)", () => {
     expect(nomes).toEqual([strings.telemovel.comunidades, strings.telemovel.explorar, strings.telemovel.mensagens, strings.telemovel.amigos, strings.telemovel.tu])
     await user.click(within(separadores() as HTMLElement).getByRole("button", { name: strings.telemovel.explorar }))
     expect(app().dataset.separador).toBe("explorar")
-    expect(screen.getByRole("heading", { level: 1, name: strings.explore.title })).toBeTruthy()
+    // Explore is its own chunk since 1.4.16: the screen arrives after its import.
+    expect(await screen.findByRole("heading", { level: 1, name: strings.explore.title })).toBeTruthy()
     // No Explore | Marketplace switch any more.
     expect(screen.queryByRole("tablist", { name: strings.explore.switchLabel })).toBeNull()
     expect(screen.queryByRole("tab", { name: strings.rail.marketplace })).toBeNull()

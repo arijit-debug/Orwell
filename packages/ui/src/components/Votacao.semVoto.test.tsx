@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { strings } from "../strings.js"
 import { apurar, votosDe } from "../lib/votacoes.js"
 import type { ChatMessage } from "../types.js"
 import { SemVotoContext } from "./semVoto.js"
+import { avisoDaContaNova } from "../lib/avisoDaContaNova.js"
 import { Votacao } from "./Votacao.js"
 
 /** Only accounts created 5 days ago or more vote (17/11/2026). */
@@ -13,25 +14,39 @@ afterEach(cleanup)
 const DIA = 86_400_000
 const VOTACAO = { question: "Jantar na sexta?", options: ["Sim", "Não"] }
 
-describe("uma conta com menos de 5 dias", () => {
-  it("vê as opções desligadas e a frase que diz porquê", async () => {
+describe("an account younger than 5 days (F21)", () => {
+  const recusa = () => avisoDaContaNova("a new account votes in polls later", { tempo: "3 dias" })
+
+  it("sees the options as an older account does: on, and no sentence", () => {
+    render(
+      <SemVotoContext.Provider value={recusa}>
+        <Votacao votacao={VOTACAO} apuramento={apurar(new Map(), 2, "@nova:s")} nameFor={(a) => a} onVote={vi.fn()} />
+      </SemVotoContext.Provider>,
+    )
+    expect((screen.getByRole("button", { name: strings.votacao.votarEm("Sim") }) as HTMLButtonElement).disabled).toBe(false)
+    expect(document.querySelector(".aviso-de-limite")).toBeNull()
+  })
+
+  it("a tap is refused: the vote does not leave, and the text comes next to the options", async () => {
     const onVote = vi.fn()
     render(
-      <SemVotoContext.Provider value={strings.votacao.semVotoContaNova}>
+      <SemVotoContext.Provider value={recusa}>
         <Votacao votacao={VOTACAO} apuramento={apurar(new Map(), 2, "@nova:s")} nameFor={(a) => a} onVote={onVote} />
       </SemVotoContext.Provider>,
     )
-    const sim = screen.getByRole("button", { name: strings.votacao.votarEm("Sim") }) as HTMLButtonElement
-    expect(sim.disabled).toBe(true)
-    await userEvent.click(sim)
+    await userEvent.click(screen.getByRole("button", { name: strings.votacao.votarEm("Sim") }))
     expect(onVote).not.toHaveBeenCalled()
-    expect(screen.getByText("Só podes votar 5 dias depois de criares a conta.")).toBeTruthy()
+    const aviso = document.querySelector<HTMLElement>(".votacao .aviso-de-limite")!
+    expect(aviso.textContent).toContain("Poderás participar em votações dentro de 3 dias.")
+    expect(aviso.title).toBe(strings.errors.codigo(926))
   })
 
-  it("sem motivo, as opções votam como sempre", () => {
-    render(<Votacao votacao={VOTACAO} apuramento={apurar(new Map(), 2, "@a:s")} nameFor={(a) => a} onVote={vi.fn()} />)
-    expect((screen.getByRole("button", { name: strings.votacao.votarEm("Sim") }) as HTMLButtonElement).disabled).toBe(false)
-    expect(screen.queryByText(strings.votacao.semVotoContaNova)).toBeNull()
+  it("with no reason, the options vote as always", () => {
+    const onVote = vi.fn()
+    render(<Votacao votacao={VOTACAO} apuramento={apurar(new Map(), 2, "@a:s")} nameFor={(a) => a} onVote={onVote} />)
+    fireEvent.click(screen.getByRole("button", { name: strings.votacao.votarEm("Sim") }))
+    expect(onVote).toHaveBeenCalledWith(0)
+    expect(document.querySelector(".aviso-de-limite")).toBeNull()
   })
 })
 

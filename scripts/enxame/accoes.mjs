@@ -225,7 +225,7 @@ export const CATALOGO = [
     nome: "escrever-mensagem",
     peso: 10,
     async correr({ bot, mundo }) {
-      const caixa = bot.page.getByPlaceholder("Escreve uma mensagem").first()
+      const caixa = bot.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
       if (!(await caixa.isVisible().catch(() => false))) return { estado: "saltada", detalhe: "sem caixa de texto" }
       const marca = marcar(bot, bot.enviadas.length)
       const canal = await canalAberto(bot.page)
@@ -248,7 +248,7 @@ export const CATALOGO = [
     nome: "mencionar-alguem",
     peso: 3,
     async correr({ bot }) {
-      const caixa = bot.page.getByPlaceholder("Escreve uma mensagem").first()
+      const caixa = bot.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
       if (!(await caixa.isVisible().catch(() => false))) return { estado: "saltada", detalhe: "sem caixa" }
       await caixa.fill("@")
       await bot.page.waitForTimeout(700)
@@ -273,7 +273,7 @@ export const CATALOGO = [
       await entrada.setInputFiles(ficheiroImagem)
       await bot.page.waitForTimeout(1200)
       const marca = marcar(bot, bot.enviadas.length)
-      await bot.page.getByPlaceholder("Escreve uma mensagem").first().fill(`${marca} — com imagem`)
+      await bot.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first().fill(`${marca} — com imagem`)
       await bot.page.keyboard.press("Enter")
       await bot.page.waitForTimeout(2500)
       bot.enviadas.push({ marca, canal: await canalAberto(bot.page), em: Date.now(), imagem: true })
@@ -285,7 +285,7 @@ export const CATALOGO = [
     peso: 3,
     /** The typing indicator: ephemeral by design, and that is what we verify. */
     async correr({ bot }) {
-      const caixa = bot.page.getByPlaceholder("Escreve uma mensagem").first()
+      const caixa = bot.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
       if (!(await caixa.isVisible().catch(() => false))) return { estado: "saltada", detalhe: "sem caixa" }
       await caixa.click()
       for (const letra of "estou a pensar no que dizer") {
@@ -654,7 +654,7 @@ export const CATALOGO = [
         return { estado: "saltada", detalhe: "ainda não conhece ninguém" }
       }
       await bot.page.waitForTimeout(1500)
-      const caixa = bot.page.getByPlaceholder("Escreve uma mensagem").first()
+      const caixa = bot.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
       if (!(await caixa.isVisible().catch(() => false))) return { estado: "saltada", detalhe: "conversa não abriu" }
       const marca = marcar(bot, bot.enviadas.length)
       await caixa.fill(`${marca} — em privado`)
@@ -730,7 +730,7 @@ export const CATALOGO = [
     async correr({ bot }) {
       await bot.page.getByRole("button", { name: "Feed", exact: true }).click().catch(() => {})
       await bot.page.waitForTimeout(900)
-      const mais = bot.page.getByRole("button", { name: "Opções da publicação" }).first()
+      const mais = bot.page.getByRole("button", { name: "Mais ações" }).first()
       if (!(await mais.isVisible().catch(() => false))) return { estado: "saltada", detalhe: "sem publicações próprias" }
       await mais.click()
       const apagar = bot.page.locator(".context-menu").getByRole("menuitem", { name: "Apagar" }).first()

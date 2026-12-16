@@ -45,4 +45,13 @@ describe("Separadores", () => {
     fireEvent.click(screen.getByRole("button", { name: "Amigos" }))
     expect(onEscolher.mock.calls).toEqual([["comunidades"], ["amigos"]])
   })
+
+  it("a pointer over or focus on a tab asks for its screen early (1.4.16: the Explore chunk)", () => {
+    const onPreparar = vi.fn()
+    render(<Separadores actual="comunidades" avisos={{}} onEscolher={() => {}} comExplorar onPreparar={onPreparar} />)
+    const explorar = screen.getByRole("button", { name: "Explorar" })
+    fireEvent.pointerEnter(explorar)
+    fireEvent.focus(explorar)
+    expect(onPreparar.mock.calls).toEqual([["explorar"], ["explorar"]])
+  })
 })

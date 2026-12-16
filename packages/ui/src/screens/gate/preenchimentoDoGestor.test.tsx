@@ -128,12 +128,11 @@ describe("criar conta: o cofre nasce com o que está no campo", () => {
       </ToastProvider>,
     )
 
-    // The first screen: a new account. Name, password and the second password in one form (21/11/2026).
+    // The first screen: a new account. Name and password in one form (21/11/2026; one password field since 1.4.16).
     fireEvent.click(await screen.findByRole("button", { name: strings.entrada.criarConta }))
     fireEvent.change(await screen.findByLabelText(strings.entrada.nome), { target: { value: "Duarte" } })
-    // This is where the manager writes, both fields, and without telling anyone.
+    // This is where the manager writes, without telling anyone.
     encherSemEventos(campoPorNome("new-password"), FRASE)
-    encherSemEventos(campoPorNome("confirm-password"), FRASE)
     fireEvent.submit(campoPorNome("new-password").closest("form") as HTMLFormElement)
 
     await waitFor(() => expect(criados).toContain(FRASE))

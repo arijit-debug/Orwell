@@ -247,7 +247,7 @@ interface HostApi {
     definirConviteDeRegisto?: (codigo: string | null) => Promise<{ ok: boolean }>
     definirConviteDeComunidade?: (link: string | null) => Promise<{ ok: boolean }>
     /** The abuse brake, part 2 (1.3.26). See `bridge.ts` in `@enclave/ui`. Optional: an old `preload` does not bring them. */
-    desafioDeRegisto?: () => Promise<{ desafio: string; trabalho: number } | null>
+    desafioDeRegisto?: (servidor?: string) => Promise<{ desafio: string; trabalho: number } | null>
     definirProvaDeTrabalho?: (prova: { desafio: string; nonce: string } | null) => Promise<{ ok: boolean }>
     contaNova?: NonNullable<EnclaveBridge["session"]["contaNova"]>
     criarCanais?: NonNullable<EnclaveBridge["session"]["criarCanais"]>
@@ -1414,6 +1414,17 @@ export function createDesktopBridge(): EnclaveBridge {
         ? {
             prepararContaNova: async (aoProgresso: (fraccao: number) => void) => {
               const desafio = await host.session.desafioDeRegisto!()
+              if (!desafio) return false
+              const resolver = resolverNumTrabalhador(
+                () => new Worker(new URL("./prova-worker.ts", import.meta.url), { type: "module" }) as unknown as TrabalhadorDaProva,
+              )
+              const prova = await resolver(desafio, aoProgresso)
+              await host.session.definirProvaDeTrabalho!(prova)
+              return true
+            },
+            // The same, early (1.4.16 F10b): the create screen starts it before the identity exists, for the server in its field.
+            prepararContaNovaCedo: async (servidor: string, aoProgresso: (fraccao: number) => void) => {
+              const desafio = await host.session.desafioDeRegisto!(servidor)
               if (!desafio) return false
               const resolver = resolverNumTrabalhador(
                 () => new Worker(new URL("./prova-worker.ts", import.meta.url), { type: "module" }) as unknown as TrabalhadorDaProva,

@@ -200,6 +200,9 @@ export function routeStatus(status: SessionStatus, context: RoutingContext): Sta
   // No route from the source: an older client-core, or a path nobody has
   // classified yet. Severity is the honest fallback — an error still shows.
   const route: StatusRoute = status.route ?? (status.level === "error" ? "toast" : "log")
+  // A new account's limits are said only where the person acted, never in a toast (1.4.16, F21):
+  // "Your account is new" at login is gone, and the common room's rate shows under the box.
+  if (status.code === "new-account" || status.code === "new-account-slow") return { target: "log", reason: "routed" }
 
   if (route === "log") return { target: "log", reason: "routed" }
   if (route === "notice") {

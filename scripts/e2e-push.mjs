@@ -23,7 +23,7 @@
 import { existsSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, firefox, webkit } from "playwright"
-import { criarConta } from "./conta.mjs"
+import { criarConta, passarOFicheiroDaConta } from "./conta.mjs"
 import { ate, consultar, dentro, verificador } from "./fase7-comum.mjs"
 import { levantarServidor, RAIZ } from "./servidor-descartavel.mjs"
 
@@ -183,7 +183,7 @@ try {
   // WebKit opens the share sheet for the account file, and the phone width has no "Configurações" button to
   // download it later: leave the file for later, as e2e-push-ios does.
   await criarConta(carla.page, { nome: "Carla", frase: FRASE, servidor: srv.NOME, ficheiro: false })
-  await carla.page.getByRole("button", { name: "Fazer mais tarde", exact: true }).click({ timeout: 60_000 })
+  await passarOFicheiroDaConta(carla.page, { guardar: false, timeout: 60_000 })
   await dentro(carla.page)
   const { apareceu: naCarla, semSistema } = await ligarAvisos(carla)
   // Wait for the push state to settle before saying the toggle is not there.

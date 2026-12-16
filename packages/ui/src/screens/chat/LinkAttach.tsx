@@ -26,35 +26,27 @@ const AUTO_DELAY_MS = 700
  * never part of the conversation. It is the same reasoning, and the same code,
  * that the feed already uses; see `fetchPreview.ts`.
  *
- * **A YouTube video enters on its own; other links wait for the tap.**
- * The requirement: *"YouTube video and link previews should
- * preview automatically - when they enter chats or posts, they become
- * playable"*. The split is not laziness to generalize, it is what the cost
- * difference allows:
- *
- * - For any other site, the address is chosen by whoever writes and can be
- *   anything. Fetching on its own would mean hitting the host at an arbitrary
- *   destination just because someone wrote a line, before there is a message,
- *   and even if the sentence is deleted after. There the tap is consent, and
- *   whoever does not give it sends the link anyway, tappable as always.
- * - For a YouTube video the destination is fixed and known before it leaves
- *   here: the oEmbed and thumbnail, and nothing else, see `preverYoutube` on
- *   the host. The address never decides where the request goes; it only decides
- *   which identifier it carries, and that is eleven characters validated in
- *   `youtubeIdOf`.
+ * **Every link enters on its own (1.4.16).** A card on every shared link, in the
+ * feed and in the chat. Until 1.4.15 only a YouTube
+ * video was fetched on its own and any other site waited for a tap; now any
+ * address in the box is fetched 700 ms after the last key, once per address,
+ * by the same path (the host's `linkPreview`, behind its SSRF guard). The tap
+ * is no longer needed; the "x" still takes the card off before sending.
  *
  * **What is not free, and is written in `docs/THREAT-MODEL.md`:** writing a
- * YouTube link in the box now is enough for the host to talk to Google, even if
- * the message is never sent. On the desktop app the host is this machine and no
+ * link in the box is now enough for the host to fetch that page, even if the
+ * message is never sent. On the desktop app the host is this machine and no
  * one else finds out; on the web it is the homeserver, and what comes out of it
- * is a request from a server, not from a person.
+ * is a request from a server, not from a person. A YouTube address still only
+ * carries an identifier to a fixed destination (`preverYoutube` on the host).
  *
  * **The card is born with the address, before any request.** Without the card
  * there are no `links` in the message, and without `links` the reader gets text
- * and nothing else, someone who pastes a video and presses Enter the next
- * instant would miss it. The cold card is the facade to fill, which is already
- * playable: the title and thumbnail arrive next and are trim. That is why a
- * failed fetch breaks nothing here: the video still has somewhere to tap.
+ * and nothing else, someone who pastes a link and presses Enter the next
+ * instant would miss it. The cold card is the facade to fill: for a video it is
+ * already playable, for any other site it shows the domain and the address.
+ * The title and thumbnail arrive next and are trim. That is why a failed fetch
+ * breaks nothing here: the card never comes out empty.
  *
  * **Who fetches, and why it changed.** There used to be a fetch done by the
  * browser itself, and it could NEVER work: the app's content policy has
@@ -72,9 +64,10 @@ const AUTO_DELAY_MS = 700
  * host.
  *
  * **Why there is a manual path.** There are sites that will not let themselves
- * be read any way. When it fails, the title is written and the thumbnail is
- * chosen from the disk, and the promise to whoever reads stays the same, because
- * the bytes still come out from inside here.
+ * be read any way. A card that came back with no title and no picture keeps the
+ * button: a second try by hand, and if that fails too, the title is written and
+ * the thumbnail is chosen from the disk. The promise to whoever reads stays the
+ * same, because the bytes still come out from inside here.
  */
 export function LinkAttach({
   url,
@@ -100,17 +93,20 @@ export function LinkAttach({
   const [note, setNote] = useState<string | null>(null)
   /** True after a failed attempt: only then do the manual fields appear. */
   const [manual, setManual] = useState(false)
+  /** The automatic fetch of this address ended with nothing: the button offers a second try. */
+  const [semNada, setSemNada] = useState(false)
 
   /** The video identifier, or null. From the ADDRESS, never from `kind`. */
   const videoId = youtubeIdOf(url)
 
   /**
-   * Videos already tried, and what came from them.
+   * Addresses already tried, and what came from them.
    *
-   * Saved by identifier, not address, because `?t=42` written next is the same
-   * video: without this, each key after the identifier was another request, and
-   * the card that had already arrived would vanish with it, the composer throws
-   * away the card whenever the address changes, on purpose.
+   * A video is saved by identifier, not address, because `?t=42` written next is
+   * the same video: without this, each key after the identifier was another
+   * request, and the card that had already arrived would vanish with it, the
+   * composer throws away the card whenever the address changes, on purpose.
+   * Any other link is saved by its address.
    *
    * References, not state: changing them is never a reason to redraw.
    */
@@ -121,10 +117,14 @@ export function LinkAttach({
   useEffect(() => {
     setNote(null)
     setManual(false)
+    setSemNada(false)
   }, [url])
 
+  /** What `tentados` and `guardados` know this address by. */
+  const chave = videoId ?? url
+
   const buscar = (automatico: boolean): void => {
-    if (videoId) tentados.current.add(videoId)
+    tentados.current.add(chave)
     setBusy(true)
     setNote(null)
     const base: LinkCard = { url, kind: videoId ? "video" : "link" }
@@ -143,11 +143,11 @@ export function LinkAttach({
           if (!automatico) {
             setNote(strings.linkCard.fetchEmpty)
             setManual(true)
-          }
+          } else setSemNada(true)
           onChange(base)
           return
         }
-        if (videoId) guardados.current.set(videoId, campos)
+        guardados.current.set(chave, campos)
         onChange({ ...base, ...campos })
       })
       .catch(() => {
@@ -157,14 +157,14 @@ export function LinkAttach({
         if (!automatico) {
           setNote(strings.linkCard.fetchFailed)
           setManual(true)
-        }
+        } else setSemNada(true)
         onChange(base)
       })
       .finally(() => setBusy(false))
   }
 
   /**
-   * The video loads on its own: first the card, then the preview.
+   * Every link loads on its own: first the cold card, then the preview.
    *
    * The `card.url === url` guard is not excessive. When the address changes,
    * child effects run before the parent's, so the card we see here is still
@@ -173,18 +173,17 @@ export function LinkAttach({
    * compositor to discard the card right after.
    */
   useEffect(() => {
-    if (!videoId) return
     // A card with content, at this address, is the writer's choice: we don't override it.
     if (card && card.url === url && (card.title !== undefined || card.thumbnail !== undefined)) return
 
-    const guardado = guardados.current.get(videoId)
-    onChange({ url, kind: "video", ...(guardado ?? {}) })
-    if (guardado || tentados.current.has(videoId)) return
+    const guardado = guardados.current.get(chave)
+    onChange({ url, kind: videoId ? "video" : "link", ...(guardado ?? {}) })
+    if (guardado || tentados.current.has(chave)) return
 
     const relogio = setTimeout(() => buscar(true), AUTO_DELAY_MS)
     return () => clearTimeout(relogio)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoId, url])
+  }, [chave, url])
 
   const escolherMiniatura = (file: File | undefined): void => {
     if (!file) return
@@ -197,14 +196,13 @@ export function LinkAttach({
   }
 
   /**
-   * Is there a card worth drawing?
-   *
-   * In a video, the blank card already matters: it's the preview to fill, with
-   * the play button on top, and it's exactly what the reader gets if the search
-   * finds nothing. Showing the request button on top of it would offer what's
-   * already happening.
+   * The card is drawn from the moment it is born: the cold card is exactly what
+   * the reader gets if the search finds nothing (the domain and the address, or
+   * the playable facade of a video). The button stays only on a link card with
+   * nothing found, as a second try; a video never needs it.
    */
-  const temCartao = card !== null && (videoId !== null || card.title !== undefined || card.thumbnail !== undefined)
+  const temCartao = card !== null && card.url === url
+  const temConteudo = card !== null && (card.title !== undefined || card.thumbnail !== undefined)
 
   return (
     <div className="link-attach">
@@ -212,7 +210,7 @@ export function LinkAttach({
         <span className="link-attach-domain" title={url}>
           {domainOf(url)}
         </span>
-        {!temCartao && !manual && (
+        {!videoId && !temConteudo && !manual && semNada && (
           <button type="button" className="link-attach-action" disabled={busy} onClick={() => buscar(false)}>
             {busy ? strings.linkCard.fetching : strings.chat.linkPreviewAsk}
           </button>

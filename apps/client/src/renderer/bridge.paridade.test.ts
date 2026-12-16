@@ -383,6 +383,21 @@ describe("o bloqueio chega à interface nas duas pontes", () => {
   })
 })
 
+/*
+  1.4.16 F10b: the create screen starts the proof of work when it opens. A host
+  without the method works as before, so its absence on one side would raise
+  nothing: pinned by name.
+*/
+describe("the early proof of work reaches the interface on both bridges", () => {
+  it("session.prepararContaNovaCedo, beside session.prepararContaNova", () => {
+    const { browser, secretaria } = medir()
+    for (const nome of ["session.prepararContaNova", "session.prepararContaNovaCedo"]) {
+      expect(browser.has(nome), `${nome} in the browser`).toBe(true)
+      expect(secretaria.has(nome), `${nome} in the installed app`).toBe(true)
+    }
+  })
+})
+
 describe("as duas pontes dão o mesmo ao motor de chamada", () => {
   it("nada só na aplicação instalada sem razão escrita", () => {
     const { callDoBrowser, callDaSecretaria } = medir()

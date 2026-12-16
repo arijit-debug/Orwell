@@ -230,6 +230,12 @@ export const pl: Traducao = {
     nome: "Nazwa",
     palavraPasse: "Hasło",
     palavraPasseOutraVez: "Wpisz hasło ponownie",
+    /** 1.4.16 F10a: the create screen with an invite on the page, and the eye on the one password field. */
+    jaTenhoConta: "Mam już konto",
+    mostrarPalavraPasse: "Pokaż hasło",
+    esconderPalavraPasse: "Ukryj hasło",
+    conviteNaPagina: "Otwarto zaproszenie do społeczności.",
+    entrarNoConvite: "Dołącz do społeczności z tego zaproszenia",
     minimo: "Minimum 8 znaków.",
     curta: "Hasło ma mniej niż 8 znaków.",
     diferentes: "Hasła nie są takie same.",
@@ -242,7 +248,6 @@ export const pl: Traducao = {
     guardarTexto: "Potrzebujesz go, aby zalogować się do konta na innym urządzeniu.",
     guardarFicheiro: "Zapisz plik",
     aPrepararFicheiro: "Przygotowywanie pliku…",
-    maisTarde: "Zrób to później",
     faixa: "Nie zapisano jeszcze pliku konta.",
     faixaGuardar: "Zapisz",
     guardado: "Zapisano plik konta.",
@@ -1127,10 +1132,8 @@ export const pl: Traducao = {
 
   social: {
     title: "Posty",
-    sealed: "Tylko znajomi",
-    sealedTitle: "Tylko twoi znajomi mogą zobaczyć twoje posty.",
     placeholder: "Napisz post. Tylko znajomi mogą go zobaczyć.",
-    titlePlaceholder: "Tytuł (opcjonalny)",
+    titlePlaceholder: "Tytuł",
     imagesFull: (n: number): string => `Limit obrazów w jednym poście: ${n}.`,
     imagesNoRoom: "W tym poście nie zmieści się już więcej obrazów. Opublikuj to, co masz, a obraz dodaj w kolejnym poście.",
     fileAdd: "Załącz plik",
@@ -1207,7 +1210,8 @@ export const pl: Traducao = {
     imageGo: (n: number): string => `Zobacz fotografię ${n}`,
     copyAuthor: "Kopiuj adres",
     authorCopied: "skopiowano adres",
-    postMenu: "Opcje postu",
+    postMenu: "Więcej działań",
+    copyLink: "Kopiuj link",
     edit: "Edytuj",
     editingChip: "Edytowanie postu: możesz zmienić tylko podpis.",
     editCancel: "Anuluj",
@@ -1576,8 +1580,6 @@ export const pl: Traducao = {
   /** A new account in its first days (1.3.26). See `anti-abuso.ts` in the protocol. */
   contaNova: {
     aviso: "Twoje konto jest nowe. Przez kilka dni niektóre funkcje są ograniczone.",
-    avisoNaSala:
-      "Twoje konto jest nowe. Niektóre funkcje będą dostępne za 24 godziny. We wspólnym pokoju linki są pokazywane jako zwykły tekst i nie możesz wysyłać obrazów, plików ani GIF-ów.",
     ritmo: (segundos: number) =>
       `Twoje konto jest nowe. We wspólnym pokoju możesz wysłać 3 wiadomości, a potem 1 wiadomość co ${segundos} s. Aplikacja wkrótce wyśle twoją wiadomość.`,
     naFila: "Dołączanie do wspólnego pokoju… Wiele osób dołączyło w ciągu ostatniej godziny. Aplikacja dołączy, gdy będzie miejsce.",
@@ -1585,7 +1587,7 @@ export const pl: Traducao = {
     /* Each limit of a new account, named, with when it ends (1.4.13). See `lib/limitesDaContaNova.ts`. */
     verLimites: "Zobacz limity",
     limitesTitulo: "Limity nowego konta",
-    limitesLead: "Te limity chronią przed spamem. Kończą się same.",
+    limitesLead: "Aby chronić społeczność przed spamem, nadużyciami i kontami automatycznymi, niektóre funkcje są udostępniane stopniowo w pierwszych dniach. Te limity są tymczasowe i znikają same.",
     limites: {
       horas: (n: number): string => `${n} ${plural(n, "godzinę", "godziny", "godzin")}`,
       dias: (n: number): string => `${n} ${plural(n, "dzień", "dni", "dni")}`,
@@ -1796,8 +1798,6 @@ export const pl: Traducao = {
     aboutContact: "Kontakt i wsparcie",
     noName: "Brak nazwy",
     nomeDoEndereco: "Z adresu",
-    sealed: "Twoje społeczności",
-    sealedTitle: "Tylko osoby z twoich społeczności mogą zobaczyć twój profil.",
     editProfile: "Edytuj profil",
     postSingular: "post",
     postPlural: "posty",
@@ -1807,9 +1807,6 @@ export const pl: Traducao = {
     newPost: "Nowy post",
     postsListLabel: "Twoje posty",
     openPost: "Otwórz post",
-    foundedTitle: "Założone przeze mnie społeczności",
-    foundedEmpty: "Nie masz jeszcze założonej społeczności.",
-    foundedOpen: (nome: string): string => `Otwórz ${nome}`,
   },
 
   enquadrar: {
@@ -1931,6 +1928,10 @@ export const pl: Traducao = {
     atalhoNenhum: "Brak skrótu",
     atalhoAGravar: "Naciśnij klawisz lub boczny przycisk myszy. Esc anuluje.",
     atalhoInvalido: "Ten klawisz nie może być skrótem.",
+    /** A combination Orwell keeps for itself (Mod+K, Mod+/, Esc, Shift+Esc, 1.4.16). */
+    atalhoReservado: "Orwell używa tej kombinacji klawiszy. Wybierz inną.",
+    /** Settings, Help: the button that opens the keyboard shortcuts list (1.4.16). */
+    atalhosDeTeclado: "Skróty klawiszowe",
     atalhoRato: (botao: number): string => `Przycisk myszy ${botao}`,
     atalhoAvisoComum: "Ten klawisz wpisuje tekst. Skrót działa tylko wtedy, gdy aplikacja jest na pierwszym planie i poza polami tekstowymi.",
     atalhoAvisoEscreve: "Ten klawisz wpisuje symbol. Podczas rozmowy przestaje wpisywać znaki w innych aplikacjach.",
@@ -1968,6 +1969,11 @@ export const pl: Traducao = {
     temas: { escuro: "Ciemny", claro: "Jasny", sistema: "Systemowy", aurora: "Aurora" },
     temaNota: "Motyw systemowy dopasowuje się do ustawień urządzenia. Zmiana dotyczy tylko tego urządzenia.",
     maisTemas: "Więcej motywów w Marketplace",
+    textSize: "Rozmiar tekstu",
+    textSizes: ["Mały", "Normalny", "Duży", "Bardzo duży"],
+    textSizeHint: "Ta zmiana dotyczy tekstu tylko na tym urządzeniu.",
+    textSizeSample: "Tak wygląda wiadomość.",
+    zoomHint: (mod: string) => "W aplikacji na komputer " + mod + " i + lub - zmieniają powiększenie. " + mod + " i 0 przywraca je.",
     seasonalTouches: "Akcenty sezonowe",
     seasonalTouchesNote: "Śnieg podczas uruchamiania Orwella i gdy ktoś składa życzenia świąteczne. Do 6 stycznia.",
     instalarActualizacoes: "Zainstaluj aktualizacje",
@@ -2701,6 +2707,23 @@ export const pl: Traducao = {
     dica: (nome: string, tecla: string): string => `${nome} (${tecla})`,
   },
 
+  largar: {
+    zona: "Upuść pliki tutaj, aby dołączyć je do wiadomości.",
+  },
+
+  /*
+    The limits of a new account, said only when an action is refused (1.4.16, F21).
+    The time left is short and always rounded up, never zero.
+  */
+  limitesDaConta: {
+    minutos: (n: number): string => `${n} min`,
+    horas: (n: number): string => `${n} h`,
+    dias: (n: number): string => `${n} ${plural(n, "dzień", "dni", "dni")}`,
+    porque: "Dlaczego ten limit?",
+    consultar: "Zobacz limity",
+    pedirAmizade: "Wyślij zaproszenie do znajomych",
+  },
+
   emoji: {
     open: "Emoji",
     title: "Emoji",
@@ -2724,6 +2747,18 @@ export const pl: Traducao = {
       simbolos: "Symbole",
       bandeiras: "Flagi",
     },
+  },
+
+  /** Mod+K, "Go to" (1.4.16). Everything it searches is on this device. */
+  saltar: {
+    titulo: "Przejdź do",
+    campo: "Przejdź do pokoju, społeczności lub osoby",
+    vazio: "Nic nie pasuje.",
+    recentes: "Ostatnie",
+    tipos: { sala: "Pokój", comunidade: "Społeczność", pessoa: "Osoba" },
+    /** The community name in brackets: a proper name after "w" would need the locative case. */
+    salaEm: (sala: string, comunidade: string): string => sala + " (społeczność " + comunidade + ")",
+    ajuda: "Enter otwiera. Esc zamyka.",
   },
 
   personProfile: {
@@ -2800,11 +2835,8 @@ export const pl: Traducao = {
   },
 
   votacao: {
-    semVotoContaNova: "Możesz zagłosować dopiero 5 dni po utworzeniu konta.",
     /* The New poll sheet, in the official community only (1.4.13). */
     avisoContasNovas: "W oficjalnej społeczności konta młodsze niż 5 dni nie mogą głosować.",
-    avisoNaoPodesVotar: (quando: string): string =>
-      `W oficjalnej społeczności konta młodsze niż 5 dni nie mogą głosować. Możesz głosować za ${quando}, a ta ankieta zamknie się wcześniej.`,
     criar: "Utwórz ankietę",
     titulo: "Nowa ankieta",
     perguntaLabel: "Pytanie",
@@ -3173,6 +3205,23 @@ export const pl: Traducao = {
     ativar: "Włącz powiadomienia",
     marca: "Powiadomienia wyciszone",
   },
+  /** The keyboard shortcuts list (Mod+/) and what Esc and Shift+Esc say (1.4.16). */
+  atalhos: {
+    titulo: "Skróty klawiszowe",
+    grupos: { navegacao: "Nawigacja", mensagens: "Wiadomości", formatacao: "Formatowanie", voz: "Głos" },
+    salaAcima: "Przejdź do pokoju powyżej",
+    salaAbaixo: "Przejdź do pokoju poniżej",
+    saltar: "Przejdź do pokoju, społeczności lub osoby",
+    marcarSala: "Oznacz pokój jako przeczytany",
+    marcarComunidade: "Oznacz społeczność jako przeczytaną",
+    estaLista: "Pokaż tę listę",
+    editarUltima: "Edytuj swoją ostatnią wiadomość (gdy pole tekstowe jest puste)",
+    responder: "Odpowiedz na wiadomość, która ma fokus",
+    enviar: "Wyślij wiadomość",
+    novaLinha: "Zacznij nową linię",
+    lida: "Pokój oznaczony jako przeczytany.",
+    comunidadeLida: "Społeczność oznaczona jako przeczytana.",
+  },
   respostas: {
     responder: "Odpowiedz",
     aResponderA: "Odpowiedź dla",
@@ -3187,6 +3236,15 @@ export const pl: Traducao = {
     apagada: "Oryginalna wiadomość została usunięta.",
     ausente: "Oryginalna wiadomość nie jest przechowywana na tym urządzeniu.",
     porCarregar: "Załaduj oryginalną wiadomość",
+  },
+  leitorDeEcra: {
+    lista: (sala: string) => "Wiadomości w " + sala,
+    linha: (quem: string, texto: string) => quem + ": " + texto,
+    imagem: "obraz",
+    ficheiro: "plik",
+    votacao: "ankieta",
+    spoiler: "ukryty tekst",
+    muitas: (n: number) => n + " " + plural(n, "nowa wiadomość", "nowe wiadomości", "nowych wiadomości"),
   },
   etiquetas: {
     cargo: "rola",
@@ -3261,16 +3319,18 @@ export const pl: Traducao = {
       me: "Napisz czynność w trzeciej osobie. Wyświetla się kursywą.",
       away: "Ustaw własny status. Bez tekstu polecenie go usuwa.",
       estado: "Ustaw własny status. Bez tekstu polecenie go usuwa.",
-      nick: "Zmień swoją nazwę. Pojawi się w kolejnej wersji.",
-      topic: "Zmień temat społeczności. Pojawi się w kolejnej wersji.",
-      kick: "Usuń osobę ze społeczności. Pojawi się w kolejnej wersji.",
+      nick: "Zmień swój pseudonim w tej społeczności. Bez tekstu polecenie go usuwa.",
+      topic: "Zmień temat tej społeczności.",
+      kick: "Usuń osobę z tej społeczności.",
     },
     meVazio: "Po /me napisz, co robisz.",
     estadoPosto: "Własny status został ustawiony.",
     estadoApagado: "Własny status został usunięty.",
     estadoLongo: (max: number): string => `Własny status może mieć maksymalnie ${max} znaków.`,
     estadoIndisponivel: "Nie możesz tu zmienić własnego statusu. Zrobisz to w profilu konta.",
-    naProximaVersao: (comando: string): string => `${comando} pojawi się w kolejnej wersji. Wiadomość nie została wysłana.`,
+    topicVazio: "Po /topic napisz temat.",
+    topicPosto: "Temat został zmieniony.",
+    kickVazio: "Po /kick napisz nazwę osoby.",
   },
   saiuDeBeta: {
     titulo: "Orwell wyszedł z bety.",
@@ -3465,6 +3525,14 @@ export const pl: Traducao = {
     /* What a member who does not manage the community sees (1.4.11, T62). */
     publicNotice: "Ta społeczność jest publiczna w Odkrywaj.",
     publicBell: (comunidade: string): string => `Społeczność ${comunidade} jest teraz publiczna w Odkrywaj. Każdy, kto ma link, widzi, kim są członkowie.`,
+    /* The left column (1.4.16, P20). See `en.ts`. */
+    columnLabel: "Sekcje Odkrywaj",
+    sortTitle: "Sortuj",
+    yoursTitle: "Twoje publiczne społeczności",
+    yoursChip: "Twoje",
+    yoursEmptyTitle: "Nie masz publicznych społeczności",
+    yoursEmptyBody: "Otwórz Właściwości społeczności i wybierz Pokazuj tę społeczność w Odkrywaj.",
+    yoursManage: (nome: string): string => `Otwórz Właściwości: ${nome}`,
   },
 
   marketplace: {
@@ -3673,7 +3741,47 @@ export const errosPl: Record<string, FraseDeErro> = {
   "the account password is missing": "Wpisz hasło konta, aby dokończyć.",
   "sync this device before you change the password": "Zsynchronizuj to urządzenie przed zmianą hasła",
   "the system did not confirm that it is you": "System nie potwierdził twojej tożsamości. Spróbuj ponownie.",
+  "could not load this screen": "Ten ekran się nie wczytał. Odśwież Orwell.",
+  "you cannot see this post": "Nie masz dostępu do tego postu. Widzą go tylko znajomi autora.",
   "the app screen stopped working": "Ekran aplikacji przestał działać. Twoje wiadomości są bezpieczne. Odśwież, aby kontynuować. Jeśli trwała synchronizacja, wznowi się po odświeżeniu.",
+  "a folder cannot be attached": "Nie możesz dołączyć folderu. Wybierz pliki.",
+  "no member has that name": "Nikt w tej społeczności nie ma tej nazwy.",
+  "more than one member has that name": "Tę nazwę ma więcej niż jedna osoba. Wpisz @ i wybierz osobę.",
+  "you cannot use this command": "Nie masz uprawnień do użycia tego polecenia.",
+  "this command needs a community": "To polecenie działa tylko w społeczności.",
+  // The new-account refusals (1.4.16, F21): the founder's approved texts. The detail carries `tempo` (and `segundos`).
+  "a new account sends one message every few seconds here": (d) => {
+    if (!(typeof d["tempo"] === "string" && typeof d["segundos"] === "number")) return "Twoje konto jest nowe. Przez kilka dni niektóre funkcje są ograniczone."
+    const x = d["tempo"] as string
+    const s = d["segundos"] as number
+    return `Nowe konta mogą wysyłać jedną wiadomość co ${s} ${plural(s, "sekundę", "sekundy", "sekund")}. Ten limit kończy się za ${x}.`
+  },
+  "a new account shares images, files and gifs here later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Twoje konto jest nowe. Przez kilka dni niektóre funkcje są ograniczone."
+    const x = d["tempo"] as string
+    return `Obrazy, pliki i GIF-y udostępnisz w tej społeczności za ${x}.`
+  },
+  "a new account sends links as text here for now": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Twoje konto jest nowe. Przez kilka dni niektóre funkcje są ograniczone."
+    const x = d["tempo"] as string
+    return `Podgląd linków będzie dostępny za ${x}. Do tego czasu linki będą widoczne jako tekst.`
+  },
+  "a new account creates communities later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Twoje konto jest nowe. Przez kilka dni niektóre funkcje są ograniczone."
+    const x = d["tempo"] as string
+    return `Nowe społeczności utworzysz za ${x}.`
+  },
+  "a new account creates rooms later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Twoje konto jest nowe. Przez kilka dni niektóre funkcje są ograniczone."
+    const x = d["tempo"] as string
+    return `Nowe pokoje utworzysz za ${x}.`
+  },
+  "a new account votes in polls later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "Twoje konto jest nowe. Przez kilka dni niektóre funkcje są ograniczone."
+    const x = d["tempo"] as string
+    return `W ankietach zagłosujesz za ${x}.`
+  },
+  "a new account starts a private conversation with a friend request": "Aby rozpocząć prywatną rozmowę, najpierw wyślij zaproszenie do znajomych.",
   "there is no such account on this device": "Tego konta nie ma już na tym urządzeniu.",
   "could not reach the homeserver": "Nie udało się połączyć z serwerem.",
   "the server did not take the log": "Serwer nie przyjął dziennika zdarzeń. Skopiuj go i wklej do zgłoszenia.",

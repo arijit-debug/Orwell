@@ -3,7 +3,7 @@ import type { Activity } from "../bridge.js"
 import { ATALHOS_POR_OMISSAO, lerMapaDeAtalhos, type MapaDeAtalhos } from "../lib/atalhosDeVoz.js"
 import { alternarSilencio, lerSilenciados } from "../lib/silenciados.js"
 import { temAnfitriaoDeAvisos } from "../lib/notifications.js"
-import { PREFS_KEY, TEMA_POR_OMISSAO, temaValido, type Tema } from "../tema-cedo.js"
+import { PREFS_KEY, TAMANHO_POR_OMISSAO, tamanhoValido, TEMA_POR_OMISSAO, temaValido, type TamanhoDoTexto, type Tema } from "../tema-cedo.js"
 
 /**
  * Appearance preferences, persisted locally.
@@ -54,7 +54,7 @@ export type Density = "confortavel" | "compacta"
 
 // The theme type and its tolerant read live in `tema-cedo.ts`, which imports
 // nothing so the web can run it before the first frame. See `Tema` there.
-export { aplicarTemaCedo, TEMAS, type Tema } from "../tema-cedo.js"
+export { aplicarTemaCedo, TAMANHOS_DO_TEXTO, TEMAS, type TamanhoDoTexto, type Tema } from "../tema-cedo.js"
 
 export interface Prefs {
   /** The activity chosen for this device. Read before the first connect, so
@@ -64,6 +64,8 @@ export interface Prefs {
   density: Density
   /** The colour theme of this device. See `Tema`. */
   tema: Tema
+  /** The text size of this device, 0 to 3, Normal (1) by default (1.4.16). See `TamanhoDoTexto`. */
+  tamanhoDoTexto: TamanhoDoTexto
   /**
    * System alerts. ON by default (the requirement:
    * "notifications on by default at 100 percent"). On the browser they only
@@ -376,6 +378,7 @@ export const DEFAULT_PREFS: Prefs = {
   accent: 4,
   density: "confortavel",
   tema: TEMA_POR_OMISSAO,
+  tamanhoDoTexto: TAMANHO_POR_OMISSAO,
   notifications: true,
   avisosDaAppRevistos: false,
   notifyPreview: true,
@@ -569,6 +572,7 @@ export function readPrefs(storage: Pick<Storage, "getItem"> = localStorage): Pre
       accent,
       density,
       tema: temaValido(parsed?.tema),
+      tamanhoDoTexto: tamanhoValido(parsed?.tamanhoDoTexto),
       // On by factory default; on the desktop app, on once after review
       // (see `avisosDaAppRevistos`). After that, only an explicit `false` turns them off.
       notifications:
@@ -748,6 +752,7 @@ export function applyPrefs(prefs: Prefs): void {
   // clear it, for a page that still carries it from before.
   for (const nome of ["--acento", "--accent", "--accent-deep"]) document.documentElement.style.removeProperty(nome)
   document.documentElement.dataset.theme = prefs.tema
+  document.documentElement.dataset.texto = String(prefs.tamanhoDoTexto)
   document.documentElement.dataset.density = DEFAULT_PREFS.density
   // The mirror of the camera itself is CSS (`[data-espelho]` in `screens.css`):
   // only the screen of the person viewing themselves changes, and the video that
@@ -775,6 +780,7 @@ export type PreferenciaDaFase4 =
   | "reaccoesRapidas"
   | "tomDePele"
   | "tema"
+  | "tamanhoDoTexto"
 
 export function usePrefs(): {
   prefs: Prefs

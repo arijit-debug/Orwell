@@ -105,7 +105,7 @@ async function semear() {
   await ana.page.locator(".channel-name", { hasText: CANAL }).first().waitFor({ timeout: 30_000 })
   if (!(await convidar(ana.page, CANAL, bruno.addr)) || !(await aceitarConvite(bruno.page, CANAL))) throw new Error("Bruno did not join")
 
-  const caixa = (p) => p.locator('textarea[placeholder="Escreve uma mensagem"], textarea[placeholder="Escreve uma mensagem"]').first()
+  const caixa = (p) => p.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"]), textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
   await ana.page.locator(".room-tree .room-name").first().click()
   await caixa(ana.page).waitFor({ timeout: 30_000 })
   const dizer = async (p, texto) => {

@@ -41,11 +41,11 @@ describe("os atalhos de teclado", () => {
     expect(accaoDe({ key: "ArrowUp", ctrlKey: true })).toBeNull()
   })
 
-  it("o Escape não é nosso: quem o trata são os modais e o menu", () => {
-    // Each of them knows what to close, and Modal even tells accidental exit from
-    // deliberate so it does not throw away an edit in progress. A global shortcut
-    // on top of that would compete with them and add nothing.
-    expect(accaoDe({ key: "Escape" })).toBeNull()
+  it("Escape marks the room as read (1.4.16), but only after every other listener", () => {
+    // Modals, menus and the text box still close first: they take the key
+    // (`preventDefault`), and an Esc taken marks nothing. See `App.escLido.test.tsx`.
+    expect(accaoDe({ key: "Escape" })).toBe("marcarSalaLida")
+    expect(accaoDe({ key: "Escape", shiftKey: true })).toBe("marcarComunidadeLida")
   })
 
   it("sabe quando alguém está a escrever", () => {

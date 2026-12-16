@@ -82,6 +82,11 @@ describe("ChannelSidebar como gaveta (ecrãs estreitos)", () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it("open, Escape is taken by the drawer, so it does not also mark the room as read", () => {
+    render(sidebar({ open: true, onClose: () => {} }))
+    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false)
+  })
+
   it("aberta, o foco entra na gaveta", () => {
     const { container, rerender } = render(sidebar({ open: false }))
     rerender(sidebar({ open: true }))

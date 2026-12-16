@@ -139,26 +139,43 @@ describe("LinkAttach — um vídeo do YouTube não espera por botão nenhum", ()
   })
 })
 
-describe("LinkAttach — o resto dos links continua a esperar pelo clique", () => {
-  it("um endereço que não é do YouTube não manda buscar nada sozinho", async () => {
-    // The automatic is for a known and fixed target, YouTube's oEmbed and
-    // thumbnail. For any other site, writing the address would make the host hit
-    // it before there is a message, and even if the sentence is deleted after. There
-    // the tap is still consent.
-    render(<Harness url="https://exemplo.pt/artigo" />)
-    expect(screen.getByText(strings.chat.linkPreviewAsk)).toBeTruthy()
-
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-    expect(hostPreview).not.toHaveBeenCalled()
+describe("LinkAttach: every link enters on its own (1.4.16, F14)", () => {
+  it("a generic link gets its card with no tap, once, after the last key", async () => {
+    hostPreview.mockResolvedValue({ title: "Um artigo", image: PNG })
+    const mudancas: (LinkCard | null)[] = []
+    render(<Harness url="https://exemplo.pt/artigo" registo={(c) => mudancas.push(c)} />)
+    // The cold card is born at once: the domain and the address, never an empty box.
+    expect(mudancas[0]).toEqual({ url: "https://exemplo.pt/artigo", kind: "link" })
+    expect(screen.queryByText(strings.chat.linkPreviewAsk)).toBeNull()
+    await waitFor(() => expect(screen.getByText("Um artigo")).toBeTruthy(), { timeout: 3000 })
+    expect(hostPreview).toHaveBeenCalledTimes(1)
+    expect(hostPreview).toHaveBeenCalledWith("https://exemplo.pt/artigo")
+    const ultimo = mudancas[mudancas.length - 1]
+    expect(ultimo?.title).toBe("Um artigo")
+    expect(String(ultimo?.thumbnail)).toMatch(/^data:image\//)
   })
 
-  it("um domínio que só se parece com o YouTube não conta como YouTube", async () => {
-    // The address decides, and comparison is by equality: `youtube.com`
-    // is contained in `youtube.com.exemplo.pt`.
-    render(<Harness url="https://youtube.com.exemplo.pt/watch?v=aqz-KE-bpKQ" />)
-    expect(screen.getByText(strings.chat.linkPreviewAsk)).toBeTruthy()
+  it("a page with no image keeps the title and the domain", async () => {
+    hostPreview.mockResolvedValue({ title: "Só texto" })
+    const { container } = render(<Harness url="https://exemplo.pt/texto" />)
+    await waitFor(() => expect(screen.getByText("Só texto")).toBeTruthy(), { timeout: 3000 })
+    expect(container.querySelector(".link-site")?.textContent).toContain("exemplo.pt")
+    expect(container.querySelector(".link-thumb")).toBeNull()
+  })
 
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-    expect(hostPreview).not.toHaveBeenCalled()
+  it("a page that refuses leaves the card with the domain, and a second try by hand", async () => {
+    const { container } = render(<Harness url="https://bloqueia.pt/" />)
+    await waitFor(() => expect(hostPreview).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    await waitFor(() => expect(screen.getByText(strings.chat.linkPreviewAsk)).toBeTruthy())
+    expect(container.querySelector(".link-site")?.textContent).toContain("bloqueia.pt")
+    // The automatic try says nothing: it does not interrupt the writer.
+    expect(screen.queryByText(strings.linkCard.fetchFailed)).toBeNull()
+  })
+
+  it("a domain that only looks like YouTube is a plain link, not a video", async () => {
+    const mudancas: (LinkCard | null)[] = []
+    render(<Harness url="https://youtube.com.exemplo.pt/watch?v=aqz-KE-bpKQ" registo={(c) => mudancas.push(c)} />)
+    expect(mudancas[0]?.kind).toBe("link")
+    await waitFor(() => expect(hostPreview).toHaveBeenCalledWith("https://youtube.com.exemplo.pt/watch?v=aqz-KE-bpKQ"), { timeout: 3000 })
   })
 })

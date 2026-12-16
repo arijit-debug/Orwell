@@ -1,4 +1,4 @@
-import { RICH_TEXTO_MAX } from "@enclave/protocol"
+import { RICH_TEXTO_MAX, youtubeIdOf } from "@enclave/protocol"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { LinhaDoEstado } from "../../components/LinhaDoEstado.js"
 import { copiarTexto } from "../../lib/copiar.js"
@@ -21,7 +21,7 @@ import { Lightbox } from "../../components/Lightbox.js"
 import { Modal } from "../../components/Modal.js"
 import { useToast } from "../../components/Toast.js"
 import { useConfirmar } from "../../hooks/useConfirmar.js"
-import { CropIcon, ImageIcon, LinkIcon, LockIcon, PaperclipIcon } from "../../icons.js"
+import { CropIcon, ImageIcon, LinkIcon, PaperclipIcon } from "../../icons.js"
 import { colarImagens } from "../../lib/colar.js"
 import { extensaoDe, formatarBytes, lerComoDataUrl, nomeSeguro } from "../../lib/ficheiros.js"
 import { dataUrlParaBlob, podeEnquadrar } from "../../lib/enquadrar.js"
@@ -34,11 +34,16 @@ import {
 } from "../../lib/images.js"
 import { ACEITA_VIDEO, formatarDuracao, lerVideo } from "../../lib/videos.js"
 import { VideoIcon } from "../../components/VideoDaPublicacao.js"
-import { extractTags, filterByTag } from "../../lib/format.js"
+import { extractTags, filterByTag, serverOf } from "../../lib/format.js"
+import { ligacaoDaPublicacao } from "../../lib/ligacaoDaPublicacao.js"
+import { itensDoMenuDaPublicacao } from "../../lib/menuDaPublicacao.js"
+import { CampoDoTitulo } from "./CampoDoTitulo.js"
 import { strings, traduzirErro } from "../../strings.js"
 import { ContextMenu } from "../overlays/ContextMenu.js"
 import { engagementOf } from "./engagement.js"
 import { LinkDraft } from "./LinkDraft.js"
+import { normaliseUrl } from "./fetchPreview.js"
+import { primeiroEndereco } from "../../components/RichText.js"
 import { apurar, fechosDe, votacaoDe, votosDe, type Apuramento } from "../../lib/votacoes.js"
 import { usePostActions } from "./usePostActions.js"
 import { FeedLista } from "./FeedLista.js"
@@ -239,6 +244,52 @@ export function Social({
   const docDoRascunho = useMemo(() => draft.rich ?? docDeTexto(caption), [draft.rich, caption])
   const longoDemais = caracteres(docDoRascunho) > RICH_TEXTO_MAX
   const draftTags = extractTags(caption)
+
+  /**
+   * The caption's link gets its card on its own (1.4.16, F14), as in the chat box.
+   *
+   * The first address in the caption becomes a link card in the draft, and
+   * `LinkDraft` fetches it 700 ms after the last key, through the host. The
+   * rule is the chat's: the writer fetches once, the card travels inside the
+   * post, the reader never talks to the site. Publish before the fetch ends
+   * sends the cold card with the address.
+   *
+   * One card follows the caption: as the address is typed, or changed, that
+   * same card takes the new address (one card, one fetch, not one per letter).
+   * The "x" takes it off and it stays off for that address. An edit changes
+   * only the caption of a post that is out, so it makes no card.
+   */
+  const mesmoEndereco = (link: LinkCard, url: string): boolean => normaliseUrl(link.url) === normaliseUrl(url)
+  const enderecoDaLegenda = useMemo(() => (editing ? null : primeiroEndereco(caption)), [caption, editing])
+  /** The caption address whose card the person took off. */
+  const [semCartao, setSemCartao] = useState<string | null>(null)
+  /** The address of the card this box put in from the caption, while it is there. */
+  const cartaoDaLegenda = useRef<string | null>(null)
+  useEffect(() => {
+    const alvo = enderecoDaLegenda !== null && enderecoDaLegenda !== semCartao ? enderecoDaLegenda : null
+    const anterior = cartaoDaLegenda.current
+    if (alvo === anterior) return
+    const cartao = (url: string): LinkCard => ({ url, kind: youtubeIdOf(url) ? "video" : "link" })
+    const indice = anterior === null ? -1 : links.findIndex((link) => mesmoEndereco(link, anterior))
+    if (alvo !== null && links.some((link) => mesmoEndereco(link, alvo))) {
+      // Already there, put in by hand or before a remount: the caption adopts it.
+      cartaoDaLegenda.current = alvo
+      if (indice >= 0 && !mesmoEndereco(links[indice]!, alvo)) onDraft({ links: links.filter((_, i) => i !== indice) })
+      return
+    }
+    if (indice >= 0) {
+      cartaoDaLegenda.current = alvo
+      onDraft({ links: alvo === null ? links.filter((_, i) => i !== indice) : links.map((link, i) => (i === indice ? cartao(alvo) : link)) })
+      return
+    }
+    if (alvo === null || links.length >= 4) {
+      cartaoDaLegenda.current = null
+      return
+    }
+    cartaoDaLegenda.current = alvo
+    onDraft({ links: [...links, cartao(alvo)] })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enderecoDaLegenda, semCartao])
   const shown = filterByTag(feed, activeTag)
   const engagement = useMemo(() => engagementOf(messages, me), [messages, me])
 
@@ -736,19 +787,10 @@ export function Social({
               </Button>
             </div>
           )}
-          {/* Optional, so it doesn't take the caption's place: whoever doesn't name it
-              sees the post called by its first words. Editing only touches the
-              caption, and this field disappears from view. */}
-          {!editing && (
-            <input
-              className="post-title-input"
-              value={draft.title ?? ""}
-              placeholder={strings.social.titlePlaceholder}
-              maxLength={120}
-              autoComplete="off"
-              onChange={(event) => onDraft({ title: event.target.value })}
-            />
-          )}
+          {/* The title (1.4.16, F20): the same field in every post composer. Without a title,
+              no title shows anywhere. Editing only touches the caption: the field hides until
+              the edit carries a title (1.4.17). */}
+          {!editing && <CampoDoTitulo valor={draft.title ?? ""} onValor={(title) => onDraft({ title })} />}
           <EditorRico
             editorRef={captionRef}
             doc={docDoRascunho}
@@ -894,7 +936,13 @@ export function Social({
               key={index}
               link={link}
               onChange={(next) => onDraft({ links: links.map((item, i) => (i === index ? next : item)) })}
-              onRemove={() => onDraft({ links: links.filter((_, i) => i !== index) })}
+              onRemove={() => {
+                if (cartaoDaLegenda.current !== null && mesmoEndereco(link, cartaoDaLegenda.current)) {
+                  cartaoDaLegenda.current = null
+                  setSemCartao(enderecoDaLegenda)
+                }
+                onDraft({ links: links.filter((_, i) => i !== index) })
+              }}
             />
           ))}
 
@@ -1002,10 +1050,6 @@ export function Social({
       <ConnectionBanner state={connection} detail={connectionDetail} />
       <header className="topbar feed-topo">
         <h1>{strings.social.title}</h1>
-        <span className="sealed" title={strings.social.sealedTitle}>
-          <LockIcon size={13} />
-          {strings.social.sealed}
-        </span>
         {!telemovel && <SeletorDeVista vista={vista} onVista={escolherVista} />}
         {compacto && (
           <Button variant="primary" className="feed-nova" onClick={() => captionRef.current?.focus()}>
@@ -1087,35 +1131,18 @@ export function Social({
         <ContextMenu
           at={postMenu.at}
           onClose={() => setPostMenu(null)}
-          items={[
-            /* The message order: Copy text ‖ Edit · Delete. */
-            ...((postMenu.post.payload.caption ?? "") !== ""
-              ? [
-                  {
-                    label: strings.chat.copyText,
-                    onSelect: () => {
-                      void copiarTexto(postMenu.post.payload.caption ?? "")
-                        .then(() => toast(strings.chat.textCopied))
-                        .catch(() => toast(strings.common.copyFailed, "error"))
-                    },
-                  },
-                ]
-              : []),
+          /* One menu for the profile, the feed and a feed room (1.4.16, F16): Copy link, Copy text ‖ Edit · Delete. */
+          items={itensDoMenuDaPublicacao(postMenu.post, {
+            ligacao:
+              me !== null && postMenu.post.payload.id
+                ? ligacaoDaPublicacao(serverOf(me), me, { autor: postMenu.post.sender, id: postMenu.post.payload.id })
+                : null,
+            copiar: copiarTexto,
+            avisar: toast,
             ...(postMenu.post.sender === me
-              ? [
-                  {
-                    label: strings.social.edit,
-                    separatorBefore: (postMenu.post.payload.caption ?? "") !== "",
-                    onSelect: () => startEdit(postMenu.post),
-                  },
-                  {
-                    label: strings.social.deletePost,
-                    destructive: true,
-                    onSelect: () => deletePost(postMenu.post),
-                  },
-                ]
-              : []),
-          ]}
+              ? { onEditar: () => startEdit(postMenu.post), onApagar: () => deletePost(postMenu.post) }
+              : {}),
+          })}
         />
       )}
 

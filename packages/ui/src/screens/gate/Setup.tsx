@@ -4,7 +4,6 @@ import { nomeValido, parseInviteLink, parseShortInviteLink } from "@enclave/clie
 import { useBridge } from "../../App.js"
 import { Button } from "../../components/Button.js"
 import { CampoDeNome } from "../../components/CampoDeNome.js"
-import { GuardarFicheiroDaConta } from "../../components/FicheiroDaConta.js"
 import { Field } from "../../components/Field.js"
 import { TextoDeErro } from "../../components/TextoDeErro.js"
 import { strings, traduzirErro } from "../../strings.js"
@@ -14,6 +13,7 @@ import { EntrarComFicheiro } from "./EntrarComFicheiro.js"
 import { fraseDoCampo } from "./fraseDoCampo.js"
 import { lerIntencao } from "./outraEntrada.js"
 import { activeAccountId, rememberAccountName } from "../../lib/accountNames.js"
+import { marcarContaCriadaAgora } from "../../lib/contaCriadaAgora.js"
 import { EMPTY_SETUP_PROGRESS, firstIncomplete, markDone, type SetupStep } from "./setupSteps.js"
 import { reloadPage } from "../../lib/reloadPage.js"
 
@@ -24,6 +24,9 @@ const VAULT_EXISTS = "__vault_exists__"
 export function eLigacaoDeConvite(texto: string): boolean {
   return parseInviteLink(texto) !== null || parseShortInviteLink(texto) !== null
 }
+
+/** The refusal of a proof of work that was stale or already used: asked again once, with no error (1.4.16 F10b). */
+const PROVA_RECUSADA = "the account check did not pass"
 
 /** The errors of a refused new account that a code can fix: the code field then opens, with the error under it. See `Session.connect`. */
 const ERROS_QUE_PEDEM_CONVITE = new Set([
@@ -102,9 +105,15 @@ export type TelaDoSetup = "entrada" | "criar" | "ficheiro" | "versao-antiga"
  *
  * "Bem-vindo ao Orwell" and three ways in: create an account, the account
  * file, another device. Creating asks for the name and the password in one
- * screen; the profile picture is in the profile, later. Then "Guarda o ficheiro
- * da conta", which can wait: the banner inside the app stays until there is a
- * file or a second device.
+ * screen; the profile picture is in the profile, later. Since 1.4.16 (F10a)
+ * there is one password field, with a button that shows it, and no account-file
+ * step: the banner inside the app asks for the file after the first message
+ * (`lib/contaCriadaAgora.ts`).
+ *
+ * A page opened with an invite starts on the create screen (`telaInicial`
+ * "criar", decided in `App`), with "I already have an account" for the three
+ * ways in. A community invite also shows a ticked box: with it ticked the new
+ * account joins with no second question (`onDone` gets the choice).
  *
  * Before the vault exists, the server is asked who may create an account
  * (1.3.25) and whether it takes this version: a closed server says so in words,
@@ -119,7 +128,8 @@ export function Setup({
   conviteInicial = "",
   vemDeConviteParaOrwell = false,
 }: {
-  onDone: (address: string) => void
+  /** The account is in. `escolha` only when the page came with a community invite (`conviteInicial`). */
+  onDone: (address: string, escolha?: { entrarNoConvite: boolean }) => void
   onUnlockInstead: () => void
   /** "Entrar com outro aparelho". Missing on a host that cannot pair. */
   onJoinInstead?: () => void
@@ -147,7 +157,8 @@ export function Setup({
   const termosDoOrwell = eOServidorDeOmissao(server)
   const [name, setName] = useState("")
   const [passphrase, setPassphrase] = useState("")
-  const [confirm, setConfirm] = useState("")
+  /** The one password field, shown as text while this is on (1.4.16 F10a). */
+  const [verFrase, setVerFrase] = useState(false)
   const [entrarNoCanalOficial, setEntrarNoCanalOficial] = useState(() => entrarNoCanalOficialAoComecar(vemDeConviteParaOrwell))
   const [vaultExists, setVaultExists] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -160,14 +171,20 @@ export function Setup({
   const [aSondar, setASondar] = useState(false)
   /** The registration invite code, or an invite link (1.3.26). Sent at the first connection only. */
   const [convite, setConvite] = useState(conviteInicial)
-  /** The code field, open: the server wants a code, the person asked for it, or the page came with an invite. */
-  const [comConvite, setComConvite] = useState(conviteInicial.trim() !== "")
+  /** The page came with a community invite: the sentence and the box show (1.4.16 F10a). */
+  const conviteNaPagina = conviteInicial.trim() !== ""
+  /** "Join the community of this invite", ticked at the start. */
+  const [entrarNoConvite, setEntrarNoConvite] = useState(true)
+  /**
+   * The code field, open: the server wants a code or the person asked for it.
+   * An invite on the page no longer opens it (1.4.16 F10a): `App` already gives
+   * the waiting invite to the session (`definirConviteDeComunidade`), so the
+   * form keeps two fields. The field keeps the link, if the person opens it.
+   */
+  const [comConvite, setComConvite] = useState(false)
   const [erroDoConvite, setErroDoConvite] = useState<string | null>(null)
   /** The proof of work of the new account, 0 to 1, while it runs (1.3.26). `null` otherwise. */
   const [aPreparar, setAPreparar] = useState<number | null>(null)
-  /** The address of the account just created: the account-file step shows. */
-  const [criada, setCriada] = useState<string | null>(null)
-
   // Refs, not state: the run spans awaits and StrictMode double-invokes
   // effects, so progress must be immune to re-renders and re-mount races.
   const progress = useRef(EMPTY_SETUP_PROGRESS)
@@ -184,6 +201,28 @@ export function Setup({
   const campoDoConvite = useRef<HTMLInputElement | null>(null)
   /** "Criar conta" was pressed and waits for the probe: a second press does nothing. */
   const aEnviar = useRef(false)
+  /**
+   * The proof of work started when the create screen opened (1.4.16 F10b), for
+   * one server. `null`: none running, or it was dropped (another server) or
+   * spent (a connection used it).
+   */
+  const provaCedo = useRef<{ servidor: string; pronta: Promise<boolean>; fraccao: number } | null>(null)
+  /** The early proof "Criar conta" waits for: its progress shows on the button. */
+  const provaEmEspera = useRef<{ fraccao: number } | null>(null)
+  /** A refused proof was solved again once in this run. A second refusal shows the error. */
+  const provaRepetida = useRef(false)
+
+  /** Start the proof for `servidor`, unless it already runs for it. A host without the method does nothing. */
+  const comecarProvaCedo = (servidor: string): void => {
+    const preparar = bridge.session.prepararContaNovaCedo
+    if (!preparar || provaCedo.current?.servidor === servidor) return
+    const estado = { servidor, pronta: Promise.resolve(false), fraccao: 0 }
+    estado.pronta = preparar(servidor, (fraccao) => {
+      estado.fraccao = fraccao
+      if (provaEmEspera.current === estado) setAPreparar(fraccao)
+    }).catch(() => false)
+    provaCedo.current = estado
+  }
 
   useEffect(() => {
     void bridge.vault
@@ -213,6 +252,8 @@ export function Setup({
       setASondar(false)
       setRegisto(modo)
       if (modo === "convite") setComConvite(true)
+      // The server answered and takes new accounts: the proof of work starts now, not at the button (1.4.16 F10b).
+      if (modo === "aberto" || modo === "convite") comecarProvaCedo(servidor)
       // Said as soon as it is known, before anything is typed for nothing.
       if (modo === "versao-antiga") setTela("versao-antiga")
     })
@@ -269,8 +310,22 @@ export function Setup({
         const codigo = comConvite ? convite.trim() : ""
         if (eLigacaoDeConvite(codigo)) await bridge.session.definirConviteDeComunidade?.(codigo)
         else await bridge.session.definirConviteDeRegisto?.(codigo === "" ? null : codigo)
+        // The proof started early, for this server (1.4.16 F10b): wait for it, with its progress on the button.
+        const cedo = provaCedo.current
+        let pronta = false
+        if (cedo && cedo.servidor === serverRef.current) {
+          provaCedo.current = null
+          provaEmEspera.current = cedo
+          setAPreparar(cedo.fraccao)
+          try {
+            pronta = await cedo.pronta
+          } finally {
+            provaEmEspera.current = null
+            setAPreparar(null)
+          }
+        }
         // The proof of work of a new account (1.3.26), off the main thread, with the progress on the button.
-        if (bridge.session.prepararContaNova) {
+        if (!pronta && bridge.session.prepararContaNova) {
           setAPreparar(0)
           try {
             await bridge.session.prepararContaNova((fraccao) => setAPreparar(fraccao))
@@ -291,12 +346,18 @@ export function Setup({
   const run = async (): Promise<void> => {
     setError(null)
     setErroDoConvite(null)
+    provaRepetida.current = false
     let step = firstIncomplete(progress.current)
     while (step) {
       setBusyStep(step)
       try {
         await performStep(step)
       } catch (caught) {
+        // A stale or used proof (1.4.16 F10b): a new challenge, solved, and one more try, with nothing on screen.
+        if (step === "ligacao" && (caught as Error).message === PROVA_RECUSADA && !provaRepetida.current) {
+          provaRepetida.current = true
+          continue
+        }
         setBusyStep(null)
         if ((caught as Error).message === VAULT_EXISTS) {
           setVaultExists(true)
@@ -320,7 +381,12 @@ export function Setup({
     setBusyStep(null)
     // The name for "Olá, <name>" at the next sign-in, at once (`lib/accountNames.ts`).
     rememberAccountName(await activeAccountId(bridge), name.trim())
-    if (addressRef.current) setCriada(addressRef.current)
+    const address = addressRef.current
+    if (!address) return
+    // The file banner waits for this account's first message (1.4.16 F10a).
+    await marcarContaCriadaAgora(address)
+    if (conviteNaPagina) onDone(address, { entrarNoConvite })
+    else onDone(address)
   }
 
   const submeter = (formulario: HTMLFormElement | null): void => {
@@ -331,15 +397,9 @@ export function Setup({
     if (!progress.current.cofre) {
       if (!nomeValido(name)) return
       const frase = fraseDoCampo(formulario, "new-password", passphrase)
-      const confirmacao = fraseDoCampo(formulario, "confirm-password", confirm)
       if (frase !== passphrase) setPassphrase(frase)
-      if (confirmacao !== confirm) setConfirm(confirmacao)
       if (frase.length < MINIMO_DA_PALAVRA_PASSE) {
         setPassError(strings.entrada.curta)
-        return
-      }
-      if (frase !== confirmacao) {
-        setPassError(strings.entrada.diferentes)
         return
       }
       setPassError(null)
@@ -386,8 +446,6 @@ export function Setup({
     }
     void bridge.vault.destroy().catch(() => {}).then(ir)
   }
-
-  if (criada) return <GuardarFicheiroDaConta address={criada} onContinuar={() => onDone(criada)} />
 
   if (vaultExists) {
     return (
@@ -467,37 +525,38 @@ export function Setup({
           />
           {/* The same name that `Unlock` asks the manager to fill. See `CampoDeIdentidade`. */}
           <CampoDeIdentidade />
-          <Field label={strings.entrada.palavraPasse}>
-            <input
-              type="password"
-              name="new-password"
-              value={passphrase}
-              autoComplete="new-password"
+          {/* One field since 1.4.16 (F10a). The button sits outside the label, so the label's name stays "Palavra-passe". */}
+          <div className="setup-frase">
+            <Field label={strings.entrada.palavraPasse}>
+              <input
+                type={verFrase ? "text" : "password"}
+                name="new-password"
+                value={passphrase}
+                autoComplete="new-password"
+                autoCapitalize="off"
+                spellCheck={false}
+                disabled={aCriar}
+                readOnly={fixos}
+                aria-invalid={passError ? true : undefined}
+                aria-describedby="setup-minimo"
+                onChange={(event) => {
+                  setPassphrase(event.target.value)
+                  setPassError(null)
+                }}
+              />
+            </Field>
+            <button
+              type="button"
+              className="setup-ver-frase"
+              aria-pressed={verFrase}
+              aria-label={verFrase ? strings.entrada.esconderPalavraPasse : strings.entrada.mostrarPalavraPasse}
+              title={verFrase ? strings.entrada.esconderPalavraPasse : strings.entrada.mostrarPalavraPasse}
               disabled={aCriar}
-              readOnly={fixos}
-              aria-invalid={passError ? true : undefined}
-              aria-describedby="setup-minimo"
-              onChange={(event) => {
-                setPassphrase(event.target.value)
-                setPassError(null)
-              }}
-            />
-          </Field>
-          <Field label={strings.entrada.palavraPasseOutraVez}>
-            <input
-              type="password"
-              name="confirm-password"
-              value={confirm}
-              autoComplete="new-password"
-              disabled={aCriar}
-              readOnly={fixos}
-              aria-invalid={passError ? true : undefined}
-              onChange={(event) => {
-                setConfirm(event.target.value)
-                setPassError(null)
-              }}
-            />
-          </Field>
+              onClick={() => setVerFrase((ver) => !ver)}
+            >
+              <IconeDoOlho aberto={!verFrase} />
+            </button>
+          </div>
           {passError ? (
             <p className="error" role="alert">
               {passError}
@@ -536,6 +595,22 @@ export function Setup({
             <p className="error" role="alert">
               <TextoDeErro texto={erroDoConvite} />
             </p>
+          )}
+
+          {conviteNaPagina && (
+            <>
+              <p className="field-note setup-convite">{strings.entrada.conviteNaPagina}</p>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  name="entrar-no-convite"
+                  checked={entrarNoConvite}
+                  disabled={aCriar}
+                  onChange={(event) => setEntrarNoConvite(event.target.checked)}
+                />
+                {strings.entrada.entrarNoConvite}
+              </label>
+            </>
           )}
 
           {/* The common channel, as an explicit choice. Before 12/11/2026 every new account entered there. */}
@@ -577,6 +652,13 @@ export function Setup({
                 : strings.entrada.criarConta}
           </Button>
 
+          {/* Started here because of an invite (1.4.16 F10a): the three ways in are one tap away. */}
+          {telaInicial === "criar" && (
+            <button type="button" className="gate-link entrada-link entrada-link-inicio" disabled={aCriar} onClick={voltar}>
+              {strings.entrada.jaTenhoConta}
+            </button>
+          )}
+
           {/* The server, off everyone's path but in reach. Only until the account exists. */}
           {!progress.current.identidade && (
             <div className="setup-advanced">
@@ -598,12 +680,17 @@ export function Setup({
                       onChange={(event) => {
                         setServer(event.target.value)
                         setServerError(null)
-                        // Another server: what the last one said no longer holds.
+                        // Another server: what the last one said no longer holds, and its proof is dropped (1.4.16 F10b).
                         setRegisto(null)
+                        provaCedo.current = null
                       }}
                       onBlur={() => {
                         try {
-                          void sondar(parseServerName(server.trim()))
+                          const servidor = parseServerName(server.trim())
+                          // Back to a server already asked: the answer is kept, and its proof starts again if it was dropped.
+                          void sondar(servidor).then((modo) => {
+                            if (modo === "aberto" || modo === "convite") comecarProvaCedo(servidor)
+                          })
                         } catch {
                           // Said at "Criar conta".
                         }
@@ -619,5 +706,16 @@ export function Setup({
         <RodapeDaEntrada termosDoOrwell={termosDoOrwell} />
       </CartaoDoPortao>
     </div>
+  )
+}
+
+/** The eye of the password field: open to show it, struck through to hide it. */
+function IconeDoOlho({ aberto }: { aberto: boolean }): React.JSX.Element {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {!aberto && <path d="M4 4l16 16" />}
+    </svg>
   )
 }

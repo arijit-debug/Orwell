@@ -32,20 +32,42 @@ export function temaValido(valor: unknown): Tema {
 }
 
 /**
+ * The text size of this device (1.4.16, P16.3): 0 Small, 1 Normal (today's
+ * size, the default), 2 Large, 3 Very large. `tokens.css` sets the six font
+ * tokens for each step on `html[data-texto]`. A choice about this device
+ * only, like the theme: it is not sent to the account.
+ */
+export type TamanhoDoTexto = 0 | 1 | 2 | 3
+export const TAMANHOS_DO_TEXTO: readonly TamanhoDoTexto[] = [0, 1, 2, 3]
+export const TAMANHO_POR_OMISSAO: TamanhoDoTexto = 1
+
+/** Anything that is not one of the four steps reads as Normal. */
+export function tamanhoValido(valor: unknown): TamanhoDoTexto {
+  return valor === 0 || valor === 1 || valor === 2 || valor === 3 ? valor : TAMANHO_POR_OMISSAO
+}
+
+/**
  * Put the stored theme on the root before the first paint.
  *
  * The web calls it from `lingua-cedo.ts`; the desktop app at the top of the
  * renderer entry. Without it, someone on the light theme would see the dark
- * one for a frame, until `applyPrefs` runs after mount. Never throws: blocked
- * storage or junk means the default.
+ * one for a frame, until `applyPrefs` runs after mount. The text size goes on
+ * the root here too (1.4.16), so the gate already has it. Never throws:
+ * blocked storage or junk means the defaults.
  */
 export function aplicarTemaCedo(storage?: Pick<Storage, "getItem">): void {
   let tema = TEMA_POR_OMISSAO
+  let tamanho = TAMANHO_POR_OMISSAO
   try {
     const raw = (storage ?? localStorage).getItem(PREFS_KEY)
-    if (raw) tema = temaValido((JSON.parse(raw) as { tema?: unknown } | null)?.tema)
+    if (raw) {
+      const guardado = JSON.parse(raw) as { tema?: unknown; tamanhoDoTexto?: unknown } | null
+      tema = temaValido(guardado?.tema)
+      tamanho = tamanhoValido(guardado?.tamanhoDoTexto)
+    }
   } catch {
-    // Storage blocked or junk: the default theme.
+    // Storage blocked or junk: the defaults.
   }
   document.documentElement.dataset.theme = tema
+  document.documentElement.dataset.texto = String(tamanho)
 }

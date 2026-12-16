@@ -1,5 +1,84 @@
 [
   {
+    "versao": "1.4.16",
+    "nome": "Verbum",
+    "data": "2026-12-16",
+    "itens": [
+      {
+        "tipo": "nova",
+        "texto": "Explore has a left column: sort by Trending, New or Most members, and Your public communities, the public communities you manage, each with a shortcut to its settings. On a phone the column is a row of chips. The sort you pick is kept on this device."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Go to (Ctrl/Cmd+K): jump to a room, a community or a person. The search runs on this device only."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Keyboard: Esc in the text box marks the room as read, Shift+Esc marks the whole community as read, and Ctrl/Cmd+/ opens the list of keyboard shortcuts. Shift+Esc is listed only where the browser lets it reach the page (macOS and the desktop app)."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Arrow up in an empty text box edits your last message."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Drop files on a conversation to attach them to the message. They are not sent until you press Send, the same as paste."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Slash commands in a community: /nick changes your nickname there (no text removes it), /topic changes the topic, and /kick removes a person."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Text size: four steps (Small, Normal, Large, Very large) in Settings, for this device only. In the desktop app, Ctrl/Cmd and + or - change the zoom, and Ctrl/Cmd and 0 puts it back; the zoom is kept between starts."
+      },
+      {
+        "tipo": "nova",
+        "texto": "Screen readers: new messages are announced from a separate live region, at most six a minute. The message list itself is a quiet log, so older messages are not read again."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Sign-up in fewer steps: an invite opens on Create account, there is one password field with a button to show it, and the account file is asked for after your first message. A new account joins the invite's community with no second question."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Sign-up starts its proof of work when the create screen opens, so Create account usually has nothing left to wait for."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Every link in the text box gets its link card on its own, with no extra tap. The first link in a feed post's caption does the same."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Posts have one Title field in every composer, feed rooms included. A post without a title shows no title line."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Posts have one More actions menu with Copy link, in the profile, the friends feed and feed rooms. Delete post moved into this menu; there is no separate red button."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Profile and feed: no written id under the name, no Channels I founded list and no lock badges at the top."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Member list: the status has its own line below the name and the role. A long status scrolls slowly, and stops on hover and on focus."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "New accounts: the limits are said only when an action is refused, in the place where you acted, with the exact time left and Why this limit?. Nothing shows to an account that has not reached a limit."
+      },
+      {
+        "tipo": "melhoria",
+        "texto": "Explore loads on demand, so the app starts with less code. If Explore cannot load after an update, Error 910 offers Reload."
+      },
+      {
+        "tipo": "fix",
+        "texto": "At 320 px, the placeholder of the text box ends with an ellipsis when it does not fit, in every browser. Screen readers still read the whole text."
+      }
+    ]
+  },
+  {
     "versao": "1.4.15",
     "nome": "Verbum",
     "data": "2026-12-15",

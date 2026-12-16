@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from "react"
 import { useBridge } from "../App.js"
 import { marcarFicheiroTratado } from "../lib/ficheiroDaConta.js"
 import { fraseDoCampo } from "../screens/gate/fraseDoCampo.js"
-import { IconeFicheiro } from "../screens/gate/Entrada.js"
 import { strings, traduzirErro } from "../strings.js"
 import { Button } from "./Button.js"
 import { Field } from "./Field.js"
@@ -13,10 +12,11 @@ import { useToast } from "./Toast.js"
  * The account file (.enclave): with it and the password, the account opens on
  * any device, and no device leaves (21/11/2026, mock-up `Main`).
  *
- * Two places, one sentence: the step right after the account is created
- * (`GuardarFicheiroDaConta`), which can be left for later, and the sheet that
- * the banner inside the app opens (`FolhaDoFicheiroDaConta`). The banner stays
- * until a file is saved or the account has a second device. See `App.tsx`.
+ * The sheet that the banner inside the app opens (`FolhaDoFicheiroDaConta`).
+ * The banner stays until a file is saved or the account has a second device.
+ * See `App.tsx`. Until 1.4.16 there was also a step right after the account was
+ * created; since F10a the banner asks after the account's first message
+ * (`lib/contaCriadaAgora.ts`).
  *
  * The file is `exportVault`: the vault as it is on disk, locked with the
  * account's password. A vault the system keychain guards (`protection: "os"`,
@@ -184,35 +184,6 @@ function Guardar({ ficheiro }: { ficheiro: Ficheiro }): React.JSX.Element {
         {ficheiro.aPreparar ? strings.entrada.aPrepararFicheiro : strings.entrada.guardarFicheiro}
       </Button>
     </form>
-  )
-}
-
-/**
- * The step right after the account is created. Saving goes on into the app;
- * "Fazer mais tarde" goes too, and the banner inside the app stays until there
- * is a file.
- */
-export function GuardarFicheiroDaConta({ address, onContinuar }: { address: string; onContinuar: () => void }): React.JSX.Element {
-  const titulo = useId()
-  const ficheiro = useFicheiro(address, onContinuar)
-  return (
-    <div className="gate">
-      <section className="gate-card gate-entrada ficheiro-da-conta" aria-labelledby={titulo}>
-        <span className="entrada-icone" aria-hidden="true">
-          <IconeFicheiro tamanho={32} />
-        </span>
-        <h1 id={titulo} className="entrada-titulo">
-          {strings.entrada.guardarTitulo}
-        </h1>
-        <p className="gate-lead">{strings.entrada.guardarTexto}</p>
-        <div className="entrada-fundo">
-          <Guardar ficheiro={ficheiro} />
-          <button type="button" className="gate-link entrada-link" onClick={onContinuar}>
-            {strings.entrada.maisTarde}
-          </button>
-        </div>
-      </section>
-    </div>
   )
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { analisarFormatacao } from "./formatacao.js"
-import { comandosASugerir, corpoDoMe, lerComando } from "./comandosDaBarra.js"
+import { COMANDOS, comandosASugerir, corpoDoMe, lerComando, resolverPessoa } from "./comandosDaBarra.js"
 
 describe("lerComando", () => {
   it("lê o nome e o argumento, sem os espaços à volta", () => {
@@ -20,7 +20,7 @@ describe("lerComando", () => {
     expect(lerComando("//me isto é texto")).toBeNull()
   })
 
-  it("conhece os seis, incluindo os três que ainda não fazem nada", () => {
+  it("conhece os seis", () => {
     for (const nome of ["me", "away", "estado", "nick", "topic", "kick"]) {
       expect(lerComando(`/${nome} x`)?.nome).toBe(nome)
     }
@@ -64,5 +64,48 @@ describe("corpoDoMe", () => {
     const pedacos = analisarFormatacao(corpo)
     expect(pedacos).toHaveLength(1)
     expect(pedacos[0]?.tipo).toBe("enfase")
+  })
+})
+
+describe("the six commands (1.4.16, P21)", () => {
+  it("all six commands are available", () => {
+    expect(COMANDOS.map((c) => c.nome)).toEqual(["me", "away", "estado", "nick", "topic", "kick"])
+    expect(COMANDOS.every((c) => !("disponivel" in c))).toBe(true)
+  })
+})
+
+describe("resolverPessoa", () => {
+  const PESSOAS = [
+    { address: "@ines:casa.pt", name: "Inês Lopes" },
+    { address: "@rui:casa.pt", name: "Rui", alcunha: "Capitão" },
+    { address: "@ana1:casa.pt", name: "Ana" },
+    { address: "@ana2:casa.pt", name: "ana" },
+  ]
+
+  it("an exact name, folded, gives one person", () => {
+    expect(resolverPessoa("ines lopes", PESSOAS)).toEqual({ pessoa: "@ines:casa.pt" })
+    expect(resolverPessoa("@INÊS LOPES", PESSOAS)).toEqual({ pessoa: "@ines:casa.pt" })
+  })
+
+  it("a nickname counts", () => {
+    expect(resolverPessoa("capitao", PESSOAS)).toEqual({ pessoa: "@rui:casa.pt" })
+  })
+
+  it("no match", () => {
+    expect(resolverPessoa("Bruno", PESSOAS)).toEqual({ erro: "no member has that name" })
+    // Part of a name is not the name.
+    expect(resolverPessoa("Inês", PESSOAS)).toEqual({ erro: "no member has that name" })
+  })
+
+  it("two matches", () => {
+    expect(resolverPessoa("Ana", PESSOAS)).toEqual({ erro: "more than one member has that name" })
+  })
+
+  it("a picked mention wins over the text", () => {
+    expect(resolverPessoa("@Ana", PESSOAS, [{ token: "@Ana", address: "@ana2:casa.pt" }])).toEqual({ pessoa: "@ana2:casa.pt" })
+    // A pick whose token is no longer the text does not count.
+    expect(resolverPessoa("Ana", PESSOAS, [{ token: "@Rui", address: "@rui:casa.pt" }])).toEqual({
+      erro: "more than one member has that name",
+    })
   })
 })

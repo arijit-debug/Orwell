@@ -14,11 +14,16 @@ import { BarraDeFormatacao } from "./BarraDeFormatacao.js"
 import { CloseIcon, EnviarIcon, PlusIcon, SmileyIcon } from "../../icons.js"
 import { alturaDaCaixa } from "../../lib/alturaDaCaixa.js"
 import { colarImagens } from "../../lib/colar.js"
+import { avisoDaContaNova, tempoQueFalta, type AvisoDaContaNova } from "../../lib/avisoDaContaNova.js"
+import type { ContaNovaNaPonte } from "../../hooks/useContaNova.js"
+import { AvisoDeLimite } from "../../components/AvisoDeLimite.js"
+import { pastaNoArrasto, separarLargados } from "../../lib/largar.js"
 import {
   comandosASugerir,
   corpoDoMe,
   ESTADO_MAX_CARACTERES,
   lerComando,
+  resolverPessoa,
   type Comando,
   type ComandoLido,
 } from "../../lib/comandosDaBarra.js"
@@ -43,6 +48,7 @@ import { strings, translateError, traduzirErro } from "../../strings.js"
 import { ContextMenu } from "../overlays/ContextMenu.js"
 import { BuzzButton } from "./BuzzButton.js"
 import { LinkAttach } from "./LinkAttach.js"
+import { placeholderQueCabe } from "../../lib/textoQueCabe.js"
 import { VideoPreviews, withinMs } from "./videoPreviews.js"
 import { youtubeIdOf } from "@enclave/protocol"
 import { MentionPicker } from "./MentionPicker.js"
@@ -135,6 +141,9 @@ const FICHEIROS_MAX = 6
  */
 const MOSTRAR_COTOVELADA = true
 
+/** The link notice of a new account (F21, context 3) shows once per session: this page load. */
+const avisouLigacoes = { feito: false }
+
 /** A finger and no mouse: the phone's virtual keyboard. See `enviarComEnter`. */
 function comDedo(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(hover: none) and (pointer: coarse)").matches
@@ -172,9 +181,18 @@ export function Composer({
   resposta = null,
   onAlternarMencao,
   onCancelarResposta,
+  onEditarUltima,
+  entradaDeLargados,
+  onNick,
+  onTopic,
+  onKick,
+  apelidoDe,
   faixa,
   rodape,
-  avisoDeContaNova,
+  contaNova,
+  ritmoDaContaNova,
+  antesDeEnviar,
+  contextoDoLimite,
 }: {
   connection: ConnectionState
   value: string
@@ -199,12 +217,26 @@ export function Composer({
    */
   rodape?: React.ReactNode
   /**
-   * The account is in its first 24 hours and this is the common room (1.3.26):
-   * the sentence that says so, above the box, and no images, files or link
-   * cards from here. The server refuses large messages there anyway; this says
-   * why before anything is chosen. Absent: as always.
+   * The first-days window of this account, given only where its limits apply
+   * (the official community). Since 1.4.16 (F21) nothing is shown before the
+   * person acts: the box is the same as an old account's. In the first 24 hours
+   * an image, a file or a GIF is refused when the person tries to attach it, and
+   * a link goes as text, with one notice a session. See `lib/avisoDaContaNova.ts`.
    */
-  avisoDeContaNova?: string | undefined
+  contaNova?: ContaNovaNaPonte | null | undefined
+  /**
+   * The server held a message of this account here (`new-account-slow`): one every
+   * `segundos`, until `ate` (the end of the phase). The held message goes out by itself.
+   */
+  ritmoDaContaNova?: { segundos: number; ate: number } | null | undefined
+  /**
+   * A refusal before the send (F21, a private conversation of a new account with
+   * someone who is not a friend yet): the message stays in the box and the notice
+   * says why, with its action. `null`: the send goes as always.
+   */
+  antesDeEnviar?: (() => { aviso: AvisoDaContaNova; accao?: { rotulo: string; fazer: () => void } } | null) | undefined
+  /** Another place (room, conversation): a notice of the place before goes away. */
+  contextoDoLimite?: string | null | undefined
   /**
    * Who can be mentioned here, with their name already resolved.
    *
@@ -268,6 +300,29 @@ export function Composer({
   onAlternarMencao?: (() => void) | undefined
   /** The X on the bar, and Esc in the box. */
   onCancelarResposta?: (() => void) | undefined
+  /**
+   * Arrow up in the empty box (P4.1, 1.4.16): edit the last own message.
+   * `true` when it took the key (a dialog opened), `false` when there was
+   * nothing to edit and the arrow does what it always did. Absent: never asked.
+   */
+  onEditarUltima?: (() => boolean) | undefined
+  /**
+   * Files dropped on the conversation (P4.2, 1.4.16). The box puts its own
+   * entry here; the conversation screen calls it with the drop. The files go
+   * through the same doors as the buttons, with the same limits and refusals.
+   */
+  entradaDeLargados?: React.MutableRefObject<((dados: DataTransfer) => void) | null> | undefined
+  /**
+   * `/nick`, `/topic` and `/kick` (P21, 1.4.16): the host does the act. Absent
+   * (a direct conversation, a feed), the command answers with Error 914. A
+   * rejection is shown with its code, and the text stays in the box.
+   */
+  onNick?: ((texto: string) => Promise<void>) | undefined
+  onTopic?: ((texto: string) => Promise<void>) | undefined
+  /** Gets the address `/kick` resolved; the host checks the permission and opens the confirmation. */
+  onKick?: ((alvo: string) => Promise<void>) | undefined
+  /** The nickname of a person in this community, so `/kick` also finds them by it. */
+  apelidoDe?: ((address: string) => string | undefined) | undefined
 }): React.JSX.Element {
   /*
     No connection, you can still write.
@@ -337,6 +392,32 @@ export function Composer({
   /** An address whose preview the person dismissed. The link still goes through. */
   const [dispensado, setDispensado] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  /** A new account's refusal, in this box (F21). Goes away in another place. */
+  const [limite, setLimite] = useState<{
+    aviso: AvisoDaContaNova
+    accao?: { rotulo: string; fazer: () => void } | undefined
+    ligacao?: "porque" | "consultar" | undefined
+  } | null>(null)
+  useEffect(() => setLimite(null), [contextoDoLimite])
+  /** The rate notice (F21, context 1): built once per hold, so the code is logged once. */
+  const avisoDoRitmo = useMemo(
+    () =>
+      ritmoDaContaNova && ritmoDaContaNova.ate > Date.now()
+        ? avisoDaContaNova("a new account sends one message every few seconds here", {
+            segundos: ritmoDaContaNova.segundos,
+            tempo: tempoQueFalta(ritmoDaContaNova.ate - Date.now()),
+          })
+        : null,
+    [ritmoDaContaNova?.segundos, ritmoDaContaNova?.ate],
+  )
+  /** In the first day, links in the official community go as text (F21, context 3). */
+  const ligacoesComoTexto = contaNova !== null && contaNova !== undefined && Date.now() < contaNova.ate24h
+  /** Images, files and GIFs in the first day: refused when tried, with the time left (F21, context 2). */
+  const recusarAnexos = (): boolean => {
+    if (!contaNova || Date.now() >= contaNova.ate24h) return false
+    setLimite({ aviso: avisoDaContaNova("a new account shares images, files and gifs here later", { tempo: tempoQueFalta(contaNova.ate24h - Date.now()) }) })
+    return true
+  }
   /**
    * What compression did to the image, in bytes.
    *
@@ -411,6 +492,39 @@ export function Composer({
     setVariasLinhas(altura > umaLinha)
   }, [])
   useLayoutEffect(ajustarAltura, [value, ajustarAltura])
+
+  /**
+   * The placeholder, shortened to the box with an ellipsis (1.4.16). At 320 px
+   * it was cut in the middle of a word: in Firefox at every text size, in
+   * Chromium at "Very large". See `lib/textoQueCabe.ts`. The whole text stays
+   * the box's name for a screen reader. Measured again when the box changes
+   * size (the window, the text size) and when the fonts have loaded.
+   */
+  const placeholderCompleto = parado
+    ? strings.connection.separadorParado
+    : offline
+      ? strings.connection.composerEspera
+      : strings.chat.composerPlaceholder
+  const [placeholderVisto, setPlaceholderVisto] = useState(placeholderCompleto)
+  const medirPlaceholder = useCallback(() => {
+    const caixa = field.current
+    setPlaceholderVisto(caixa ? placeholderQueCabe(caixa, placeholderCompleto) : placeholderCompleto)
+  }, [placeholderCompleto])
+  useLayoutEffect(medirPlaceholder, [medirPlaceholder])
+  useEffect(() => {
+    const caixa = field.current
+    if (!caixa || typeof ResizeObserver === "undefined") return
+    const observador = new ResizeObserver(() => medirPlaceholder())
+    observador.observe(caixa)
+    let vivo = true
+    void document.fonts?.ready.then(() => {
+      if (vivo) medirPlaceholder()
+    })
+    return () => {
+      vivo = false
+      observador.disconnect()
+    }
+  }, [medirPlaceholder])
   // The area changes with the window and, on the phone, with the keyboard.
   useEffect(() => {
     if (typeof window === "undefined") return
@@ -503,14 +617,59 @@ export function Composer({
         setNota(argumento.length > 0 ? strings.barra.estadoPosto : strings.barra.estadoApagado)
         return null
       case "nick":
-      case "topic":
-      case "kick":
-        // These depend on the backend (account name, channel topic, kick via
-        // slash). Until then, the server reports them, and does not send the command as text: a
-        // `/kick ana` in the chat would be worse than nothing.
-        setAviso(strings.barra.naProximaVersao(`/${nome}`))
+        if (!onNick) return semComunidade()
+        correrComando(onNick(argumento), argumento.length > 0 ? strings.userMenu.nicknameSaved : strings.userMenu.nicknameRemoved)
         return null
+      case "topic":
+        if (!onTopic) return semComunidade()
+        if (argumento.length === 0) {
+          setAviso(strings.barra.topicVazio)
+          return null
+        }
+        correrComando(onTopic(argumento), strings.barra.topicPosto)
+        return null
+      case "kick": {
+        if (!onKick) return semComunidade()
+        if (argumento.length === 0) {
+          setAviso(strings.barra.kickVazio)
+          return null
+        }
+        const pessoas = mentionable
+          .filter((candidato) => candidato.tipo === undefined)
+          .map((candidato) => ({ address: candidato.address, name: candidato.name, alcunha: apelidoDe?.(candidato.address) }))
+        const resolvida = resolverPessoa(argumento, pessoas, picks)
+        if ("erro" in resolvida) {
+          setAviso(translateError(resolvida.erro))
+          return null
+        }
+        // Never an expel here: the host opens the confirmation that already exists.
+        correrComando(onKick(resolvida.pessoa), null)
+        return null
+      }
     }
+  }
+
+  /** `/nick`, `/topic` and `/kick` outside a community: Error 914, and nothing goes out. */
+  const semComunidade = (): null => {
+    setAviso(translateError("this command needs a community"))
+    return null
+  }
+
+  /**
+   * A command the host carries out. Accepted: the box empties, as after `/away`,
+   * with `nota` when there is something to say. Refused: the error with its
+   * code, and the text stays to fix.
+   */
+  const correrComando = (feito: Promise<void>, nota: string | null): void => {
+    setAviso(null)
+    void feito
+      .then(() => {
+        onChange("")
+        setPicks([])
+        setMencao(null)
+        setNota(nota)
+      })
+      .catch((erro: unknown) => setAviso(traduzirErro(erro)))
   }
 
   /** Re-evaluate the mention at each keystroke, starting from the cursor position. */
@@ -578,11 +737,8 @@ export function Composer({
    */
   const escolherImagens = (escolhidasTodas: File[]): void => {
     if (escolhidasTodas.length === 0) return
-    // A first-day account in the common room (1.3.26): pasted or dropped images stop here too.
-    if (avisoDeContaNova !== undefined) {
-      setAviso(avisoDeContaNova)
-      return
-    }
+    // A first-day account in the official community (F21): refused when it tries, with the time left.
+    if (recusarAnexos()) return
     const espaço = IMAGENS_MAX - images.length
     if (espaço <= 0) {
       setAviso(strings.chat.imagesFull(IMAGENS_MAX))
@@ -657,6 +813,41 @@ export function Composer({
   }
 
   /**
+   * Files dropped on the conversation (P4.2, 1.4.16). Dropping attaches and
+   * never sends: Enter does. A folder refuses the whole drop (Error 526). The
+   * first bytes decide what is an image, as in `colar`; the rest goes as files.
+   * Everything else (limits, refusals, the first-day notice, no connection) is
+   * the buttons', because these are the buttons' own functions.
+   */
+  const receberLargados = (dados: DataTransfer): void => {
+    if (pastaNoArrasto(dados)) {
+      setAviso(translateError("a folder cannot be attached"))
+      return
+    }
+    const largados = Array.from(dados.files ?? [])
+    if (largados.length === 0 || parado) return
+    if (offline) {
+      setPediuAnexoOffline(true)
+      return
+    }
+    if (ocupada) return
+    void separarLargados(largados).then(({ imagens, ficheiros }) => {
+      if (imagens.length > 0) escolherImagens(imagens)
+      if (ficheiros.length > 0) void escolherFicheiros(ficheiros)
+    })
+  }
+  useLayoutEffect(() => {
+    if (!entradaDeLargados) return
+    entradaDeLargados.current = receberLargados
+  })
+  useEffect(
+    () => () => {
+      if (entradaDeLargados) entradaDeLargados.current = null
+    },
+    [entradaDeLargados],
+  )
+
+  /**
    * The payload characters this message has already used.
    *
    * Measured, not estimated: `JSON.stringify` of the text counts escapes for real
@@ -690,10 +881,7 @@ export function Composer({
    * on an empty message budget and together bust the frame.
    */
   const escolherFicheiros = async (escolhidos: File[]): Promise<void> => {
-    if (avisoDeContaNova !== undefined) {
-      setAviso(avisoDeContaNova)
-      return
-    }
+    if (recusarAnexos()) return
     const espaço = FICHEIROS_MAX - files.length
     if (espaço <= 0) {
       setAviso(strings.chat.filesFull(FICHEIROS_MAX))
@@ -790,6 +978,26 @@ export function Composer({
       return
     }
     if (!aSugerir) {
+      // Arrow up in an empty box edits the last own message, like Discord and
+      // Slack. Only plain: Alt+ArrowUp changes room, and Shift selects. Never
+      // in an IME composition, where the arrow belongs to the candidates.
+      if (
+        event.key === "ArrowUp" &&
+        onEditarUltima &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.nativeEvent.isComposing &&
+        event.keyCode !== 229 &&
+        value === "" &&
+        images.length === 0 &&
+        files.length === 0 &&
+        onEditarUltima()
+      ) {
+        event.preventDefault()
+        return
+      }
       // Without the list open, Esc cancels the reply, like in Discord.
       // With the list open, Esc belongs to it (closes it), and the reply stays.
       if (event.key === "Escape" && resposta && onCancelarResposta) {
@@ -868,6 +1076,12 @@ export function Composer({
           // An image or file alone is a valid message; empty text with nothing attached is not.
           if (!escrito && images.length === 0 && files.length === 0) return
           if (anexosSemLigacao) return
+          // A refusal the app knows before the send (F21): the text stays in the box.
+          const recusa = antesDeEnviar?.()
+          if (recusa) {
+            setLimite(recusa)
+            return
+          }
           // A command with a slash decides here whether there is a message. Only `/me` sends,
           // and sends text: the protocol does not know a command happened.
           const comando = lerComando(escrito)
@@ -881,14 +1095,22 @@ export function Composer({
           // typing, and what goes out to the group is the address, the only one
           // that does not age and the only one the notification can route.
           const { corpo, mentions } = aplicarMencoesComTodos(body, picks, podeMencionarTodos)
-          // The card of the address in the text. A YouTube video does not depend
-          // on the card in the box having been born yet: paste and Enter can land
-          // before it (it is set from an effect, a render after the text), and the
-          // video then left as plain text. Any other site still waits for the tap.
+          // The card of the address in the text. It does not depend on the card
+          // in the box having been born yet: paste and Enter can land before it
+          // (it is set from an effect, a render after the text), and the link then
+          // left as plain text. Since 1.4.16 (F14) every link leaves with its cold
+          // card: a video as the playable facade, any other site with its domain.
+          // Only a video waits for its preview, below; nothing is fetched here.
           const cartaoActual = card && card.url === endereco ? card : null
-          const mostraCartao = endereco !== null && endereco !== dispensado && avisoDeContaNova === undefined
+          const mostraCartao = endereco !== null && endereco !== dispensado && !ligacoesComoTexto
+          // A first-day account in the official community (F21): the link goes as text, and
+          // the first time in this session the box says so, after the send.
+          if (endereco !== null && ligacoesComoTexto && contaNova && !avisouLigacoes.feito) {
+            avisouLigacoes.feito = true
+            setLimite({ aviso: avisoDaContaNova("a new account sends links as text here for now", { tempo: tempoQueFalta(contaNova.ate24h - Date.now()) }) })
+          }
           const cartaoDoEnvio: LinkCard | null =
-            cartaoActual ?? (mostraCartao && youtubeIdOf(endereco) ? { url: endereco, kind: "video" } : null)
+            cartaoActual ?? (mostraCartao ? { url: endereco, kind: youtubeIdOf(endereco) ? "video" : "link" } : null)
           // The reply goes in here: the `replyTo` and, with "@ Mention" on, the
           // author of the original in the mentions. See `lib/respostas.ts`.
           const extras: MessageExtras = comResposta(
@@ -965,11 +1187,6 @@ export function Composer({
         }}
       >
         {faixa}
-        {avisoDeContaNova && (
-          <p className="field-note composer-conta-nova" role="status">
-            {avisoDeContaNova}
-          </p>
-        )}
         {/* The reply announcement, always built: a live region that starts
             with text is not read by all screen readers. Polished: it says who
             is being replied to and how to cancel, once. */}
@@ -1023,6 +1240,8 @@ export function Composer({
           parado ||
           notaOffline ||
           aviso ||
+          limite ||
+          avisoDoRitmo ||
           nota ||
           reducao ||
           avisoDoGif ||
@@ -1102,7 +1321,9 @@ export function Composer({
                 <TextoDeErro texto={aviso} />
               </p>
             )}
-            {endereco && endereco !== dispensado && avisoDeContaNova === undefined && (
+            {limite && <AvisoDeLimite aviso={limite.aviso} accao={limite.accao} ligacao={limite.ligacao} />}
+            {avisoDoRitmo && <AvisoDeLimite aviso={avisoDoRitmo} ligacao="consultar" />}
+            {endereco && endereco !== dispensado && !ligacoesComoTexto && (
               <LinkAttach
                 url={endereco}
                 card={card}
@@ -1182,7 +1403,7 @@ export function Composer({
             accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
             multiple
             hidden
-            disabled={offline || ocupada || avisoDeContaNova !== undefined}
+            disabled={offline || ocupada}
             onChange={(event) => {
               escolherImagens([...(event.target.files ?? [])])
               event.target.value = ""
@@ -1205,7 +1426,7 @@ export function Composer({
             type="file"
             multiple
             hidden
-            disabled={offline || ocupada || avisoDeContaNova !== undefined}
+            disabled={offline || ocupada}
             onChange={(event) => {
               void escolherFicheiros([...(event.target.files ?? [])])
               event.target.value = ""
@@ -1250,13 +1471,8 @@ export function Composer({
             rows={1}
             value={value}
             disabled={parado}
-            placeholder={
-              parado
-                ? strings.connection.separadorParado
-                : offline
-                  ? strings.connection.composerEspera
-                  : strings.chat.composerPlaceholder
-            }
+            placeholder={placeholderVisto}
+            aria-label={placeholderVisto === placeholderCompleto ? undefined : placeholderCompleto}
             role={aSugerir || aSugerirComando ? "combobox" : undefined}
             aria-expanded={aSugerir || aSugerirComando}
             aria-autocomplete="list"

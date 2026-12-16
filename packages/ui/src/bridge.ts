@@ -1000,6 +1000,15 @@ export interface EnclaveBridge {
      * older host does not have it, and the session solves it at the connection.
      */
     prepararContaNova?: (aoProgresso: (fraccao: number) => void) => Promise<boolean>
+    /**
+     * The same, started EARLY (1.4.16 F10b): the create screen calls it when it
+     * opens, before the vault and the identity exist, for the server in its
+     * field. The challenge is asked of `servidor`, the proof is solved off the
+     * main thread and kept for the login. `false` when the server asks for no
+     * proof or could not be asked. Optional: without it, the screen solves the
+     * proof at the button, as before.
+     */
+    prepararContaNovaCedo?: (servidor: string, aoProgresso: (fraccao: number) => void) => Promise<boolean>
     /** This account's first-days limits, from the last login, or `null` (1.3.26). See `Session.contaNova`. */
     contaNova?: () => Promise<{ ate24h: number; ate72h: number; intervaloAte24hS: number; intervaloAte72hS: number } | null>
     /**
@@ -1387,7 +1396,7 @@ export interface EnclaveBridge {
      */
     mayModerate?: (channel: string, address: string) => boolean
     /** A post in a community feed room (slice J). See `postNaSala` in the core. */
-    postNaSala?: (channel: string, room: string, caption: string, tags: string[], extras?: { rich?: RichDoc; media?: PostMedia[] }) => Promise<string>
+    postNaSala?: (channel: string, room: string, caption: string, tags: string[], extras?: { rich?: RichDoc; media?: PostMedia[]; title?: string }) => Promise<string>
     /** A staff act on a post of a feed room: pin, hide, lock comments. Judged again by every receiver. */
     accaoNaSalaDeFeed?: (
       channel: string,

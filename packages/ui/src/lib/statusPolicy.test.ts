@@ -19,6 +19,11 @@ const at = (now: number, connectedAt = 0, lastToastAt = new Map<string, number>(
 })
 
 describe("routeStatus", () => {
+  it("a new account's notices never toast: they are said where the person acted (1.4.16, F21)", () => {
+    expect(routeStatus({ detail: "1", level: "info", code: "new-account", route: "toast" }, at(1_000_000)).target).toBe("log")
+    expect(routeStatus({ detail: "30", level: "info", code: "new-account-slow", route: "toast", channel: "!c:x" }, at(1_000_000)).target).toBe("log")
+  })
+
   it("mecânica interna não interrompe ninguém", () => {
     const mechanics: SessionStatus[] = [
       { detail: "entrou em !geral:x", level: "info", code: "channel-joined", route: "log" },

@@ -1,16 +1,17 @@
 /**
- * The account file (.enclave) at sign-up, and the banner that stays (21/11/2026).
+ * The account file (.enclave) and the banner that stays (21/11/2026; since
+ * 1.4.16 F10a there is no step at sign-up, and the banner waits for the first
+ * message).
  *
  *   npm run build && node --dns-result-order=ipv4first scripts/e2e-ficheiro-da-conta.mjs
  *
  * Three browsers, through the interface:
- *  1. Chromium at 390 px, touch: a new account stops on "Guarda o
- *     ficheiro da conta". "Guardar o ficheiro" saves it and opens the app. The
- *     file is an account file. No banner, now or after reloading.
- *  2. Firefox at 390 px: "Fazer mais tarde" opens the app with the banner "Ainda
- *     não guardaste o ficheiro da conta.". It stays after reloading and after
+ *  1. Chromium at 390 px, touch: a new account opens the app with no file
+ *     step. No banner on a phone.
+ *  2. Firefox at 1280 px: no banner until the first message; then "Ainda não
+ *     guardaste o ficheiro da conta.". It stays after reloading and after
  *     closing its sheet; it goes when the file is saved, and does not come back.
- *  3. WebKit at 1280 px: the file from step 1 signs in with the password, and
+ *  3. WebKit at 1280 px: the file from step 2 signs in with the password, and
  *     the app opens with no banner.
  *
  * ALL LOCAL AND DISPOSABLE: ports 8722 and 8723. Captures in
@@ -20,7 +21,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, firefox, webkit } from "playwright"
 import { criarConta } from "./conta.mjs"
-import { dentro, espera, importarFicheiro, verificador } from "./fase7-comum.mjs"
+import { criarCanal, dentro, dizer, espera, importarFicheiro, verificador } from "./fase7-comum.mjs"
 import { levantarServidor, RAIZ } from "./servidor-descartavel.mjs"
 
 const FRASE = "frase-de-verificacao-2026"
@@ -74,52 +75,49 @@ async function faixaAparece(page, ms = 6_000) {
 
 let ficheiro = null
 try {
-  /*
-    1. Chromium at 390 px: the step, saved at once. Not WebKit: there the button
-    opens the share sheet ("Save to Files" on the iPhone), which a headless
-    browser never closes, so nothing downloads.
-  */
+  // 1. Chromium at 390 px: since 1.4.16 creating the account opens the app, with no file step. No banner on a phone.
   const ana = await abrir(chromium, "chromium-390", TELEMOVEL)
   await criarConta(ana.page, { nome: "Ana", frase: FRASE, servidor: srv.NOME, ficheiro: false })
-  check("depois de criar a conta, aparece o passo do ficheiro", await titulo(ana.page).waitFor({ timeout: 90_000 }).then(() => true, () => false))
-  await ana.page.screenshot({ path: join(CAPTURAS, "1-passo-chromium-390.png"), fullPage: true })
-  check("a 390 px, o passo não traz rolagem horizontal", await semRolagem(ana.page))
-  check('o passo diz "Precisas dele para entrar na tua conta noutro aparelho."', (await ana.page.getByText("Precisas dele para entrar na tua conta noutro aparelho.").count()) === 1)
-  check('e tem "Fazer mais tarde"', (await ana.page.getByRole("button", { name: "Fazer mais tarde" }).count()) === 1)
-  await guardar(ana.page).and(ana.page.locator(":enabled")).waitFor({ timeout: 30_000 })
-  const [descarga] = await Promise.all([ana.page.waitForEvent("download", { timeout: 30_000 }), guardar(ana.page).tap()])
+  check("criar a conta abre a app, sem o passo do ficheiro", await dentro(ana.page).then(() => true, () => false))
+  check("e o passo nunca apareceu", (await titulo(ana.page).count()) === 0)
+  await ana.page.screenshot({ path: join(CAPTURAS, "1-app-chromium-390.png"), fullPage: true })
+  check("a 390 px, a app não traz rolagem horizontal", await semRolagem(ana.page))
+  check("no telemóvel, nunca a faixa", !(await faixaAparece(ana.page)))
+
+  /*
+    2. Firefox at 1280 px: no banner until the first message (1.4.16 F10a); then
+    it stays after reloading and after closing its sheet, and goes when the file
+    is saved. The saved file is the account.
+  */
+  const bruno = await abrir(firefox, "firefox-1280")
+  await criarConta(bruno.page, { nome: "Bruno", frase: FRASE, servidor: srv.NOME, ficheiro: false })
+  await dentro(bruno.page)
+  check("conta nova: sem a faixa antes da primeira mensagem", !(await faixaAparece(bruno.page)))
+  await criarCanal(bruno.page, "Primeira")
+  await dizer(bruno.page, "a primeira mensagem")
+  check("depois da primeira mensagem, a faixa aparece", await faixaAparece(bruno.page, 30_000))
+  await bruno.page.screenshot({ path: join(CAPTURAS, "2-faixa-firefox-1280.png") })
+  check('a faixa diz "Ainda não guardaste o ficheiro da conta."', (await faixa(bruno.page).count()) === 1)
+  await recarregar(bruno.page)
+  check("a faixa fica depois de recarregar", await faixaAparece(bruno.page, 30_000))
+  await faixa(bruno.page).getByRole("button", { name: "Guardar", exact: true }).click()
+  const folha = bruno.page.locator(".ficheiro-da-conta-aviso")
+  check('a folha diz "Precisas dele para entrar na tua conta noutro aparelho."', (await folha.getByText("Precisas dele para entrar na tua conta noutro aparelho.").count()) === 1)
+  await folha.getByRole("button", { name: "Fechar", exact: true }).click()
+  check("fechar a folha sem guardar não tira a faixa", await faixaAparece(bruno.page, 5_000))
+  await faixa(bruno.page).getByRole("button", { name: "Guardar", exact: true }).click()
+  await guardar(bruno.page).and(bruno.page.locator(":enabled")).waitFor({ timeout: 30_000 })
+  const [descarga] = await Promise.all([bruno.page.waitForEvent("download", { timeout: 30_000 }), folha.getByRole("button", { name: "Guardar o ficheiro", exact: true }).click()])
   ficheiro = join(CAPTURAS, "conta.enclave")
   await descarga.saveAs(ficheiro)
   const texto = readFileSync(ficheiro, "utf8")
   check("o ficheiro guardado é um ficheiro de conta", texto.includes('"format":"enclave-vault"'), descarga.suggestedFilename())
   check("o ficheiro não traz a palavra-passe", !texto.includes(FRASE))
-  check("guardar abre a app", await dentro(ana.page).then(() => true, () => false))
-  check("na app, quem guardou não vê a faixa", !(await faixaAparece(ana.page)))
-  await recarregar(ana.page)
-  check("depois de recarregar, a faixa também não aparece", !(await faixaAparece(ana.page)))
-
-  // 2. Firefox at 390 px: "Fazer mais tarde" leaves the banner, until a file is saved.
-  const bruno = await abrir(firefox, "firefox-390", TELEMOVEL)
-  await criarConta(bruno.page, { nome: "Bruno", frase: FRASE, servidor: srv.NOME, ficheiro: false })
-  await titulo(bruno.page).waitFor({ timeout: 90_000 })
-  await bruno.page.getByRole("button", { name: "Fazer mais tarde" }).click()
-  await dentro(bruno.page)
-  check('"Fazer mais tarde": a faixa aparece dentro da app', await faixaAparece(bruno.page, 30_000))
-  await bruno.page.screenshot({ path: join(CAPTURAS, "3-faixa-firefox-390.png") })
-  check("a 390 px, a faixa não traz rolagem horizontal", await semRolagem(bruno.page))
-  await recarregar(bruno.page)
-  check("a faixa fica depois de recarregar", await faixaAparece(bruno.page, 30_000))
-  await faixa(bruno.page).getByRole("button", { name: "Guardar", exact: true }).click()
-  const folha = bruno.page.locator(".ficheiro-da-conta-aviso")
-  await folha.getByRole("button", { name: "Fechar", exact: true }).click()
-  check("fechar a folha sem guardar não tira a faixa", await faixaAparece(bruno.page, 5_000))
-  await faixa(bruno.page).getByRole("button", { name: "Guardar", exact: true }).click()
-  await Promise.all([bruno.page.waitForEvent("download", { timeout: 30_000 }), folha.getByRole("button", { name: "Guardar o ficheiro", exact: true }).click()])
   check("guardado o ficheiro, a faixa sai", await faixa(bruno.page).waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false))
   await recarregar(bruno.page)
   check("e não volta", !(await faixaAparece(bruno.page)))
 
-  // 3. Chromium at 1280 px: the file from step 1 is the account.
+  // 3. WebKit at 1280 px: the file from step 2 is the account.
   const outro = await abrir(webkit, "webkit-1280")
   await importarFicheiro(outro.page, ficheiro, FRASE)
   check("o ficheiro entra com a palavra-passe, noutro browser", await dentro(outro.page).then(() => true, () => false))

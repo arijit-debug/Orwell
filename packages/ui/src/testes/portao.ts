@@ -5,8 +5,9 @@ import { strings } from "../strings.js"
 
 /**
  * The new way in (21/11/2026), for the tests that go through it: the first
- * screen's "Criar conta", the one form, and the account-file step left for
- * later. One place, so the next change to the gate changes this file only.
+ * screen's "Criar conta" and the one form. Since 1.4.16 (F10a) there is one
+ * password field and no account-file step. One place, so the next change to
+ * the gate changes this file only.
  */
 type Utilizador = ReturnType<typeof userEvent.setup>
 
@@ -18,14 +19,13 @@ export async function abrirCriarConta(user: Utilizador): Promise<void> {
   await screen.findByRole("form", { name: strings.entrada.criarConta })
 }
 
-/** Fill the form. The password fields by name, as the password manager sees them. */
+/** Fill the form. The password field by name, as the password manager sees it. */
 export async function preencherCriarConta(
   user: Utilizador,
-  { nome = "Vera", frase = FRASE_DE_TESTE, outraVez = frase }: { nome?: string; frase?: string; outraVez?: string } = {},
+  { nome = "Vera", frase = FRASE_DE_TESTE }: { nome?: string; frase?: string } = {},
 ): Promise<void> {
   await user.type(screen.getByLabelText(strings.entrada.nome), nome)
   await user.type(document.querySelector('input[name="new-password"]') as HTMLInputElement, frase)
-  await user.type(document.querySelector('input[name="confirm-password"]') as HTMLInputElement, outraVez)
 }
 
 /** The submit of the form, by the form: the button can be disabled while the server is asked. */
@@ -40,9 +40,4 @@ export async function criarContaNoPortao(user: Utilizador, opcoes: { nome?: stri
   const botao = screen.getByRole("button", { name: strings.entrada.criarConta, hidden: false })
   await waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(false))
   enviarCriarConta()
-}
-
-/** "Guarda o ficheiro da conta" → "Fazer mais tarde". */
-export async function adiarOFicheiro(user: Utilizador): Promise<void> {
-  await user.click(await screen.findByRole("button", { name: strings.entrada.maisTarde }, { timeout: 3000 }))
 }

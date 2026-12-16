@@ -48,10 +48,26 @@ body { margin: 0; background: var(--fundo); }
   <h1>Release notes</h1>
   <p class="subtitulo">Orwell version Verbum 1.4</p>
   <section class="versao">
-    <h2><span class="numero">1.4.15</span> <time class="data" datetime="2026-12-15">15 December 2026</time></h2>
+    <h2><span class="numero">1.4.16</span> <time class="data" datetime="2026-12-16">16 December 2026</time></h2>
     <ul>
-      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Community properties, Invites tab: a new layout. Choose how long a new invite link works (1, 7 or 30 days) before you create it. Each active link shows its end date, who made it and when, the link itself, Copy and Remove. With no links yet, the tab says what to do.</span></li>
-      <li><span class="tipo tipo-fix">Fix</span><span class="texto">Polish: dates and times now show in Polish everywhere. Before, they showed in Portuguese, and in the member and ban lists in English.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Explore has a left column: sort by Trending, New or Most members, and Your public communities, the public communities you manage, each with a shortcut to its settings. On a phone the column is a row of chips. The sort you pick is kept on this device.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Go to (Ctrl/Cmd+K): jump to a room, a community or a person. The search runs on this device only.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Keyboard: Esc in the text box marks the room as read, Shift+Esc marks the whole community as read, and Ctrl/Cmd+/ opens the list of keyboard shortcuts. Shift+Esc is listed only where the browser lets it reach the page (macOS and the desktop app).</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Arrow up in an empty text box edits your last message.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Drop files on a conversation to attach them to the message. They are not sent until you press Send, the same as paste.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Slash commands in a community: /nick changes your nickname there (no text removes it), /topic changes the topic, and /kick removes a person.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Text size: four steps (Small, Normal, Large, Very large) in Settings, for this device only. In the desktop app, Ctrl/Cmd and + or - change the zoom, and Ctrl/Cmd and 0 puts it back; the zoom is kept between starts.</span></li>
+      <li><span class="tipo tipo-nova">New</span><span class="texto">Screen readers: new messages are announced from a separate live region, at most six a minute. The message list itself is a quiet log, so older messages are not read again.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Sign-up in fewer steps: an invite opens on Create account, there is one password field with a button to show it, and the account file is asked for after your first message. A new account joins the invite's community with no second question.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Sign-up starts its proof of work when the create screen opens, so Create account usually has nothing left to wait for.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Every link in the text box gets its link card on its own, with no extra tap. The first link in a feed post's caption does the same.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Posts have one Title field in every composer, feed rooms included. A post without a title shows no title line.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Posts have one More actions menu with Copy link, in the profile, the friends feed and feed rooms. Delete post moved into this menu; there is no separate red button.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Profile and feed: no written id under the name, no Channels I founded list and no lock badges at the top.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Member list: the status has its own line below the name and the role. A long status scrolls slowly, and stops on hover and on focus.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">New accounts: the limits are said only when an action is refused, in the place where you acted, with the exact time left and Why this limit?. Nothing shows to an account that has not reached a limit.</span></li>
+      <li><span class="tipo tipo-melhoria">Improvement</span><span class="texto">Explore loads on demand, so the app starts with less code. If Explore cannot load after an update, Error 910 offers Reload.</span></li>
+      <li><span class="tipo tipo-fix">Fix</span><span class="texto">At 320 px, the placeholder of the text box ends with an ellipsis when it does not fit, in every browser. Screen readers still read the whole text.</span></li>
     </ul>
   </section>
   <p class="todas"><a href="https://github.com/magnuslab-sudo/Orwell/releases" target="_blank" rel="noopener noreferrer">All releases</a></p>

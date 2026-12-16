@@ -8,6 +8,7 @@ import { ConfirmarProvider } from "../../hooks/useConfirmar.js"
 import { strings } from "../../strings.js"
 import { chaveDaVista } from "../../lib/vistaDoFeed.js"
 import { SalaDeFeed } from "./SalaDeFeed.js"
+import { ligacaoDaMensagem } from "../../lib/ligacaoDaMensagem.js"
 
 afterEach(cleanup)
 beforeEach(() => localStorage.setItem(chaveDaVista("@me:s"), "lista"))
@@ -183,3 +184,53 @@ describe("SalaDeFeed: deleting a post", () => {
     expect(titulos()).toEqual(["Terceira"])
   })
 })
+
+describe("SalaDeFeed: Copy link (1.4.16, F16)", () => {
+  it("a room post is a message of the room: Copy link copies its message link, first in the menu", async () => {
+    // The desktop's clipboard path (`lib/copiar.ts`): jsdom has no `navigator.clipboard` here.
+    const writeText = vi.fn(async (_texto: string) => {})
+    ;(globalThis as { enclaveHost?: unknown }).enclaveHost = { clipboard: { write: writeText } }
+    montar([post("a", "mural", "Primeira", 30)], "@me:s")
+    fireEvent.click(screen.getByRole("button", { name: strings.social.postMenu }))
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([strings.social.copyLink, strings.chat.copyText])
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: strings.social.copyLink }))
+    })
+    expect(writeText).toHaveBeenCalledWith(ligacaoDaMensagem("s", "@me:s", { channel: CANAL, room: "mural", id: "a" }))
+    delete (globalThis as { enclaveHost?: unknown }).enclaveHost
+  })
+
+  it("staff: its entries first, then Copy link and Copy text; Delete post in red with the permission", () => {
+    montar([post("a", "mural", "Primeira", 30)], "@mod:s")
+    fireEvent.click(screen.getByRole("button", { name: strings.social.postMenu }))
+    const rotulos = screen.getAllByRole("menuitem").map((item) => item.textContent)
+    expect(rotulos.slice(-3)).toEqual([strings.social.copyLink, strings.chat.copyText, strings.social.deletePost])
+    expect(rotulos[0]).toBe(strings.feed.fixar)
+  })
+})
+
+describe("SalaDeFeed: the title of a post (1.4.16, F20)", () => {
+  it("the room composer has the same title field, and a title goes with the post", async () => {
+    postNaSala.mockClear()
+    montar([])
+    const titulo = screen.getByRole("textbox", { name: strings.social.titlePlaceholder })
+    expect((titulo as HTMLInputElement).maxLength).toBe(120)
+    fireEvent.change(titulo, { target: { value: "  Feira de sábado  " } })
+    const caixa = screen.getByRole("textbox", { name: strings.feed.escreverNaSala("Mural") })
+    for (const letra of "Olá") fireEvent(caixa, new InputEvent("beforeinput", { inputType: "insertText", data: letra, bubbles: true, cancelable: true }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: strings.social.publish }))
+      await Promise.resolve()
+    })
+    expect(postNaSala).toHaveBeenCalledWith(CANAL, "mural", "Olá", [], { title: "Feira de sábado" })
+    // Published: the field is empty again.
+    expect((titulo as HTMLInputElement).value).toBe("")
+  })
+
+  it("a room post with a title shows it; without one, no title at all", () => {
+    const comTitulo = { ...post("a", "mural", "Corpo", 30), payload: { ...post("a", "mural", "Corpo", 30).payload, title: "Feira" } }
+    montar([comTitulo, post("b", "mural", "Sem nome", 20)])
+    expect([...document.querySelectorAll("h3.post-title")].map((h) => h.textContent)).toEqual(["Feira"])
+  })
+})
+

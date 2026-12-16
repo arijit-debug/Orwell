@@ -91,6 +91,7 @@ import { confirmWithSystem } from "./system-auth.js"
 import { codigoDoEstado, CORES_DO_ARRANQUE, htmlDoArranque } from "./ecra-de-arranque.js"
 import { type LinguaDoAnfitriao, linguaDoAnfitriao, linguasDoSistemaElectron, textosDoAnfitriao } from "./lingua-do-anfitriao.js"
 import { escreverTema, FICHEIRO_DO_TEMA, FUNDO_DA_JANELA, lerTemaGuardado, temaValido, temaVisto, type TemaEscolhido } from "./tema-da-janela.js"
+import { escreverZoom, FICHEIRO_DO_ZOOM, lerZoomGuardado, proximoNivel } from "./zoom.js"
 import { CANAIS_DE_ATALHOS, DEFINICOES_DE_ACESSIBILIDADE, criarAtalhosGlobais } from "./atalhos.js"
 import { montarBandeja, sanearAviso, type Bandeja } from "./bandeja.js"
 import { sanearIdsDosAvisos } from "./aviso.js"
@@ -122,6 +123,7 @@ import { quitAfterDrain } from "./quit-after-drain.js"
 import { localBotsOfTheMainProcess } from "./local-bots.js"
 import { openSupport } from "./support.js"
 import { criarCaixaDeLigacoes, ESQUEMA_DA_APP, ligacaoNosArgumentos } from "./ligacao-do-sistema.js"
+import { servidorDoDesafio } from "./desafio-de-registo.js"
 
 /**
  * Main process: window lifecycle, hardening, and the IPC surface.
@@ -262,6 +264,19 @@ let temaEscolhido: TemaEscolhido = (() => {
   }
 })()
 const temaNoEcra = () => temaVisto(temaEscolhido, nativeTheme.shouldUseDarkColors)
+
+/*
+  The zoom of the main window (`zoom.ts`, 1.4.16). Read once, before any
+  window; each change from the keys is written back for the next start.
+  */
+const CAMINHO_DO_ZOOM = join(app.getPath("userData"), FICHEIRO_DO_ZOOM)
+let nivelDoZoom = (() => {
+  try {
+    return lerZoomGuardado(readFileSync(CAMINHO_DO_ZOOM, "utf8"))
+  } catch {
+    return lerZoomGuardado(null)
+  }
+})()
 
 /*
   How this device takes a new version on Windows: ask first (the default) or
@@ -685,6 +700,23 @@ function createWindow(): BrowserWindow {
     event.preventDefault()
     window.hide()
   })
+
+  /*
+    The zoom keys (1.4.16): the menu that carried them is gone (above), so the
+    window takes them before the page does. Mod and + or =, -, 0. The level is
+    put back on each load, since a reload starts the page at the default.
+    The game overlay window does not take these keys.
+    */
+  window.webContents.on("before-input-event", (event, input) => {
+    const novo = proximoNivel(input, nivelDoZoom, process.platform)
+    if (novo === null) return
+    event.preventDefault()
+    nivelDoZoom = novo
+    window.webContents.setZoomLevel(novo)
+    // A failed write only loses the level at the next start: nothing to show the person.
+    void writeFile(CAMINHO_DO_ZOOM, escreverZoom(novo)).catch(() => {})
+  })
+  window.webContents.on("did-finish-load", () => window.webContents.setZoomLevel(nivelDoZoom))
 
   window.once("ready-to-show", () => {
     window.show()
@@ -1668,7 +1700,11 @@ function registerIpc(window: BrowserWindow): void {
     back is checked for shape: the renderer is not trusted with more than that,
     and the server checks the rest.
   */
-  tratar("session:desafio-de-registo", () => session.desafioDeRegisto())
+  // 1.4.16 F10b: an optional server, for the create screen before the account exists. Checked: see `desafio-de-registo.ts`.
+  tratar("session:desafio-de-registo", (_event, servidor: unknown) => {
+    const lido = servidorDoDesafio(servidor)
+    return lido.ok ? session.desafioDeRegisto(lido.servidor) : null
+  })
   tratar("session:prova-de-trabalho", (_event, prova: unknown) => {
     const lida = ProvaDeTrabalho.safeParse(prova)
     session.definirProvaDeTrabalho(lida.success ? lida.data : null)
@@ -1977,7 +2013,12 @@ function registerIpc(window: BrowserWindow): void {
       room,
       caption,
       tags,
-      mediaDaPublicacao({ ...(extras?.rich ? { rich: extras.rich } : {}), ...(extras?.media ? { media: extras.media } : {}) }),
+      mediaDaPublicacao({
+        ...(extras?.rich ? { rich: extras.rich } : {}),
+        ...(extras?.media ? { media: extras.media } : {}),
+        // The title (1.4.16, F20): the room composer sends it now; the core already took it.
+        ...(typeof extras?.title === "string" ? { title: extras.title } : {}),
+      }),
     ),
   )
   tratar("social:room-staff-act", async (_event, channel: string, room: string, target: string, accao: unknown) => {

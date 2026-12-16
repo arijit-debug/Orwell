@@ -55,12 +55,14 @@ describe("Composer: Enter before the card exists", () => {
     expect(String(link?.thumbnail)).toMatch(/^data:image\//)
   })
 
-  it("an address that is not YouTube gets no card from Enter: there the tap is the consent", () => {
+  it("an address that is not YouTube leaves at once with its cold card, and Enter fetches nothing (1.4.16, F14)", () => {
     const onSend = vi.fn()
     render(<Harness onSend={onSend} />)
     fireEvent.change(box(), { target: { value: "look https://exemplo.pt/artigo" } })
     fireEvent.submit(box().closest("form")!)
-    expect(onSend).toHaveBeenCalledWith("look https://exemplo.pt/artigo")
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(onSend.mock.calls[0]?.[0]).toBe("look https://exemplo.pt/artigo")
+    expect((onSend.mock.calls[0]?.[1] as { links?: unknown[] } | undefined)?.links).toEqual([{ url: "https://exemplo.pt/artigo", kind: "link" }])
     expect(hostPreview).not.toHaveBeenCalled()
   })
 })

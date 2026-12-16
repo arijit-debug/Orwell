@@ -3,7 +3,7 @@
  *
  *   node scripts/e2e-convite-link.mjs          (needs `npm run build` first)
  *
- * What it proves: account A forges an https link; a CLEAN browser opens it, sees the gate with the invite line, creates an account, gets the prompt, says yes, and the channel opens. And above all, what DOES NOT happen along the way: the invite code never appears in any HTTP request, in any WebSocket frame, or in the address bar after startup.
+ * What it proves: account A forges an https link; a CLEAN browser opens it, sees the gate with the invite line, creates an account with the ticked box "Entrar na comunidade deste convite" (1.4.16: the yes is given there, so no second prompt), and the channel opens. An account that already existed still gets the prompt. And above all, what DOES NOT happen along the way: the invite code never appears in any HTTP request, in any WebSocket frame, or in the address bar after startup.
  *
  * ALL LOCAL AND ALL DISPOSABLE, on purpose. This script does not use the development server on 8452 or `.dev-data`: it spins up its own homeserver, with a database in a temp folder it deletes on exit, and refuses to run if the port is in use. It takes no target argument or env var: no way to point it at production.
  *
@@ -268,7 +268,10 @@ try {
     window.__aoNascer = { href: location.href }
   })
   await b.goto(link, { waitUntil: "domcontentloaded" })
-  await b.getByRole("heading", { name: "Bem-vindo ao Orwell" }).waitFor({ timeout: 60_000 })
+  // 1.4.16 F10a: with an invite on the page, the create screen comes first.
+  await b.getByRole("form", { name: "Criar conta" }).waitFor({ timeout: 60_000 })
+  check("(1.4.16) com um convite, o primeiro ecrã é o de criar conta", (await b.getByRole("heading", { name: "Bem-vindo ao Orwell" }).count()) === 0)
+  check("(1.4.16) e tem \"Já tenho conta\"", (await b.getByRole("button", { name: "Já tenho conta" }).count()) === 1)
 
   const depois = await b.evaluate(() => ({ pathname: location.pathname, hash: location.hash, search: location.search, historia: history.length, nascer: window.__aoNascer.href }))
   check("(a) logo após o arranque o caminho é /app/", depois.pathname === "/app/", depois.pathname)
@@ -280,37 +283,29 @@ try {
   check("(a) a entrada do histórico foi substituída, e não empilhada", depois.historia <= 2, `length=${depois.historia}`)
 
   check("o portão diz que há um convite à espera", await b.getByText("Tens um convite à espera. Entra ou cria conta para o abrir.").isVisible())
-  check("e não pergunta nada enquanto não há conta", !(await b.getByText("Convite para uma comunidade").isVisible().catch(() => false)))
+  // The dialog by its heading: since 1.4.16 the create screen says "Abriste um convite para uma comunidade.", which a text search also finds.
+  check("e não pergunta nada enquanto não há conta", !(await b.getByRole("heading", { name: "Convite para uma comunidade" }).isVisible().catch(() => false)))
 
   const guardado = await b.evaluate(() => sessionStorage.getItem("enclave.convite-pendente"))
   check("o convite ficou no sessionStorage do separador", typeof guardado === "string" && codigoDe(JSON.parse(guardado).curta ?? "") === codigo)
   check("e não no localStorage", await b.evaluate((segredo) => !JSON.stringify({ ...localStorage }).includes(segredo), codigo))
+
+  // 1.4.16 F10a: the yes is the ticked box on the create screen, said in a sentence.
+  check("(1.4.16) o ecrã de criar diz que há um convite", await b.getByText("Abriste um convite para uma comunidade.").isVisible())
+  check("(1.4.16) e a caixa \"Entrar na comunidade deste convite\" vem marcada", await b.locator('input[name="entrar-no-convite"]').isChecked())
+  const tramasAntes = redeB.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem")).length
+  check("NUNCA entra sozinho: antes do sim, nenhum invite.redeem saiu", tramasAntes === 0, `${tramasAntes}`)
 
   // Create account: the server comes from the production host; on localhost the screen
   // assumes 8448, so we pass it this run's address.
   await criarConta(b, { nome: "Bruno", frase: FRASE, servidor: NOME })
   await dentro(b)
 
-  const titulo = b.getByRole("heading", { name: "Convite para uma comunidade" })
-  await titulo.waitFor({ timeout: 60_000 })
-  const pergunta = await b.locator(".convite-chegado").innerText()
-  if (process.env.ORWELL_CAPTURAS) await b.screenshot({ path: join(process.env.ORWELL_CAPTURAS, "convite-pergunta.png") })
-  // The phrase from `invite.arrivedBody` (STE100, commit e862136): the name comes from the
-  // link, could be fake, and is only confirmed after joining.
-  check(
-    "a pergunta diz que os nomes podem ser falsos",
-    // With the inviter's name from the seal (1.0 "Arca", 5c), both names are named: plural.
-    pergunta.includes("Os nomes podem ser falsos") && pergunta.includes("Só os confirmas depois de entrares"),
-  )
-  check("depois do portão, pergunta, e diz o servidor", pergunta.includes(NOME), pergunta.replace(/\s+/g, " ").slice(0, 120))
-  const tramasAntes = redeB.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem")).length
-  check("NUNCA entra sozinho: antes do sim, nenhum invite.redeem saiu", tramasAntes === 0, `${tramasAntes}`)
-
-  await b.getByRole("button", { name: "Entrar", exact: true }).click()
   await comunidadeAberta(b, "adega").waitFor({ timeout: 60_000 }).then(
-    () => check("Entrar: o canal aparece e abre", true),
-    (erro) => check("Entrar: o canal aparece e abre", false, erro.message.split("\n")[0]),
+    () => check("(1.4.16) a conta nova entra sem segunda pergunta: o canal aparece e abre", true),
+    (erro) => check("(1.4.16) a conta nova entra sem segunda pergunta: o canal aparece e abre", false, erro.message.split("\n")[0]),
   )
+  check("(1.4.16) e o diálogo do convite nunca apareceu", !(await b.getByRole("heading", { name: "Convite para uma comunidade" }).isVisible().catch(() => false)))
   check("e o convite saiu do sessionStorage", (await b.evaluate(() => sessionStorage.getItem("enclave.convite-pendente"))) === null)
 
   const redimidos = redeB.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem"))
@@ -339,11 +334,11 @@ try {
   escutar(ctxC, redeC)
   const c = await ctxC.newPage()
   await c.goto(segundo.link, { waitUntil: "domcontentloaded" })
-  await criarConta(c, { nome: "Carla", frase: FRASE, servidor: NOME })
+  // 1.4.16 F10a: refusing is unticking the box on the create screen.
+  await criarConta(c, { nome: "Carla", frase: FRASE, servidor: NOME, entrarNoConvite: false })
   await dentro(c)
-  await c.getByRole("heading", { name: "Convite para uma comunidade" }).waitFor({ timeout: 60_000 })
-  await c.getByRole("button", { name: "Agora não" }).click()
   await c.waitForTimeout(3_000)
+  check("(d) sem a caixa, o diálogo do convite não aparece", !(await c.getByRole("heading", { name: "Convite para uma comunidade" }).isVisible().catch(() => false)))
   check("(d) recusar não manda invite.redeem", redeC.filter((linha) => linha.startsWith("TRAMA>") && linha.includes("invite.redeem")).length === 0)
   check("(d) e limpa o sessionStorage", (await c.evaluate(() => sessionStorage.getItem("enclave.convite-pendente"))) === null)
   check("(d) o canal não aparece a quem recusou", !(await comunidadeAberta(c, "adega").isVisible().catch(() => false)))
@@ -422,8 +417,21 @@ try {
   const forjado = `http://${NOME}/app/convite#${encodeURIComponent(`!geral:${NOME}`)}/${codigoTres}`
   const ctxE = await browser.newContext(CONTEXTO)
   const e = await ctxE.newPage()
-  await e.goto(forjado, { waitUntil: "domcontentloaded" })
+  /*
+    1.4.16 F10a: a NEW account made from an invite joins with no question. The
+    question, with the seal's name, is for an account that already existed: Eva
+    makes hers first, then opens the forged link, and the gate asks her password.
+  */
+  await e.goto(APP, { waitUntil: "domcontentloaded" })
   await criarConta(e, { nome: "Eva", frase: FRASE, servidor: NOME })
+  await dentro(e)
+  await e.goto(forjado, { waitUntil: "domcontentloaded" })
+  const senhaDaEva = e.locator('input[name="password"]')
+  await senhaDaEva.or(e.getByRole("button", { name: "Configurações", exact: true }).first()).first().waitFor({ timeout: 60_000 })
+  if (await senhaDaEva.count()) {
+    await senhaDaEva.fill(FRASE)
+    await e.getByRole("button", { name: "Entrar", exact: true }).click()
+  }
   await dentro(e)
   await e.getByRole("heading", { name: "Convite para uma comunidade" }).waitFor({ timeout: 60_000 })
   const perguntaForjada = await e.locator(".convite-chegado").innerText()
@@ -448,7 +456,8 @@ try {
   const ctxD = await browser.newContext({ ...CONTEXTO, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
   const d = await ctxD.newPage()
   await d.goto(link, { waitUntil: "domcontentloaded" })
-  await d.getByRole("heading", { name: "Bem-vindo ao Orwell" }).waitFor({ timeout: 60_000 })
+  // 1.4.16 F10a: the create screen first, with the invite.
+  await d.getByRole("form", { name: "Criar conta" }).waitFor({ timeout: 60_000 })
   await d.locator(".gate-convite").waitFor({ timeout: 30_000 })
   /*
     Since the gate's welcome screen (21/11/2026) the card fills the phone screen, so the

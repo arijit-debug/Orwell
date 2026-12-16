@@ -25,8 +25,11 @@ import { prepararImagem } from "../../lib/compressao/index.js"
 import { IMAGE_BUDGETS, orcamentoDaImagem, type ImageBudget } from "../../lib/images.js"
 import { textoSimples, vazio } from "../../lib/editorRico/modelo.js"
 import { copiarTexto } from "../../lib/copiar.js"
+import { ligacaoDaMensagem } from "../../lib/ligacaoDaMensagem.js"
+import { itensDoMenuDaPublicacao } from "../../lib/menuDaPublicacao.js"
+import { CampoDoTitulo } from "./CampoDoTitulo.js"
 import { leituraParaEnviar } from "../../lib/editorRico/publicar.js"
-import { extractTags } from "../../lib/format.js"
+import { extractTags, serverOf } from "../../lib/format.js"
 import { guardarVista, lerVista, type VistaDoFeed } from "../../lib/vistaDoFeed.js"
 import { apurar, fechosDe, votacaoDe, votosDe, type Apuramento } from "../../lib/votacoes.js"
 import { strings, traduzirErro } from "../../strings.js"
@@ -111,10 +114,11 @@ export function SalaDeFeed({
   const { prefs } = usePrefs()
   const [zoom, setZoom] = useState<MediaItem | null>(null)
   const [menu, setMenu] = useState<{ post: ChatMessage; at: { x: number; y: number } } | null>(null)
+  /** The title of the post being written (1.4.16, F20). */
+  const [titulo, setTitulo] = useState("")
 
   const entradas = messages as unknown as EntradaDaSala[]
   const estado = useMemo(() => dobrarSalaDeFeed(entradas, pode), [entradas, pode])
-  const souEquipa = !publica && me !== null && (pode(me, "moderar") || pode(me, "fixar"))
   const posts = useMemo(
     () => publicacoesDaSala(entradas, room, estado, { veEscondidas: me !== null && pode(me, "moderar") }) as unknown as ChatMessage[],
     [entradas, room, estado, me, pode],
@@ -196,6 +200,7 @@ export function SalaDeFeed({
 
   const publicar = (): void => {
     const leitura = leituraParaEnviar(doc)
+    const tituloLimpo = titulo.trim()
     if ((!leitura.caption && imagens.length === 0) || aPublicar || aPreparar || !bridge.channels.postNaSala) return
     setAPublicar(true)
     const media = imagens.map((inline, indice) => ({ inline, name: `imagem-${indice + 1}`, mediaType: inline.slice(5, inline.indexOf(";")) || "image/*" }))
@@ -203,10 +208,12 @@ export function SalaDeFeed({
       .postNaSala(channel, room, leitura.caption, extractTags(textoSimples(doc)), {
         ...(leitura.rich ? { rich: leitura.rich } : {}),
         ...(media.length > 0 ? { media } : {}),
+        ...(tituloLimpo ? { title: tituloLimpo } : {}),
       })
       .then(() => {
         setDoc(vazio())
         setImagens([])
+        setTitulo("")
       })
       .catch((erro: Error) => toast(traduzirErro(erro), "error"))
       .finally(() => setAPublicar(false))
@@ -270,6 +277,8 @@ export function SalaDeFeed({
         {carregarAntigas && <button className="link-button" type="button" onClick={carregarAntigas}>{strings.social.olderPosts}</button>}
         {podePublicar && bridge.channels.postNaSala && (
           <section className="card composer-card">
+            {/* The title (1.4.16, F20): the same field as the personal feed's composer. */}
+            <CampoDoTitulo valor={titulo} onValor={setTitulo} desligado={aPublicar} />
             <EditorRico
               doc={doc}
               onDoc={setDoc}
@@ -346,48 +355,43 @@ export function SalaDeFeed({
         <ContextMenu
           at={menu.at}
           onClose={() => setMenu(null)}
-          items={[
-            ...(!publica && me !== null && pode(me, "fixar")
-              ? [
-                  {
-                    label: estado.fixadas.has(menu.post.payload.id ?? "") ? strings.feed.desafixar : strings.feed.fixar,
-                    onSelect: () => accaoDaEquipa(menu.post, { pin: { pinned: !estado.fixadas.has(menu.post.payload.id ?? "") } }),
-                  },
-                ]
-              : []),
-            ...(!publica && me !== null && pode(me, "moderar")
-              ? [
-                  {
-                    label: estado.escondidas.has(menu.post.payload.id ?? "") ? strings.feed.mostrar : strings.feed.esconder,
-                    onSelect: () =>
-                      accaoDaEquipa(menu.post, { mod: { action: estado.escondidas.has(menu.post.payload.id ?? "") ? "unhide" : "hide" } }),
-                  },
-                  {
-                    label: estado.comentariosFechados.has(menu.post.payload.id ?? "") ? strings.feed.abrirComentarios : strings.feed.fecharComentarios,
-                    onSelect: () =>
-                      accaoDaEquipa(menu.post, {
-                        mod: { action: estado.comentariosFechados.has(menu.post.payload.id ?? "") ? "unlock-comments" : "lock-comments" },
-                      }),
-                  },
-                ]
-              : []),
-            ...((menu.post.payload.caption ?? "") !== ""
-              ? [
-                  {
-                    label: strings.chat.copyText,
-                    separatorBefore: souEquipa,
-                    onSelect: () => {
-                      void copiarTexto(menu.post.payload.caption ?? "")
-                        .then(() => toast(strings.chat.textCopied))
-                        .catch(() => toast(strings.common.copyFailed, "error"))
+          /* One menu for the profile, the feed and a feed room (1.4.16, F16): the staff entries,
+             then Copy link (the room post is a message: its message link) and Copy text ‖ Delete. */
+          items={itensDoMenuDaPublicacao(menu.post, {
+            antes: [
+              ...(!publica && me !== null && pode(me, "fixar")
+                ? [
+                    {
+                      label: estado.fixadas.has(menu.post.payload.id ?? "") ? strings.feed.desafixar : strings.feed.fixar,
+                      onSelect: () => accaoDaEquipa(menu.post, { pin: { pinned: !estado.fixadas.has(menu.post.payload.id ?? "") } }),
                     },
-                  },
-                ]
-              : []),
-            ...(mayDelete(menu.post)
-              ? [{ label: strings.social.deletePost, destructive: true, separatorBefore: true, onSelect: () => deletePost(menu.post) }]
-              : []),
-          ]}
+                  ]
+                : []),
+              ...(!publica && me !== null && pode(me, "moderar")
+                ? [
+                    {
+                      label: estado.escondidas.has(menu.post.payload.id ?? "") ? strings.feed.mostrar : strings.feed.esconder,
+                      onSelect: () =>
+                        accaoDaEquipa(menu.post, { mod: { action: estado.escondidas.has(menu.post.payload.id ?? "") ? "unhide" : "hide" } }),
+                    },
+                    {
+                      label: estado.comentariosFechados.has(menu.post.payload.id ?? "") ? strings.feed.abrirComentarios : strings.feed.fecharComentarios,
+                      onSelect: () =>
+                        accaoDaEquipa(menu.post, {
+                          mod: { action: estado.comentariosFechados.has(menu.post.payload.id ?? "") ? "unlock-comments" : "lock-comments" },
+                        }),
+                    },
+                  ]
+                : []),
+            ],
+            ligacao:
+              me !== null && menu.post.payload.id
+                ? ligacaoDaMensagem(serverOf(me), me, { channel: menu.post.channel, room, id: menu.post.payload.id })
+                : null,
+            copiar: copiarTexto,
+            avisar: toast,
+            ...(mayDelete(menu.post) ? { onApagar: () => deletePost(menu.post) } : {}),
+          })}
         />
       )}
       {zoom && <Lightbox item={zoom} onClose={() => setZoom(null)} />}

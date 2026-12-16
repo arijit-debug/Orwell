@@ -56,6 +56,13 @@ describe("Modal", () => {
     expect(document.activeElement).toBe(close)
   })
 
+  it("Escape is taken by the dialog, so it does not also mark the room as read", async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await user.click(screen.getByText("abrir"))
+    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false)
+  })
+
   it("fecha com Escape e devolve o foco a quem o abriu", async () => {
     const user = userEvent.setup()
     render(<Harness />)

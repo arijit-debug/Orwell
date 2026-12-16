@@ -144,13 +144,13 @@ describe("Composer: a YouTube link pasted and sent at once keeps its thumbnail",
     expect(linkOf(onSend.mock.calls[0])).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", kind: "video" })
   })
 
-  it("a link that is not YouTube is never fetched on Enter: there the tap is the consent", () => {
+  it("a link that is not YouTube is never waited for on Enter: it leaves at once with its cold card (1.4.16, F14)", () => {
     hostAnswersAfter(10)
     const onSend = vi.fn()
     render(<Harness onSend={onSend} />)
     pasteAndSend("look https://exemplo.pt/artigo")
     expect(onSend).toHaveBeenCalledTimes(1)
-    expect(hostPreview).not.toHaveBeenCalled()
+    expect(linkOf(onSend.mock.calls[0])).toEqual({ url: "https://exemplo.pt/artigo", kind: "link" })
   })
 
   it("plain text still leaves at once, as before", () => {

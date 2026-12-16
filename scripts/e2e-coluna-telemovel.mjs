@@ -31,7 +31,10 @@
  *   5. rotate the screen: in landscape the column is visible, back to portrait
  *      the list is there;
  *   6. the browser bar changes height: the list follows;
- *   7. enter a voice room and go back to the list (Chromium only, it has fake mic).
+ *   7. enter a voice room and go back to the list (Chromium only, it has fake mic);
+ *   8. (1.4.16, F3) the Explore tab: a row of four chips under the search, each
+ *      44 px or taller, no sideways page scroll; "As tuas" shows how to list a
+ *      community in the grid's place, and a second tap brings the grid back.
  *
  * At each step it measures the `getBoundingClientRect` of the column and what is
  * on top of each room (`elementFromPoint`). All local and disposable: no way to
@@ -84,6 +87,8 @@ const servidor = spawn(process.execPath, [SERVIDOR_JS], {
     ENCLAVE_COMMUNITY_MODE: "true",
     // Like production: the common room, where every new account joins.
     ENCLAVE_COMMON_ROOM: `!orwell:${NOME}`,
+    // 1.4.16 (F3): the Explore tab and its chips.
+    ENCLAVE_EXPLORAR: "on",
   },
   stdio: ["ignore", "pipe", "pipe"],
 })
@@ -320,6 +325,21 @@ try {
       check(`${rotulo}: na chamada, a seta para trás devolve a lista com as salas à vista`, m.aberta && m.visivel && m.salasAVista >= 4, `${m.salasAVista} salas, ${m.caixa}`)
       await retratar("na-chamada")
     }
+    // 8. Explore (1.4.16, F3): the chips, and "As tuas".
+    for (let i = 0; i < 3 && (await c.locator(".ecra-empurrado").count()) > 0; i++) await voltarUm(c)
+    await c.locator(".separadores").getByRole("button", { name: "Explorar", exact: true }).tap()
+    const fila = c.locator(".explorar-chips")
+    const temFila = await fila.waitFor({ timeout: 15_000 }).then(() => true, () => false)
+    const chips = temFila ? await fila.locator("button").evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().height))) : []
+    check(`${rotulo}: o Explorar tem quatro chips com 44 px ou mais`, chips.length === 4 && chips.every((h) => h >= 44), JSON.stringify(chips))
+    check(`${rotulo}: a página do Explorar não desliza para o lado`, await c.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+    await retratar("explorar-chips")
+    await fila.getByRole("button", { name: "As tuas", exact: true }).tap()
+    check(`${rotulo}: As tuas diz como tornar uma comunidade pública`, await c.getByText("Não tens comunidades públicas").waitFor({ timeout: 10_000 }).then(() => true, () => false))
+    check(`${rotulo}: o chip As tuas fica premido`, (await fila.getByRole("button", { name: "As tuas", exact: true }).getAttribute("aria-pressed")) === "true")
+    await retratar("explorar-as-tuas")
+    await fila.getByRole("button", { name: "As tuas", exact: true }).tap()
+    check(`${rotulo}: tocar outra vez volta à grelha`, await c.getByText("Não tens comunidades públicas").waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false))
     check(`${rotulo}: nenhum erro de página`, erros.length === 0, erros[0] ?? "")
     await navegador.close()
   }

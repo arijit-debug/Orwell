@@ -137,14 +137,16 @@ try {
   await cartao(ana.page).getByRole("button", { name: /^Votar em Sim$/ }).click()
   check("o voto da Ana (conta com 30 dias) conta", (await ate(async () => /1 voto/.test(await totalDe(ana.page)), 30_000)) >= 0, await totalDe(ana.page))
 
-  // Bruno (new, new client): the options off, and the sentence.
+  // Bruno (new, new client), 1.4.16 (F21): the options look normal; a tap is refused, and only then the sentence.
   await ate(() => linhaDaSala(bruno.page, "polls").isVisible(), 60_000)
   await linhaDaSala(bruno.page, "polls").locator("button.room").click()
   await cartao(bruno.page).waitFor({ timeout: 60_000 })
-  const frase = await ate(() => bruno.page.getByText("Só podes votar 5 dias depois de criares a conta.").first().isVisible(), 30_000)
-  check("o Bruno (conta nova) lê «Só podes votar 5 dias depois de criares a conta.»", frase >= 0)
-  check("e as opções dele estão desligadas", await cartao(bruno.page).getByRole("button", { name: /^Votar em Não$/ }).isDisabled())
-  await retratar(bruno.page, "bruno-conta-nova-desligado")
+  const opcaoDoBruno = cartao(bruno.page).getByRole("button", { name: /^Votar em Não$/ })
+  check("as opções do Bruno (conta nova) parecem normais", !(await opcaoDoBruno.isDisabled()))
+  await opcaoDoBruno.click()
+  const frase = await ate(() => bruno.page.getByText(/Poderás participar em votações dentro de/).first().isVisible(), 30_000)
+  check("depois de carregar, o Bruno lê «Poderás participar em votações dentro de …»", frase >= 0)
+  await retratar(bruno.page, "bruno-conta-nova-recusado")
 
   // Carla (new, OLD client) votes Não. Her client counts it; the new ones do not.
   if (carla) {

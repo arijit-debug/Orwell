@@ -73,7 +73,7 @@ check("o canal criado abre-se", comCanal.includes("sala-de-verificacao") && !com
 
 // --- Falar ------------------------------------------------------------------
 const dito = `verificação da fase 0 ${Date.now()}`
-const caixa = page.getByPlaceholder("Escreve uma mensagem").first()
+const caixa = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
 let falou = false
 try {
   await caixa.click({ timeout: 10_000 })

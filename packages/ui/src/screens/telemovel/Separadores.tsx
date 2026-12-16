@@ -45,8 +45,11 @@ export function Separadores({
   avisos,
   onEscolher,
   comExplorar = false,
+  onPreparar,
 }: {
   comExplorar?: boolean
+  /** A pointer over a tab, or focus on it (1.4.16): the shell can fetch that screen's code before the tap. */
+  onPreparar?: ((separador: Separador) => void) | undefined
   actual: Separador
   avisos: Partial<Record<Separador, AvisosDoSeparador>>
   onEscolher: (separador: Separador) => void
@@ -74,6 +77,8 @@ export function Separadores({
             aria-current={activo ? "page" : undefined}
             aria-describedby={descricaoDoCarril(deste)}
             onClick={() => onEscolher(separador)}
+            onPointerEnter={onPreparar ? () => onPreparar(separador) : undefined}
+            onFocus={onPreparar ? () => onPreparar(separador) : undefined}
           >
             <span className="separador-icone">
               <Icone size={22} />

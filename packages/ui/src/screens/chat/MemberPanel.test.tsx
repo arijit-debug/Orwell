@@ -8,7 +8,8 @@ import { strings } from "../../strings.js"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { ALTURA_DA_LINHA, janelaDaLista, MemberPanel } from "./MemberPanel.js"
+import { ALTURA_DA_LINHA, ALTURA_DE_TRES_LINHAS, janelaDaLista, MemberPanel } from "./MemberPanel.js"
+import { ALTURAS_DA_LINHA } from "./alturasDaLinha.js"
 
 afterEach(cleanup)
 
@@ -466,6 +467,11 @@ describe("MemberPanel — a gaveta fecha-se", () => {
     expect(fechar).toHaveBeenCalledTimes(1)
   })
 
+  it("Escape is taken by the drawer, so it does not also mark the room as read", () => {
+    render(panel({ open: true, onClose: () => {} }))
+    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false)
+  })
+
   it("aberta, anuncia-se como diálogo e tem nome", () => {
     render(panel({ open: true, onClose: noop }))
 
@@ -556,39 +562,57 @@ describe("MemberPanel — o id não se lê", () => {
 })
 
 /**
- * The state appears in a subline after the role (17/11/2026).
- *
- * Line 1 is the name, cut at 12 graphemes. Line 2 is the role, then the
- * state: the custom status text when there is one, otherwise busy or away.
- * Small, faded, cut with "…" when it does not fit, and whole in the tooltip.
- * It replaced the status that scrolled next to the name (the `Andante`).
+ * The state on a line of its own, below the name and the role (1.4.16, F15,
+ * from the founder). Line 1 is the name, line 2 the role, line 3 the state.
+ * With no role the state moves up to line 2. No separator. The state is
+ * whole in its `title`, and scrolls in a loop (the `Andante`) only when it does
+ * not fit; the tape stops while the row is under the pointer or has focus.
  */
-describe("MemberPanel — o estado na linha de baixo, depois do cargo", () => {
+describe("MemberPanel: the state on its own line, below the name and the role", () => {
   const ESTADO = "a pintar o montado ao fim da tarde"
   const comPerfil = (perfil: Partial<Profile>): Map<string, Profile> =>
     new Map<string, Profile>([["@ana:s", { displayName: "Ana", donations: [], ...perfil }]])
   const MODERADOR = { label: "Moderador", tint: "#6ee7a8" } as CargoDoMembro
+  /** The lines of the row's labels, in order, by their text. */
+  const linhas = (container: HTMLElement): string[] =>
+    [...container.querySelectorAll(".member-labels > *")].map((linha) => {
+      const primeira = linha.querySelector(".andante-fita > span:first-child")
+      return (primeira ?? linha).textContent ?? ""
+    })
 
-  it("cargo e estado: «Moderador · estado», o inteiro no title, e o nome sozinho na linha 1", () => {
+  it("role and state: the name, then the role, then the state, each whole in its title", () => {
     const { container } = render(
       panel({ members: ["@ana:s"], nameFor: () => "Ana", directory: comPerfil({ statusText: ESTADO }), roleFor: () => MODERADOR }),
     )
-    const sub = container.querySelector(".member-sub")!
-    expect(sub.textContent).toBe(`Moderador · ${ESTADO}`)
-    expect(sub.getAttribute("title")).toBe(`Moderador · ${ESTADO}`)
-    expect(container.querySelector(".member-name")?.textContent).toBe("Ana")
+    expect(linhas(container)).toEqual(["Ana", "Moderador", ESTADO])
+    expect(container.querySelector(".member-cargo-linha")?.getAttribute("title")).toBe("Moderador")
+    expect(container.querySelector(".member-estado-linha")?.getAttribute("title")).toBe(ESTADO)
+    expect(container.querySelector(".member-sub-sep")).toBeNull()
+    expect(container.querySelector(".member-labels")?.textContent).not.toContain(" · ")
     // The role keeps its colour; the state does not take it.
-    expect(sub.querySelector(".member-role")?.getAttribute("style")).toContain("--role-tint: #6ee7a8")
-    expect(sub.querySelector(".member-estado")?.getAttribute("style")).toBeNull()
+    expect(container.querySelector(".member-role")?.getAttribute("style")).toContain("--role-tint: #6ee7a8")
+    expect(container.querySelector(".member-estado-linha")?.getAttribute("style")).toBeNull()
   })
 
-  it("sem cargo, só o estado", () => {
+  it("only a role: two lines, the name and the role", () => {
+    const { container } = render(panel({ members: ["@ana:s"], nameFor: () => "Ana", roleFor: () => MODERADOR }))
+    expect(linhas(container)).toEqual(["Ana", "Moderador"])
+    expect(container.querySelector(".member-estado-linha")).toBeNull()
+  })
+
+  it("only a state: it moves up to line 2", () => {
     const { container } = render(panel({ members: ["@ana:s"], nameFor: () => "Ana", directory: comPerfil({ statusText: ESTADO }) }))
-    expect(container.querySelector(".member-sub")?.textContent).toBe(ESTADO)
+    expect(linhas(container)).toEqual(["Ana", ESTADO])
     expect(container.querySelector(".member-role")).toBeNull()
   })
 
-  it("sem texto de estado, ocupado ou ausente", () => {
+  it("neither: one line, as before", () => {
+    const { container } = render(panel({ members: ["@ana:s"], nameFor: () => "Ana", presenceFor: () => "active" }))
+    expect(linhas(container)).toEqual(["Ana"])
+    expect(container.querySelector(".member-sub")).toBeNull()
+  })
+
+  it("with no status text, busy or away is the state, on its own line", () => {
     const { container } = render(
       panel({
         members: ["@ana:s", "@rui:s"],
@@ -597,33 +621,84 @@ describe("MemberPanel — o estado na linha de baixo, depois do cargo", () => {
         roleFor: (a) => (a === "@rui:s" ? MODERADOR : null),
       }),
     )
-    const subs = [...container.querySelectorAll(".member-sub")].map((e) => e.textContent).sort()
-    expect(subs).toEqual([strings.activity.busy, `Moderador · ${strings.activity.away}`].sort())
+    const estados = [...container.querySelectorAll(".member-estado-linha")].map((e) => e.getAttribute("title")).sort()
+    expect(estados).toEqual([strings.activity.busy, strings.activity.away].sort())
   })
 
-  it("o texto de estado ganha a ocupado", () => {
+  it("the status text wins over busy", () => {
     const { container } = render(
       panel({ members: ["@ana:s"], nameFor: () => "Ana", directory: comPerfil({ statusText: ESTADO }), presenceFor: () => "busy" }),
     )
-    expect(container.querySelector(".member-sub")?.textContent).toBe(ESTADO)
+    expect(container.querySelector(".member-estado-linha")?.getAttribute("title")).toBe(ESTADO)
   })
 
-  it("online sem estado nem cargo: não há linha de baixo", () => {
-    const { container } = render(panel({ members: ["@ana:s"], nameFor: () => "Ana", presenceFor: () => "active" }))
-    expect(container.querySelector(".member-sub")).toBeNull()
-  })
-
-  it("o estado já não anda ao lado do nome", () => {
+  it("the state does not scroll next to the name", () => {
     const { container } = render(panel({ members: ["@ana:s"], nameFor: () => "Ana", directory: comPerfil({ statusText: ESTADO }) }))
-    expect(container.querySelector(".member-name .member-status, .member-name .andante")).toBeNull()
+    expect(container.querySelector(".member-name .andante-caixa")).toBeNull()
     expect(container.querySelector(".member-name")?.textContent).not.toContain(ESTADO)
   })
 
-  it("um nome antigo de 30 aparece com 12 e «…» na linha 1", () => {
+  it("an old name of 30 shows with 12 and an ellipsis on line 1", () => {
     const antigo = "Maria Eduarda Albuquerque Sous"
     const { container } = render(panel({ members: ["@ana:s"], nameFor: () => antigo }))
     expect(container.querySelector(".member-name")?.textContent).toBe("Maria Eduard…")
     expect(container.querySelector(`.member-name [title="${antigo}"]`)).not.toBeNull()
+  })
+
+  describe("the loop", () => {
+    /** jsdom does no layout: the state's box is `caixa` wide and its text `texto`. */
+    function larguras(caixa: number, texto: number): () => void {
+      const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")
+      const sw = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth")
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains("andante-caixa") ? caixa : 0
+        },
+      })
+      Object.defineProperty(Element.prototype, "scrollWidth", {
+        configurable: true,
+        get(this: Element) {
+          return this.classList.contains("andante-caixa") || this.classList.contains("andante-fita") ? 0 : texto
+        },
+      })
+      return () => {
+        if (cw) Object.defineProperty(HTMLElement.prototype, "clientWidth", cw)
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)["clientWidth"]
+        if (sw) Object.defineProperty(Element.prototype, "scrollWidth", sw)
+        else delete (Element.prototype as unknown as Record<string, unknown>)["scrollWidth"]
+      }
+    }
+
+    it("a short state stays still, with one copy", () => {
+      const repor = larguras(200, 80)
+      try {
+        const { container } = render(panel({ members: ["@ana:s"], nameFor: () => "Ana", directory: comPerfil({ statusText: "aqui" }) }))
+        const estado = container.querySelector(".member-estado-linha")!
+        expect(estado.classList.contains("andante")).toBe(false)
+        expect(estado.querySelectorAll(".andante-fita > span")).toHaveLength(1)
+      } finally {
+        repor()
+      }
+    })
+
+    it("a long state loops, and the screen reader gets the text once", () => {
+      const repor = larguras(120, 400)
+      try {
+        const { container } = render(
+          panel({ members: ["@ana:s"], nameFor: () => "Ana", directory: comPerfil({ statusText: ESTADO }), roleFor: () => MODERADOR }),
+        )
+        const estado = container.querySelector(".member-estado-linha")!
+        expect(estado.classList.contains("andante")).toBe(true)
+        const copias = estado.querySelectorAll(".andante-fita > span")
+        expect(copias).toHaveLength(2)
+        expect(copias[1]?.getAttribute("aria-hidden")).toBe("true")
+        // The row is what pauses the tape, under the pointer and with focus (see `pele.css`).
+        expect(estado.closest("li")?.classList.contains("andante-pausa")).toBe(true)
+      } finally {
+        repor()
+      }
+    })
   })
 })
 
@@ -704,6 +779,62 @@ describe("MemberPanel — lista em janela", () => {
     // A scroll offset past the end (a list that just got shorter) draws nothing and adds up.
     const alem = janelaDaLista(10, 99_999, altura)
     expect(alem.acima + (alem.fim - alem.inicio) * ALTURA_DA_LINHA + alem.abaixo).toBe(10 * ALTURA_DA_LINHA)
+  })
+
+  it("a row with a role and a state is taller in the sheet too (1.4.16)", () => {
+    const regra = folha.match(/^\.member-janela > li\.member-tres-linhas \{([^}]*)\}/m)?.[1] ?? ""
+    expect(regra).toMatch(new RegExp(`height:\\s*${ALTURA_DE_TRES_LINHAS}px`))
+    expect(ALTURA_DE_TRES_LINHAS).toBeGreaterThan(ALTURA_DA_LINHA)
+  })
+
+  it("each text size pins the heights of alturasDaLinha in the sheet (1.4.16)", () => {
+    for (const [tamanho, { duas, tres }] of Object.entries(ALTURAS_DA_LINHA)) {
+      const raiz = tamanho === "1" ? "" : `html\\[data-texto="${tamanho}"\\] `
+      const regra = (seletor: string): string => folha.match(new RegExp(`^${raiz}${seletor} \\{([^}]*)\\}`, "m"))?.[1] ?? ""
+      if (duas !== ALTURA_DA_LINHA || tamanho === "1") expect(regra("\\.member-janela > li"), `two lines, size ${tamanho}`).toMatch(new RegExp(`height:\\s*${duas}px`))
+      expect(regra("\\.member-janela > li\\.member-tres-linhas"), `three lines, size ${tamanho}`).toMatch(new RegExp(`height:\\s*${tres}px`))
+    }
+  })
+
+  it("with taller rows mixed in, the spacers and the drawn rows still add up to the whole list (1.4.16)", () => {
+    const total = 300
+    const altura = 540
+    const alturas = Array.from({ length: total }, (_, i) => (i % 7 === 3 ? ALTURA_DE_TRES_LINHAS : ALTURA_DA_LINHA))
+    const inteira = alturas.reduce((a, b) => a + b, 0)
+    for (let topo = 0; topo <= inteira; topo += 41) {
+      const { inicio, fim, acima, abaixo } = janelaDaLista(total, topo, altura, alturas)
+      const desenhadas = alturas.slice(inicio, fim).reduce((a, b) => a + b, 0)
+      expect(acima + desenhadas + abaixo).toBe(inteira)
+      expect(acima).toBeLessThanOrEqual(topo)
+      expect(Math.min(topo + altura, inteira)).toBeLessThanOrEqual(inteira - abaixo)
+    }
+  })
+
+  it("in the DOM, a row with a role and a state carries the taller class, and the sum holds", () => {
+    const membros = Array.from({ length: 205 }, (_, i) => `@m${String(i).padStart(3, "0")}:s`)
+    const presenceFor = (address: string): "active" | "idle" => (membros.indexOf(address) < 5 ? "active" : "idle")
+    const altas = new Set(membros.filter((_, i) => i >= 5 && i % 3 === 0))
+    const directory = new Map<string, Profile>([...altas].map((m) => [m, { displayName: m, donations: [], statusText: "longe" }]))
+    render(panel({ members: membros, presenceFor, directory, roleFor: (m) => (altas.has(m) ? ({ label: "Mod" } as CargoDoMembro) : null) }))
+    const caixa = document.querySelector<HTMLUListElement>(".member-janela")!
+    const soma = (): number =>
+      [...caixa.children].reduce(
+        (total, li) =>
+          total +
+          (li.hasAttribute("aria-hidden")
+            ? parseFloat((li as HTMLElement).style.height)
+            : li.classList.contains("member-tres-linhas")
+              ? ALTURA_DE_TRES_LINHAS
+              : ALTURA_DA_LINHA),
+        0,
+      )
+    const inteira = 200 * ALTURA_DA_LINHA + altas.size * (ALTURA_DE_TRES_LINHAS - ALTURA_DA_LINHA)
+    expect(caixa.querySelector(".member-tres-linhas")).not.toBeNull()
+    expect(soma()).toBe(inteira)
+    const coluna = document.querySelector<HTMLElement>(".member-list")!
+    caixa.getBoundingClientRect = () => ({ top: -100 * ALTURA_DA_LINHA }) as DOMRect
+    fireEvent.scroll(coluna)
+    expect(soma()).toBe(inteira)
   })
 
   it("no DOM, com 400 pessoas e depois de rolar, os espaços mais as linhas dão 400 linhas", async () => {

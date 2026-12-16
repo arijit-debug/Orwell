@@ -47,7 +47,7 @@ mkdirSync(CAPTURAS, { recursive: true })
 mkdirSync(join(RAIZ, ".verify-data"), { recursive: true })
 
 const { check, resumo } = verificador()
-const ESCRITA = 'textarea[placeholder="Escreve uma mensagem"]'
+const ESCRITA = 'textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])'
 
 async function abrirSala(page, nome) {
   const sala = page

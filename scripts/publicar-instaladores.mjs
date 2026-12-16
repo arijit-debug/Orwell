@@ -331,6 +331,18 @@ if (!ENVIAR) {
 }
 
 /*
+ * Nothing is sent for a commit that did not pass the release gate (1.4.16, P5.1):
+ * `npm run gate` writes `docs/plans/gate/<sha>.json`, and this check accepts
+ * that commit or a descendant that only adds gate files.
+ */
+try {
+  await correr(process.execPath, [join(RAIZ, "scripts/verificar-gate.mjs")], { cwd: RAIZ })
+} catch (erro) {
+  console.error(`${erro.stderr ?? ""}Not sent: this commit has no approved gate result. Run: npm run gate`)
+  process.exit(8)
+}
+
+/*
   The public release FIRST, before anything reaches the VPS.
 
   The installed Windows app (1.3.20) only installs a signed manifest that it

@@ -17,6 +17,7 @@ import {
   type AccaoDeVoz,
   type MapaDeAtalhos,
 } from "../../lib/atalhosDeVoz.js"
+import { combinacaoReservada } from "../../lib/atalhosFixos.js"
 import { strings } from "../../strings.js"
 
 /**
@@ -66,6 +67,11 @@ export function AtalhosDeVoz({
     const gravar = (combinacao: string): void => {
       if (!combinacaoValida(combinacao)) {
         toast(strings.settings.atalhoInvalido, "error")
+        return
+      }
+      // Orwell keeps these (1.4.16); recording goes on, so the person picks another.
+      if (combinacaoReservada(combinacao)) {
+        toast(strings.settings.atalhoReservado, "error")
         return
       }
       const proximo: MapaDeAtalhos = { ...mapa }

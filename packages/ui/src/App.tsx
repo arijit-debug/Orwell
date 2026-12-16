@@ -35,7 +35,7 @@ import {
 } from "./lib/conviteDeArranque.js"
 import type { StartupPairing } from "./lib/emparelhamentoDeArranque.js"
 import { ConviteChegado } from "./screens/overlays/ConviteChegado.js"
-import { CAPACIDADE_FEED_DA_SALA_PUBLICA, CARGO_TODOS, comSoLeitura, eMoradaOpaca, moradaDeSala, parseServerName, podeVotar as podeVotarPelaIdade, soLeituraDe, type AvisoDeSuspensao, type Power } from "@enclave/protocol"
+import { CAPACIDADE_FEED_DA_SALA_PUBLICA, CARGO_TODOS, comSoLeitura, IDADE_PARA_VOTAR_MS, eMoradaOpaca, moradaDeSala, parseServerName, podeVotar as podeVotarPelaIdade, soLeituraDe, type AvisoDeSuspensao, type Power } from "@enclave/protocol"
 import { candidatoDeCargo, candidatoDeSala } from "./lib/etiquetas.js"
 import type { Activity, ChannelRoom, ConnectionState, EnclaveBridge, EstiloDoCargo, LocalBotStatus, Profile, StartupFriend, StartupLink } from "./bridge.js"
 import type { ChatMessage, MessageExtras, SocialDraft, Stage, View } from "./types.js"
@@ -60,6 +60,11 @@ import { useConhecidos } from "./hooks/useConhecidos.js"
 import { pedidoCabe } from "./lib/privacidade.js"
 import { useAtalhos } from "./hooks/useAtalhos.js"
 import { useAtalhosGlobais } from "./hooks/useAtalhosGlobais.js"
+import { useSaltarPara } from "./hooks/useSaltarPara.js"
+import { chaveDoSaltoPessoa, chaveDoSaltoSala, destinosDoAparelho, salasDoAparelho, type Destino } from "./lib/saltarPara.js"
+import { SaltarPara } from "./screens/overlays/SaltarPara.js"
+import { FolhaDeAtalhos } from "./screens/overlays/FolhaDeAtalhos.js"
+import { plataformaDoTeclado } from "./lib/atalhosDeVoz.js"
 import { useOverlayDeJogo } from "./hooks/useOverlayDeJogo.js"
 import { useAvisoDeVersao } from "./hooks/useAvisoDeVersao.js"
 import { useLingua } from "./hooks/useLingua.js"
@@ -68,6 +73,9 @@ import type { Seccao as SeccaoConfig } from "./screens/settings/seccoes.js"
 import { profileFromPayload, useDirectory } from "./hooks/useDirectory.js"
 import { useDrafts } from "./hooks/useDrafts.js"
 import { useOutbox } from "./hooks/useOutbox.js"
+import { useConviteDaContaNova } from "./hooks/useConviteDaContaNova.js"
+import { CONTA_CRIADA_MUDOU, contaCriadaAgora, contaEnviouMensagem } from "./lib/contaCriadaAgora.js"
+import { telaInicialDoSetup } from "./lib/telaInicialDoSetup.js"
 import { usePartilhaDeEcra } from "./hooks/usePartilhaDeEcra.js"
 import type { CargoDoMembro } from "./lib/agruparMembros.js"
 import { prefsDeMediaParaONucleo } from "./lib/mediaPrefs.js"
@@ -99,6 +107,7 @@ import { useLigacaoDeMensagem } from "./hooks/useLigacaoDeMensagem.js"
 import { useLigacoesInternas } from "./hooks/useLigacoesInternas.js"
 import { appInviteUrl, openRememberedInvite, rememberAppChoice, waitForBrowserFallback } from "./lib/openInApp.js"
 import { enfileirarLigacaoDoSistema, lerLigacaoInterna, type LigacaoInterna } from "./lib/ligacaoInterna.js"
+import { destinoDaPublicacao, type AlvoDaPublicacao } from "./lib/ligacaoDaPublicacao.js"
 import { membrosDaSala } from "./lib/membrosDaSala.js"
 import {
   admiteAdministracao,
@@ -209,14 +218,17 @@ import { activeAccountId, forgetAccountName, rememberAccountName } from "./lib/a
 import { CartaoDeAparelhoNovo } from "./components/CartaoDeAparelhoNovo.js"
 import { PropostaDeAvisos } from "./components/PropostaDeAvisos.js"
 import { LimitesDaContaNova } from "./components/LimitesDaContaNova.js"
+import { AvisoDeLimite } from "./components/AvisoDeLimite.js"
+import { avisoDaContaNova, recusaDaNovaComunidade, tempoQueFalta } from "./lib/avisoDaContaNova.js"
 import { avisoDaNovaVotacao, regraDaIdadeNoCanal } from "./lib/idadeParaVotar.js"
 import type { ContaNovaNaPonte } from "./hooks/useContaNova.js"
 import { APARELHOS_MUDARAM, FICHEIRO_GUARDADO, ficheiroPorTratar, marcarFicheiroTratado } from "./lib/ficheiroDaConta.js"
 import { SalaDeFeed } from "./screens/social/SalaDeFeed.js"
 import { Social } from "./screens/social/Social.js"
 import { Marketplace } from "./screens/marketplace/Marketplace.js"
-import { Explorar } from "./screens/explorar/Explorar.js"
+import { aPedido, EcraPreguicoso } from "./components/EcraPreguicoso.js"
 import { SeccaoConvites } from "./screens/overlays/SeccaoConvites.js"
+import type { SeccaoDoCanal } from "./screens/overlays/seccoesDoCanal.js"
 import { SUPPORT_LINK } from "./lib/support.js"
 import type { MarketplaceCommunity } from "./screens/marketplace/AddBotDialog.js"
 import { assignableRoles } from "./screens/marketplace/botSetup.js"
@@ -237,7 +249,7 @@ import { CarrilDeComunidades } from "./screens/telemovel/CarrilDeComunidades.js"
 import { MenuDoTu } from "./screens/telemovel/MenuDoTu.js"
 import { Separadores, type Separador } from "./screens/telemovel/Separadores.js"
 import { itensDoMicrofone, itensDoSom } from "./screens/profile/menuDeAudio.js"
-import { ProfileScreen, type CanalFundado } from "./screens/profile/ProfileScreen.js"
+import { ProfileScreen } from "./screens/profile/ProfileScreen.js"
 import { VerifyModal } from "./screens/chat/VerifyModal.js"
 import { ActivityMenu } from "./screens/profile/ActivityMenu.js"
 import { ProfileEditor } from "./screens/profile/ProfileEditor.js"
@@ -333,6 +345,18 @@ import type { MudancaAfk } from "./lib/relogioAfk.js"
 import { lembrarFichasDosCanais } from "./lib/tipoDoCanal.js"
 import { juntarCopiaAoVivo } from "./lib/mesmaMensagem.js"
 import { doCanal, juntarLotePorCanal, mudarCanal, porNoInicio, semCanal, SEM_MENSAGENS, todas, type MensagensPorCanal } from "./lib/mensagensPorCanal.js"
+
+/**
+ * Explore is its own chunk (1.4.16, P20.1): most sessions never open it. The same `import()`
+ * serves the screen and the early fetch on hover or focus; the module cache keeps it to one request.
+ */
+const carregarExplorar = () => import("./screens/explorar/Explorar.js").then((m) => ({ default: m.Explorar }))
+const Explorar = aPedido(carregarExplorar)
+const prepararExplorar = (): void => {
+  carregarExplorar().catch(() => {
+    // Early fetch only: the screen itself shows Error 910 if the chunk does not come.
+  })
+}
 
 /** Exported for tests, which provide a mock bridge; the app itself only ever
  * renders through `App`, which owns the real provider. */
@@ -1771,7 +1795,11 @@ function Shell({
   useEffect(() => {
     if (!soPalco) return
     const aoTeclar = (evento: KeyboardEvent): void => {
-      if (evento.key === "Escape" && !evento.defaultPrevented) setSoPalco(false)
+      // Taken (1.4.16): leaving the stage view is all this Esc does, it marks nothing as read.
+      if (evento.key === "Escape" && !evento.defaultPrevented) {
+        evento.preventDefault()
+        setSoPalco(false)
+      }
     }
     window.addEventListener("keydown", aoTeclar)
     return () => window.removeEventListener("keydown", aoTeclar)
@@ -1842,8 +1870,11 @@ function Shell({
   const [callRoom, setCallRoom] = useState("")
   /** Channel whose properties are open. */
   const [propriedades, setPropriedades] = useState<string | null>(null)
-  /** The sheet was opened from the "manage roles" entry: it opens with the section in view. */
-  const [propriedadesNosPapeis, setPropriedadesNosPapeis] = useState(false)
+  /**
+   * The tab the sheet opens on: "cargos" from the "manage roles" entry, "convites" from Explore's
+   * "Your public communities" (1.4.16). Undefined: the first tab.
+   */
+  const [seccaoDasPropriedades, setSeccaoDasPropriedades] = useState<SeccaoDoCanal | undefined>(undefined)
   /** Channel where a room is being created. */
   const [novaSalaEm, setNovaSalaEm] = useState<string | null>(null)
   /** The category a new room starts in, from a category's `+` or menu (1.3.25). Empty: none. */
@@ -2173,8 +2204,10 @@ function Shell({
   const sendMessage = useCallback(
     (channel: string, body: string, room?: string, extras?: MessageExtras) => {
       outbox.send(channel, body, room, extras)
+      // The first message of an account made in this session brings the file banner (1.4.16 F10a).
+      if (address) void contaEnviouMensagem(address)
     },
-    [outbox.send],
+    [outbox.send, address],
   )
 
   /** The channel drawer, on narrow screens only (the toggle is CSS-hidden when
@@ -2340,6 +2373,19 @@ function Shell({
     )
     onConviteResolvido()
   }, [destinoDoArranque, connection, onConviteResolvido, pushToast])
+
+  // A new account answered the invite at the create screen: no second question (1.4.16 F10a).
+  const conviteDaContaNova = useConviteDaContaNova({
+    conviteAEspera,
+    haConvite: conviteAEspera !== null || conviteCurtoAEspera !== null,
+    destino: destinoDoArranque,
+    nome: nomeDoArranque,
+    online: connection === "online",
+    seguir: (convite, nome) => {
+      seguirConvite(convite, nome)
+    },
+    resolvido: onConviteResolvido,
+  })
 
   /** A community-mode transition by connection. The friendship seat itself is
    * in the core, and runs at each connection without passing through here. */
@@ -2888,6 +2934,8 @@ function Shell({
   const geridaPorMimRef = useRef(geridaPorMim)
   geridaPorMimRef.current = geridaPorMim
   const chaveDosCanais = useMemo(() => [...channels].sort().join("\n"), [channels])
+  /** Explore open (1.4.16): read again then, so a community made public since shows in "Your public communities". */
+  const naExplorar = view === "explorar"
   useEffect(() => {
     const listedStates = bridge.explore?.listedStates
     if (connection !== "online" || !exploreOn || !listedStates || address === null || chaveDosCanais === "") {
@@ -2913,7 +2961,7 @@ function Shell({
     return () => {
       vivo = false
     }
-  }, [connection, exploreOn, chaveDosCanais, address, bridge.explore, pushNotification])
+  }, [connection, exploreOn, chaveDosCanais, address, bridge.explore, pushNotification, naExplorar])
 
   /**
    * Whether the official community is in Explore (1.4.13), for the empty screen of a
@@ -3655,6 +3703,8 @@ function Shell({
    * interruption becomes a toast, and what concerns a person goes to the bell.
    * See `lib/statusPolicy.ts` for the rule and why it exists.
    */
+  /** The channel where the server last held a message of this new account (F21, context 1). */
+  const [ritmoDaContaNova, setRitmoDaContaNova] = useState<string | null>(null)
   const handleStatus = useCallback((status: SessionStatus) => {
 
     /*
@@ -3776,6 +3826,8 @@ function Shell({
         .catch(() => "removido" as const)
         .then((proximo) => setStage(proximo))
     }
+    // The server held a message of this new account (F21): said under the box of that channel, never in a toast.
+    if (status.code === "new-account-slow" && status.channel) setRitmoDaContaNova(status.channel)
     const decision = routeStatus(status, {
       now: Date.now(),
       connectedAt: router.current.connectedAt,
@@ -5623,11 +5675,13 @@ function Shell({
     if (temSalasPrivadas) refreshRooms()
   }, [temSalasPrivadas, refreshRooms, channels, messages.length])
   // The cap on rooms this account creates (1.3.26): read again when the open channel or its number of rooms changes.
-  const { quota: roomQuota, canCreate: canCreateRoom } = useRoomQuota(
+  const { quota: roomQuota, canCreate } = useRoomQuota(
     bridge.session.roomQuota,
     connection,
     `${active ?? ""}|${salasDoCanal.length}`,
   )
+  // A new account at its cap keeps "New room" (F21, context 5b): the refusal comes after "Criar".
+  const canCreateRoom = canCreate || roomQuota?.newAccount === true
 
   /**
    * The deleted rooms of the open channel: their polls are gone for everyone
@@ -5917,11 +5971,16 @@ function Shell({
           },
     [bridge, regraDaIdadeAqui, regraDaIdade, idades],
   )
-  /** This account, younger than 5 days: the options are off, with the reason. */
+  /**
+   * This account, younger than 5 days (F21, context 6): the options look normal, and a tap
+   * is refused with the time left, from the signed creation time. `null`: it votes.
+   */
   const semVoto = useMemo(() => {
     if (!podeContarVoto || !address || regraDaIdade !== true) return null
     const minha = idades.get(address)
-    return minha === undefined || podeVotarPelaIdade(minha, Date.now()) ? null : strings.votacao.semVotoContaNova
+    if (minha === undefined || minha === null || podeVotarPelaIdade(minha, Date.now())) return null
+    return () =>
+      avisoDaContaNova("a new account votes in polls later", { tempo: tempoQueFalta(minha + IDADE_PARA_VOTAR_MS - Date.now()) })
   }, [podeContarVoto, address, regraDaIdade, idades])
 
   /**
@@ -7589,7 +7648,15 @@ function Shell({
     [rooms, guardarOrdemDasComunidades],
   )
   // The cap on channels this account creates (1.3.26): the "+" goes, and a sentence says why.
-  const { quota: channelQuota, podeCriar: canCreateChannel } = useCriarCanais(bridge.session.criarCanais, connection, rooms.length)
+  const { quota: channelQuota, podeCriar } = useCriarCanais(bridge.session.criarCanais, connection, rooms.length)
+  /*
+    A new account at its cap (F21, context 5a) keeps the button: the refusal comes only
+    after it presses "Criar", in the dialog, with the time left. An old account's cap
+    still hides it, as before.
+  */
+  const canCreateChannel = podeCriar || channelQuota?.contaNova === true
+  /** The refusal in the "New community" dialog (F21, context 5a), or `null`. */
+  const [recusaDaComunidade, setRecusaDaComunidade] = useState<ReturnType<typeof avisoDaContaNova> | null>(null)
   // At the cap, the "+" stays, grey, and this is its tip (`BlockedButton`).
   const channelCapTip = !canCreateChannel && channelQuota ? strings.sidebar.channelLimit(channelQuota) : undefined
 
@@ -7614,9 +7681,26 @@ function Shell({
     Links to this app clicked inside it (1.3.25): message links open here, as
     above, and invite and friend links go up to `App`, into the startup path.
   */
+  /**
+   * A link to a post of a personal feed (1.4.16, F16): it opens only a post this device already
+   * holds (own, or a friend's). Any other gives Error 915; nothing is asked of anyone.
+   */
+  const [publicacaoDoPerfil, setPublicacaoDoPerfil] = useState<{ id: string; pedido: number } | undefined>(undefined)
+  const abrirLigacaoDePublicacao = useCallback(
+    (alvo: AlvoDaPublicacao): void => {
+      const destino = destinoDaPublicacao(alvo, address, ({ autor, id }) => feed.some((post) => post.sender === autor && post.payload.id === id))
+      if (destino.tipo === "sem-acesso") pushToast(translateError("you cannot see this post"), "error")
+      else if (destino.tipo === "propria") {
+        setPublicacaoDoPerfil((antes) => ({ id: alvo.id, pedido: (antes?.pedido ?? 0) + 1 }))
+        setView("perfil")
+      } else abrirPessoa({ address: alvo.autor, channel: null, publicacao: alvo.id })
+    },
+    [address, feed, pushToast, setView, abrirPessoa],
+  )
   const tratarLigacaoInterna = useCallback(
     (ligacao: LigacaoInterna) => {
       if (ligacao.tipo === "mensagem") abrirLigacaoDeMensagem(ligacao.alvo)
+      else if (ligacao.tipo === "publicacao") abrirLigacaoDePublicacao(ligacao.alvo)
       else if (ligacao.tipo === "emparelhamento") pushToast(strings.pairing.fromChat, "error")
       else if (ligacao.tipo === "amigo" && commonRoom && !channels.includes(commonRoom) && bridge.session.escolherSalaComum) {
         /*
@@ -7634,7 +7718,7 @@ function Shell({
         })
       } else if (ligacao.tipo !== "mensagem-invalida") onLigacaoInterna?.(ligacao)
     },
-    [abrirLigacaoDeMensagem, onLigacaoInterna, pushToast, commonRoom, channels, confirmar, entrarNoCanalOficial],
+    [abrirLigacaoDeMensagem, abrirLigacaoDePublicacao, onLigacaoInterna, pushToast, commonRoom, channels, confirmar, entrarNoCanalOficial],
   )
   useLigacoesInternas(stage === "ready" && address !== null ? serverOf(address) : null, tratarLigacaoInterna)
 
@@ -7710,7 +7794,51 @@ function Shell({
     },
   })
 
+  /*
+    "Go to" (Mod+K, 1.4.16). Only past the gate and the opening, and never over
+    another dialog: the one on top owns the keyboard. See `lib/saltarPara.ts`.
+  */
+  const pessoaAberta = view === "pessoas" && directa ? dmPeerAddress(directa, address) : null
+  const saltar = useSaltarPara(
+    view === "chat" && canalDaBarra ? chaveDoSaltoSala(canalDaBarra, activeRoom) : pessoaAberta ? chaveDoSaltoPessoa(pessoaAberta) : null,
+    address,
+  )
+  const podeSaltar = useRef(false)
+  /** The keyboard shortcuts list (Mod+/, 1.4.16). */
+  const [folhaDeAtalhos, setFolhaDeAtalhos] = useState(false)
+  /** What Esc and Shift+Esc say to a screen reader (1.4.16). Cleared first, so the same sentence is said again. */
+  const [anuncioDeLido, setAnuncioDeLido] = useState("")
+  const anunciarLido = (texto: string): void => {
+    setAnuncioDeLido("")
+    setTimeout(() => setAnuncioDeLido(texto), 0)
+  }
+
   useAtalhos({
+    saltarPara: () => {
+      if (!podeSaltar.current || document.querySelector('[aria-modal="true"]')) return
+      saltar.abrir()
+    },
+    /*
+      Esc and Shift+Esc (1.4.16): the same marks as the menus of the room and of the
+      community ("Mark as read"), no new path. Only in a conversation, and never on the
+      stage view (Esc leaves it). Who else uses Esc goes first: see `useAtalhos`.
+    */
+    marcarSalaLida: () => {
+      if (!podeSaltar.current || view !== "chat" || soPalco || !active) return
+      darPorLido(active)
+      anunciarLido(strings.atalhos.lida)
+    },
+    marcarComunidadeLida: () => {
+      if (!podeSaltar.current || view !== "chat" || soPalco || !canalDaBarra) return
+      // Every room: the community's own group and the groups of its private rooms (1.4.0).
+      const filhos = (bridge.channels.privadas?.salas(canalDaBarra) ?? []).map((sala) => sala.filho)
+      for (const canalDaSala of new Set([canalDaBarra, ...filhos])) darPorLido(canalDaSala)
+      anunciarLido(strings.atalhos.comunidadeLida)
+    },
+    abrirAtalhos: () => {
+      if (!podeSaltar.current || telemovel || document.querySelector('[aria-modal="true"]')) return
+      setFolhaDeAtalhos(true)
+    },
     alternarMicrofone,
     alternarSom,
     alternarOverlay: bridge.overlay && prefsDaPresenca.overlayDeJogoLigada ? () => bridge.overlay?.alternar() : undefined,
@@ -7969,9 +8097,11 @@ function Shell({
     const outraVez = (): void => setVoltaDoFicheiro((volta) => volta + 1)
     window.addEventListener(FICHEIRO_GUARDADO, outraVez)
     window.addEventListener(APARELHOS_MUDARAM, outraVez)
+    window.addEventListener(CONTA_CRIADA_MUDOU, outraVez)
     return () => {
       window.removeEventListener(FICHEIRO_GUARDADO, outraVez)
       window.removeEventListener(APARELHOS_MUDARAM, outraVez)
+      window.removeEventListener(CONTA_CRIADA_MUDOU, outraVez)
     }
   }, [])
   useEffect(() => {
@@ -7983,6 +8113,8 @@ function Shell({
     let vivo = true
     void (async () => {
       if (!(await ficheiroPorTratar(address))) return false
+      // Made in this session: the banner waits for the first message (1.4.16 F10a).
+      if (await contaCriadaAgora(address)) return false
       const estado = await bridge.pairing?.status().catch(() => null)
       if (estado?.temChaveDeConta === false) return false
       // In by the account file: the file was in hand, whatever this browser's mark says (hotfix 1.3.26-2).
@@ -8647,19 +8779,16 @@ function Shell({
   const oficialFor = useCallback((channel: string): boolean => ehCanalOficial(channel, commonRoom), [commonRoom])
 
   /**
-   * The channels this account founded, for "Channels I founded" on the profile itself.
-   *
-   * From `rooms` and not from `channels`: a direct conversation and the feed are not
-   * channels that someone founds. Without `channels.founder` (a legacy bridge), the
-   * section does not render, instead of saying "none" without knowing.
+   * Explore's "Your public communities" (1.4.16, P20): public in Explore and managed by this
+   * account, in the order of the channel list. Undefined without `listedStates`: no group.
    */
-  const canaisFundados = useMemo((): CanalFundado[] | undefined => {
-    const fundadorDe = bridge.channels.founder
-    if (!fundadorDe || !address) return undefined
-    return rooms
-      .filter((canal) => fundadorDe(canal) === address)
-      .map((canal) => ({ canal, nome: labelFor(canal), icone: iconFor(canal), oficial: oficialFor(canal) }))
-  }, [bridge, address, rooms, labelFor, iconFor, oficialFor])
+  const geridasNoExplorar = useMemo(
+    () =>
+      bridge.explore?.listedStates
+        ? channels.filter((canal) => publicasNoExplorar.has(canal) && geridaPorMimRef.current(canal)).map((canal) => ({ canal, nome: labelFor(canal), icone: iconFor(canal) }))
+        : undefined,
+    [bridge.explore, channels, publicasNoExplorar, labelFor, iconFor],
+  )
 
   /**
    * The ticket room of the open channel, if it exists there.
@@ -9004,7 +9133,7 @@ function Shell({
   /** Close the properties sheet and forget where it was opened from. */
   const fecharPropriedades = useCallback((): void => {
     setPropriedades(null)
-    setPropriedadesNosPapeis(false)
+    setSeccaoDasPropriedades(undefined)
   }, [])
 
   /** A person's profile from the directory, for the Members and Moderation tabs (1.4.11). Stable, so the list is not re-read on every render. */
@@ -9526,6 +9655,17 @@ function Shell({
     }
   }, [address, active, community, friendships, lugaresDeFeed, amizade])
   const escritaTrancada = trancaDaEscrita?.texto ?? null
+  /**
+   * A private conversation open to write because the person shares a community with
+   * this account, but with no friendship (F21, context 7): a new account's send is
+   * refused there, and the notice offers the request. `null` everywhere else.
+   */
+  const pedirAmizadeNaDirecta = useMemo((): (() => void) | null => {
+    if (!address || active === null || !isDirect(active) || trancaDaEscrita !== null) return null
+    const peer = dmPeerAddress(active, address)
+    if (!peer || friendships.ties.get(peer)?.link === "amigos") return null
+    return () => void amizade.pedir(peer)
+  }, [address, active, trancaDaEscrita, friendships, amizade])
 
   /**
    * The response given in the conversation, by the path that already exists.
@@ -9901,6 +10041,7 @@ function Shell({
     if (stage === "ready" && connection === "online") void sendCrashSignal(bridge).catch(() => undefined)
   }, [stage, connection, bridge])
 
+  podeSaltar.current = stage === "ready" && !aSegurarAbertura
   if (stage !== "ready" || aSegurarAbertura) {
     // "ready" here only while the opening holds after entering.
     const abertura = stage === "loading" || stage === "ready"
@@ -9936,10 +10077,13 @@ function Shell({
         ) : stage === "setup" ? (
           <Setup
             key={telaDoSetup}
-            telaInicial={telaDoSetup}
+            telaInicial={telaInicialDoSetup(telaDoSetup, { conviteAEspera, conviteCurtoAEspera, ligacaoAEspera, amigoAEspera, amigoInvalido })}
             conviteInicial={conviteParaOCampo}
             vemDeConviteParaOrwell={amigoAEspera !== null && !amigoInvalido}
-            onDone={(addr) => enter(addr)}
+            onDone={(addr, escolha) => {
+              conviteDaContaNova.escolher(escolha?.entrarNoConvite)
+              enter(addr)
+            }}
             onUnlockInstead={() => setStage("unlock")}
             onJoinInstead={() => setStage("emparelhar")}
           />
@@ -10380,6 +10524,9 @@ function Shell({
       emChamada={emChamada}
       onOpenProfile={(who) => openProfile(who, active)}
       onUserMenu={(who, at) => setUserMenu({ address: who, channel: active, at })}
+      onExpulsar={(who, canal) => setExpelling({ who, channel: canal })}
+      ritmoDaContaNova={ritmoDaContaNova}
+      {...(pedirAmizadeNaDirecta ? { onPedirAmizadeNaDirecta: pedirAmizadeNaDirecta } : {})}
       apuramentos={apuramentosDoCanal}
       onVotar={votarNaConversa}
       reaccoes={reaccoesDoCanal}
@@ -10739,6 +10886,9 @@ function Shell({
               aria-label={strings.rail.exploreCommunities}
               aria-current={view === "explorar" ? "page" : undefined}
               onClick={() => setView("explorar")}
+              /* The chunk is asked for before the click (1.4.16): by the time the screen opens, it is usually here. */
+              onPointerEnter={prepararExplorar}
+              onFocus={prepararExplorar}
             >
               <CompassIcon />
             </button>
@@ -10974,6 +11124,8 @@ function Shell({
         {telemovel && separador === "tu" && !tuAberto ? null : view === "perfil" ? (
           noTu(
           <ProfileScreen
+            /* A post link to one of this account's posts (1.4.16) opens its sheet. */
+            publicacaoInicial={publicacaoDoPerfil}
             profile={profile}
             address={address}
             posts={myPosts}
@@ -10987,7 +11139,6 @@ function Shell({
             onEdit={() => setEditingProfile(true)}
             connection={connection}
             connectionDetail={connectionDetail}
-            canaisFundados={canaisFundados}
             amigos={friends.size}
             onGuardarSobre={async (sobre) => {
               // The About page goes in the profile (12/2026): encrypted and published like the rest of it.
@@ -10996,14 +11147,10 @@ function Shell({
               await bridge.profile.set(novo)
               setProfile(novo)
             }}
-            onAbrirCanal={(canal) => {
-              // The same path as the sidebar: the channel, and its destination.
-              setCanal(canal)
-              setView("chat")
-            }}
           />)
         ) : view === "explorar" && bridge.explore && exploreOn ? (
-          <>
+          /* Its own chunk (1.4.16, P20.1): a skeleton while it loads, Error 910 if it does not. */
+          <EcraPreguicoso>
             <Explorar
               /* Inside the screen's main: beside it, the full-screen main covered the switch on a phone (1.4.11). */
               explore={bridge.explore}
@@ -11016,8 +11163,14 @@ function Shell({
                 setCanal(c)
                 setView("chat")
               }}
+              /* "Your public communities" (1.4.16): a row opens Properties on the Invites tab. */
+              geridas={geridasNoExplorar}
+              onGerir={(c) => {
+                setSeccaoDasPropriedades("convites")
+                setPropriedades(c)
+              }}
             />
-          </>
+          </EcraPreguicoso>
         ) : view === "marketplace" ? (
           noNoTuSeExplorar(
             <Marketplace
@@ -11315,7 +11468,15 @@ function Shell({
         {/* The phone notice: a grid row over a list, only where the tabs are. */}
         {/* The phone: the four tabs at the bottom, only on a list (option B). */}
         {mostrarSeparadores && (
-          <Separadores actual={separador} avisos={avisosDosSeparadores} onEscolher={escolherSeparador} comExplorar={exploreOn} />
+          <Separadores
+            actual={separador}
+            avisos={avisosDosSeparadores}
+            onEscolher={escolherSeparador}
+            comExplorar={exploreOn}
+            onPreparar={(s) => {
+              if (s === "explorar") prepararExplorar()
+            }}
+          />
         )}
 
         {/* The channel menu. What you can do comes from your roles, and what you cannot does not appear grayed out: it does not appear at all. See `itensDoCanal`. A direct conversation has its own menu, the same one it has in Friends. */}
@@ -11529,15 +11690,8 @@ function Shell({
             sends it is the shell, which is the one that knows the channel and room. */}
         {votacaoNoCanal && (
           <NovaVotacao
-            /* Who can vote before it closes (1.4.13): the 5-day rule, in the official community only. */
-            aviso={(fechoEm) =>
-              avisoDaNovaVotacao({
-                oficial: regraDaIdadeNoCanal(votacaoNoCanal, commonRoom),
-                criadaEm: (address !== null ? idades.get(address) : undefined) ?? null,
-                fechoEm,
-                agora: Date.now(),
-              })
-            }
+            /* Who can vote (1.4.13): the 5-day rule, in the official community only, the same line for every account (F21). */
+            aviso={() => avisoDaNovaVotacao({ oficial: regraDaIdadeNoCanal(votacaoNoCanal, commonRoom) })}
             onSubmit={(votacao) => criarVotacao(votacaoNoCanal, votacao)}
             onCancel={() => setVotacaoNoCanal(null)}
           />
@@ -11600,22 +11754,39 @@ function Shell({
             title={strings.prompts.createRoomTitle}
             label={strings.prompts.nameLabel}
             placeholder={strings.prompts.namePlaceholder}
-            onCancel={() => setPrompt(null)}
-            onSubmit={(name) => {
+            onCancel={() => {
+              setRecusaDaComunidade(null)
               setPrompt(null)
-              void (async () => {
-                // The address is random (1.0 "Arca", slice 3): the name does not go in the
-                // address, it goes encrypted inside the channel (`room.created` and
-                // `space.meta`), and the server never sees it.
-                const channel = moradaDeSala(parseServerName(serverOf(address)))
-                selfOpened.current.add(channel)
-                await bridge.channels.create(channel, name)
-                await refreshChannels()
-                // A newly created channel opens in the channels destination, even
-                // if "new channel" was clicked from Friends.
-                setCanal(channel)
-                setView("chat")
-              })().catch((error: Error) => pushToast(traduzirErro(error), "error"))
+            }}
+            {...(recusaDaComunidade ? { extra: <AvisoDeLimite aviso={recusaDaComunidade} /> } : {})}
+            onSubmit={(name) => {
+              const criar = (): void => {
+                setRecusaDaComunidade(null)
+                setPrompt(null)
+                void (async () => {
+                  // The address is random (1.0 "Arca", slice 3): the name does not go in the
+                  // address, it goes encrypted inside the channel (`room.created` and
+                  // `space.meta`), and the server never sees it.
+                  const channel = moradaDeSala(parseServerName(serverOf(address)))
+                  selfOpened.current.add(channel)
+                  await bridge.channels.create(channel, name)
+                  await refreshChannels()
+                  // A newly created channel opens in the channels destination, even
+                  // if "new channel" was clicked from Friends.
+                  setCanal(channel)
+                  setView("chat")
+                })().catch((error: Error) => pushToast(traduzirErro(error), "error"))
+              }
+              // A new account at its cap (F21): refused here, after "Criar", with the time to the end of its 72 hours.
+              if (channelQuota?.contaNova === true && channelQuota.criados >= channelQuota.maximo && bridge.session.contaNova) {
+                void bridge.session.contaNova().then((conta) => {
+                  const recusa = recusaDaNovaComunidade(channelQuota, conta, Date.now())
+                  if (recusa) setRecusaDaComunidade(recusa)
+                  else criar()
+                }, criar)
+                return
+              }
+              criar()
             }}
           />
         )}
@@ -11628,7 +11799,8 @@ function Shell({
           destinoDoArranque.que !== "ja-la-estou" &&
           (destinoDoArranque.que === "outro-servidor" || nomeDoArranque?.link === destinoDoArranque.link) &&
           connection === "online" &&
-          prompt === null && (
+          prompt === null &&
+          !conviteDaContaNova.saltaODialogo && (
           <ConviteChegado
             destino={destinoDoArranque}
             nome={destinoDoArranque.que === "redimir" && nomeDoArranque?.link === destinoDoArranque.link ? nomeDoArranque.nome : null}
@@ -12049,6 +12221,53 @@ function Shell({
             }}
           />
         )}
+        {/* Esc and Shift+Esc (1.4.16): said, never shown. No toast. */}
+        <p className="sr-only" role="status" data-anuncio-de-lido="">
+          {anuncioDeLido}
+        </p>
+        {folhaDeAtalhos && (
+          <FolhaDeAtalhos
+            mapaDeVoz={readPrefs().atalhosDeVoz}
+            plataforma={plataformaDoTeclado()}
+            naSecretaria={bridge.atalhosGlobais !== undefined}
+            onFechar={() => setFolhaDeAtalhos(false)}
+          />
+        )}
+        {saltar.aberto && (
+          <SaltarPara
+            destinos={destinosDoAparelho({
+              comunidades: rooms.map((canalDoCarril) => ({
+                canal: canalDoCarril,
+                nome: labelFor(canalDoCarril),
+                salas: salasDoAparelho(bridge, canalDoCarril, address),
+              })),
+              pessoas: [
+                ...directs.flatMap((entrada) =>
+                  entrada.peer ? [{ morada: entrada.peer, nome: nameFor(entrada.peer), directa: entrada.channel }] : [],
+                ),
+                ...[...friends].map((morada) => ({ morada, nome: nameFor(morada), directa: null })),
+              ].filter((pessoa) => pessoa.morada !== address),
+            })}
+            recentes={saltar.recentes}
+            onFechar={saltar.fechar}
+            onIr={(destino: Destino) => {
+              saltar.fechar()
+              fecharPessoa()
+              setSidebarOpen(false)
+              setConversaNoTelemovel(true)
+              if (destino.tipo === "pessoa") {
+                if (destino.canal) abrirConversa(destino.canal)
+                else if (destino.pessoa) openDm(destino.pessoa)
+                return
+              }
+              // A private room opens its own group (1.4.0), as in `abrirSala`. A room only
+              // opens; a voice room does not join its call from here.
+              const alvo = destino.privada ?? destino.canal
+              if (destino.tipo === "sala") setActiveRooms((actual) => ({ ...actual, [alvo]: destino.room ?? "" }))
+              abrirConversa(alvo)
+            }}
+          />
+        )}
         {novaSalaEm && (
           <NewRoom
             categorias={roomGroups.map((grupo) => grupo.category).filter(Boolean)}
@@ -12275,7 +12494,7 @@ function Shell({
                 />
               )
             })()}
-            seccaoInicial={propriedadesNosPapeis ? "cargos" : undefined}
+            seccaoInicial={seccaoDasPropriedades}
             onCreateRole={(nome, poderes, cor, estilo) => {
               void criarPapel(propriedades, nome, poderes, cor)
                 // The look (1.4.11) goes once the role has an id.

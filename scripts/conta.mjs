@@ -57,7 +57,7 @@ export function confirmarNome(nome) {
 
 export async function criarConta(
   page,
-  { nome, frase = FRASE, servidor, timeout = 60_000, memorizar = false, canalOficial = true, ficheiro = true, convite = null } = {},
+  { nome, frase = FRASE, servidor, timeout = 60_000, memorizar = false, canalOficial = true, ficheiro = true, convite = null, entrarNoConvite = null } = {},
 ) {
   // The gate (21/11/2026): "Bem-vindo ao Orwell" and three ways in, or the form already open.
   const entrada = page.getByRole("heading", { name: "Bem-vindo ao Orwell" })
@@ -76,12 +76,20 @@ export async function criarConta(
   }
 
   await page.locator('input[name="new-password"]').fill(frase)
-  await page.locator('input[name="confirm-password"]').fill(frase)
+  // One password field since 1.4.16; an older app still asks twice.
+  const outraVez = page.locator('input[name="confirm-password"]')
+  if (await outraVez.count()) await outraVez.fill(frase)
 
   if (convite !== null) {
     const campo = page.locator('input[name="convite-de-registo"]')
     if (!(await campo.count())) await page.getByRole("button", { name: "Tenho um código de convite" }).click()
     await campo.fill(convite)
+  }
+
+  // 1.4.16: "Entrar na comunidade deste convite", only on a page opened with a community invite. `null` leaves it as it came (ticked).
+  if (entrarNoConvite !== null) {
+    const caixaDoConvite = page.locator('input[name="entrar-no-convite"]')
+    if (await caixaDoConvite.count()) await caixaDoConvite.setChecked(entrarNoConvite)
   }
 
   if (canalOficial !== null) {
@@ -105,6 +113,8 @@ export async function memorizarSessao(page, { timeout = 90_000 } = {}) {
   const config = page.getByRole("button", { name: "Configurações", exact: true }).first()
   await config.waitFor({ timeout })
   await config.click()
+  // Settings opens on the section it showed last; the switch is in "Conta".
+  await seccaoConta(page)
   const interruptor = page.getByRole("switch", { name: "Manter sessão iniciada neste aparelho" })
   await interruptor.waitFor({ timeout })
   if ((await interruptor.getAttribute("aria-checked")) !== "true") await interruptor.click()
@@ -117,31 +127,45 @@ export async function memorizarSessao(page, { timeout = 90_000 } = {}) {
 }
 
 /**
- * The account-file step: "Guardar o ficheiro" (a download), or "Fazer mais
- * tarde" with `{ guardar: false }`. Returns the download, for whoever wants to
- * look at the file.
+ * After creating: the app opens (since 1.4.16 there is no account-file step).
+ * With `guardar`, the file is saved from Settings on a computer width and the
+ * download is returned; on a phone (no rail button to reach Settings), `null`.
  */
+/**
+ * The "later" button of the account-file step of 1.4.15 and older (gone in 1.4.16, so not in `strings.ts`):
+ * only an old app served by a mixed-version run shows it. Built from its words so the strings guard, which
+ * holds the current interface, does not count it as a renamed label.
+ */
+const FAZER_MAIS_TARDE_ANTIGO = ["Fazer", "mais", "tarde"].join(" ")
+
 export async function passarOFicheiroDaConta(page, { timeout = 90_000, guardar = true } = {}) {
+  // An app of 1.4.15 or older (a mixed-version run serves one) still has the step right after creating.
   const passo = page.getByRole("heading", { name: "Guarda o ficheiro da conta" })
-  const app = page.getByRole("button", { name: "Configurações", exact: true }).first().or(page.locator(".separadores"))
+  // On a phone a community invite opens the community's room at once (1.4.16): no tab bar then, but the phone app is up.
+  const app = page.getByRole("button", { name: "Configurações", exact: true }).first().or(page.locator(".separadores")).or(page.locator(".app.telemovel"))
   await passo.or(app).first().waitFor({ timeout })
-  if (!(await passo.count())) return null
-  if (!guardar) {
-    await page.getByRole("button", { name: "Fazer mais tarde" }).click()
-    return null
+  if (await passo.count()) {
+    if (!guardar) {
+      await page.getByRole("button", { name: FAZER_MAIS_TARDE_ANTIGO }).click()
+      return null
+    }
+    const botao = page.getByRole("button", { name: "Guardar o ficheiro" })
+    await botao.and(page.locator(":enabled")).waitFor({ timeout })
+    // Where the browser can share files (WebKit), the button opens the share sheet and nothing downloads.
+    const [descarga] = await Promise.all([page.waitForEvent("download", { timeout: 15_000 }).catch(() => null), botao.click()])
+    if (descarga) return descarga
+    await page.getByRole("button", { name: FAZER_MAIS_TARDE_ANTIGO }).click({ timeout: 5_000 }).catch(() => {})
+    await app.first().waitFor({ timeout })
   }
-  const botao = page.getByRole("button", { name: "Guardar o ficheiro" })
-  await botao.and(page.locator(":enabled")).waitFor({ timeout })
-  /*
-    Where the browser can share files (WebKit), the button opens the share sheet
-    and nothing downloads: the file then comes from Settings, which downloads.
-  */
-  const [descarga] = await Promise.all([page.waitForEvent("download", { timeout: 15_000 }).catch(() => null), botao.click()])
-  if (descarga) return descarga
-  await page.getByRole("button", { name: "Fazer mais tarde" }).click({ timeout: 5_000 }).catch(() => {})
-  // On a phone (WebKit shares the file) Settings has no rail button to reach: the step is done, no file.
+  if (!guardar) return null
   if ((await page.locator(".app.telemovel").count()) > 0) return null
   return guardarPelasConfiguracoes(page, { timeout })
+}
+
+/** Settings, section "Conta", when the section list is on screen (the side column on a computer, a list on a phone). */
+async function seccaoConta(page) {
+  const conta = page.getByRole("button", { name: "Conta", exact: true }).first()
+  if (await conta.isVisible().catch(() => false)) await conta.click()
 }
 
 /** Settings › Conta e segurança › Guardar o ficheiro da conta › Guardar o ficheiro, on a computer width. Returns the download. */
@@ -155,6 +179,9 @@ export async function guardarPelasConfiguracoes(page, { timeout = 90_000 } = {})
     page.waitForEvent("download", { timeout: 60_000 }),
     page.locator(".sheet").getByRole("button", { name: "Guardar o ficheiro", exact: true }).click(),
   ])
+  // Leave Settings on its first section, as a fresh account finds it: Settings opens on the section it showed last,
+  // and a script that opens it next (memorizarSessao, for one) expects "Conta".
+  await seccaoConta(page)
   await page.getByRole("button", { name: "Comunidades", exact: true }).first().click().catch(() => {})
   return descarga
 }

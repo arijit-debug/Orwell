@@ -1823,6 +1823,32 @@
   overflow: hidden;
 }
 
+/* A row with a role and a state has three lines (1.4.16): `ALTURA_DE_TRES_LINHAS`. */
+.member-janela > li.member-tres-linhas {
+  height: 60px;
+}
+
+/* The other text sizes (1.4.16): the heights of `alturasDaLinha.ts`, measured. */
+html[data-texto="0"] .member-janela > li.member-tres-linhas {
+  height: 56px;
+}
+
+html[data-texto="2"] .member-janela > li {
+  height: 48px;
+}
+
+html[data-texto="2"] .member-janela > li.member-tres-linhas {
+  height: 64px;
+}
+
+html[data-texto="3"] .member-janela > li {
+  height: 52px;
+}
+
+html[data-texto="3"] .member-janela > li.member-tres-linhas {
+  height: 70px;
+}
+
 /* "+X people on this server": a row of the list, quiet like the offline ones. */
 .member-mais {
   width: 100%;
@@ -1893,10 +1919,14 @@
   max-width: 100%;
 }
 
-.member-sub-sep,
-.member-estado {
+/* Line 3 of a member (1.4.16), or line 2 with no role: the state, on its own
+   line. Small and faded; it scrolls when it does not fit (`Andante`), so no
+   ellipsis here: an ellipsis would hide the whole tape. */
+.member-estado-linha {
+  font-size: var(--font-xs);
   color: var(--text-faint);
   font-weight: 400;
+  max-width: 100%;
 }
 
 .member-empty {
@@ -7179,6 +7209,15 @@ button.tag-pill[aria-pressed="true"] {
 .post-more:hover {
   background: var(--bg-hover);
   color: var(--text);
+}
+
+/* On a phone the "…" is a 44 px target (1.4.16, F16): it holds Copy link and Delete post now.
+   `!important` because the Aurora sheet repeats the 28 px size at a higher weight. */
+@media (max-width: 840px) {
+  .post-more {
+    width: 44px !important;
+    height: 44px !important;
+  }
 }
 
 .post-edited {
@@ -13542,4 +13581,71 @@ textarea.ligacao-inteira {
 
 .aviso-do-envio-flutuante .barra-envio {
   border-bottom: 0;
+}
+
+/* Files dragged over the conversation (P4.2, 1.4.16): the zone over the whole
+   area, with one line. It never takes the pointer, so the drag events reach the
+   area under it and the enter and leave counter stays right. */
+.main:has(> .zona-de-largar) {
+  position: relative;
+}
+
+.zona-de-largar {
+  position: absolute;
+  inset: var(--space-3);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-main) 88%, transparent);
+  color: var(--text);
+  font-size: var(--font-md);
+  text-align: center;
+  pointer-events: none;
+  animation: zona-de-largar-entra 120ms var(--ease);
+}
+
+@keyframes zona-de-largar-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes zona-de-largar-entra-calma {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: it still fades in, slower and without the scale. */
+@media (prefers-reduced-motion: reduce) {
+  .zona-de-largar {
+    animation: zona-de-largar-entra-calma 480ms var(--ease) !important;
+  }
+}
+
+/* A new account's refusal, where the person acted (1.4.16, F21): one quiet line, and
+   a discreet link (or the friend request button) after the text. No colour of alarm. */
+.aviso-de-limite {
+  margin: var(--space-2) 0 0;
+}
+
+.aviso-de-limite-porque,
+.aviso-de-limite-accao {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.aviso-de-limite-accao {
+  font-weight: 600;
 }

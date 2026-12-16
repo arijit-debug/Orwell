@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ExploreBridge, ExploreListing } from "../../bridge.js"
 import { Explorar } from "./Explorar.js"
 import { inicialDe } from "./inicial.js"
 import { definirLingua, linguaActual, strings } from "../../strings.js"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  // The sort is kept per device (1.4.16): one test's choice must not be the next one's start.
+  localStorage.clear()
+})
 
 function listing(canal: string, nome: string, descricao: string, membros: number, novos7d = 0, publicadoEm = 1): ExploreListing {
   return { canal, nome, descricao, membros, novos7d, publicadoEm, autor: "@a:x", anuncio: {}, segredo: "s", linkId: "l" }
@@ -253,5 +257,155 @@ describe("the official community in Explore (1.4.13)", () => {
       render(<Explorar explore={ponte(LISTA, { index: vi.fn(async () => ({ listings: LISTA, rejected: 0, oficial: OFICIAL })) })} isMember={() => false} onOpen={vi.fn()} />)
     })
     expect(document.querySelector(".explorar-oficial")).toBeNull()
+  })
+})
+
+describe("the Explore column (1.4.16, P20)", () => {
+  const GERIDAS = [
+    { canal: "!lagar:x", nome: "Lagar" },
+    { canal: "!adega:x", nome: "Adega", icone: "data:image/png;base64,QUFB" },
+  ]
+  const comEstados = (listings: ExploreListing[] = LISTA): ExploreBridge => ponte(listings, { listedStates: async () => ({}) })
+  const nomes = (): (string | null)[] => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)
+
+  afterEach(() => {
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+
+  function telemovel(): void {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((consulta: string) => ({
+        matches: consulta === "(max-width: 840px)",
+        media: consulta,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      })),
+    )
+  }
+
+  it("the sort is a vertical radio group in the left column, and the tabs above the grid are gone", async () => {
+    await abrir(ponte(LISTA))
+    const coluna = screen.getByRole("navigation", { name: strings.explore.columnLabel })
+    expect(coluna.classList.contains("explorar-coluna")).toBe(true)
+    expect(coluna.closest(".marketplace")).toBeNull()
+    expect(within(coluna).getByRole("heading", { name: strings.explore.sortTitle })).toBeTruthy()
+    const grupo = within(coluna).getByRole("radiogroup", { name: strings.explore.sortLabel })
+    expect(grupo.getAttribute("aria-orientation")).toBe("vertical")
+    expect(within(grupo).getAllByRole("radio")).toHaveLength(3)
+    expect(document.querySelector(".marketplace-tabs")).toBeNull()
+    expect(document.querySelector("main")?.classList.contains("com-coluna")).toBe(true)
+  })
+
+  it("arrow down moves the sort and changes the order of the cards", async () => {
+    await abrir(ponte(LISTA))
+    expect(nomes()).toEqual(["Bicicletas", "Café", "Xadrez"])
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("radio", { name: "Em alta" }), { key: "ArrowDown" })
+    })
+    expect(screen.getByRole("radio", { name: "Novas" }).getAttribute("aria-checked")).toBe("true")
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Novas" }))
+    expect(nomes()).toEqual(["Café", "Bicicletas", "Xadrez"])
+  })
+
+  it("the chosen sort is stored and is the one a new mount starts with", async () => {
+    await abrir(ponte(LISTA))
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "Mais membros" }))
+    })
+    expect(localStorage.getItem("orwell:explorar:ordem")).toBe("membros")
+    cleanup()
+    await abrir(ponte(LISTA))
+    expect(screen.getByRole("radio", { name: "Mais membros" }).getAttribute("aria-checked")).toBe("true")
+    expect(nomes()).toEqual(["Xadrez", "Bicicletas", "Café"])
+  })
+
+  it("Your public communities lists what the host gives, and a row opens its properties", async () => {
+    const onGerir = vi.fn()
+    await act(async () => {
+      render(<Explorar explore={comEstados()} isMember={() => true} onOpen={vi.fn()} geridas={GERIDAS} onGerir={onGerir} />)
+    })
+    const coluna = screen.getByRole("navigation", { name: strings.explore.columnLabel })
+    expect(within(coluna).getByRole("heading", { name: strings.explore.yoursTitle })).toBeTruthy()
+    const linhas = within(coluna).getAllByRole("button")
+    expect(linhas.map((b) => b.getAttribute("aria-label"))).toEqual([strings.explore.yoursManage("Lagar"), strings.explore.yoursManage("Adega")])
+    expect(linhas[1]?.querySelector(".room-icon img")?.getAttribute("src")).toBe(GERIDAS[1]!.icone)
+    expect(linhas[0]?.textContent).toContain("Lagar")
+    fireEvent.click(screen.getByRole("button", { name: "Abrir as Propriedades de Adega" }))
+    expect(onGerir).toHaveBeenCalledWith("!adega:x")
+  })
+
+  it("with none, it says how to list one (en and pt)", async () => {
+    const antes = linguaActual()
+    try {
+      for (const [lingua, titulo, corpo] of [
+        ["en", "You have no public communities", "Open the Properties of a community and choose Show this community in Explore."],
+        ["pt", "Não tens comunidades públicas", "Abre as Propriedades de uma comunidade e escolhe Mostrar esta comunidade no Explorar."],
+      ] as const) {
+        definirLingua(lingua)
+        await act(async () => {
+          render(<Explorar explore={comEstados()} isMember={() => false} onOpen={vi.fn()} geridas={[]} onGerir={vi.fn()} />)
+        })
+        const coluna = screen.getByRole("navigation", { name: strings.explore.columnLabel })
+        expect(within(coluna).getByText(titulo)).toBeTruthy()
+        expect(within(coluna).getByText(corpo)).toBeTruthy()
+        cleanup()
+      }
+      definirLingua("pt")
+      expect(strings.explore.yoursEmptyBody).toBe(`Abre as Propriedades de uma comunidade e escolhe ${strings.explore.toggle}.`)
+    } finally {
+      definirLingua(antes)
+    }
+  })
+
+  it("a host without listed states draws no such group", async () => {
+    await act(async () => {
+      render(<Explorar explore={ponte(LISTA)} isMember={() => false} onOpen={vi.fn()} geridas={GERIDAS} onGerir={vi.fn()} />)
+    })
+    expect(screen.queryByRole("heading", { name: strings.explore.yoursTitle })).toBeNull()
+    expect(screen.queryByRole("button", { name: strings.explore.yoursManage("Lagar") })).toBeNull()
+    // The sort is still there.
+    expect(screen.getByRole("radiogroup", { name: strings.explore.sortLabel })).toBeTruthy()
+  })
+
+  it("on a phone: a row of four chips, and Yours shows the list in place of the grid", async () => {
+    telemovel()
+    const onGerir = vi.fn()
+    await act(async () => {
+      render(<Explorar explore={comEstados()} isMember={() => false} onOpen={vi.fn()} geridas={GERIDAS} onGerir={onGerir} />)
+    })
+    expect(screen.queryByRole("navigation", { name: strings.explore.columnLabel })).toBeNull()
+    expect(document.querySelector("main")?.classList.contains("com-coluna")).toBe(false)
+    const fila = document.querySelector(".explorar-chips") as HTMLElement
+    expect(fila).not.toBeNull()
+    // Under the search.
+    const procura = screen.getByRole("searchbox")
+    expect(procura.compareDocumentPosition(fila) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const chips = [...fila.querySelectorAll("button")]
+    expect(chips).toHaveLength(4)
+    expect(within(fila).getByRole("radiogroup", { name: strings.explore.sortLabel })).toBeTruthy()
+    const tuas = within(fila).getByRole("button", { name: strings.explore.yoursChip })
+    expect(tuas.getAttribute("aria-pressed")).toBe("false")
+    expect(nomes()).toEqual(["Bicicletas", "Café", "Xadrez"])
+    await act(async () => {
+      fireEvent.click(tuas)
+    })
+    expect(tuas.getAttribute("aria-pressed")).toBe("true")
+    expect(screen.queryByText("Bicicletas")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: strings.explore.yoursManage("Lagar") }))
+    expect(onGerir).toHaveBeenCalledWith("!lagar:x")
+    // With none: the empty state in the grid's place.
+    cleanup()
+    await act(async () => {
+      render(<Explorar explore={comEstados()} isMember={() => false} onOpen={vi.fn()} geridas={[]} onGerir={vi.fn()} />)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: strings.explore.yoursChip }))
+    })
+    expect(screen.getByText(strings.explore.yoursEmptyTitle)).toBeTruthy()
+    expect(screen.queryByText("Café")).toBeNull()
   })
 })

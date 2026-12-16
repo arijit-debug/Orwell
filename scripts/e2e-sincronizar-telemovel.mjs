@@ -158,7 +158,7 @@ async function abrirDirectaEVer(page, texto) {
   return (await textoNoEcra(page)).includes(texto)
 }
 async function dizer(page, frase) {
-  const caixa = page.locator('textarea[placeholder="Escreve uma mensagem"]')
+  const caixa = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])')
   await caixa.click()
   await caixa.fill(frase)
   await page.keyboard.press("Enter")

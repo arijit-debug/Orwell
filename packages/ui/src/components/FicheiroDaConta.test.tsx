@@ -5,7 +5,7 @@ import type { EnclaveBridge } from "../bridge.js"
 import { FICHEIRO_DA_CONTA_KEY, ficheiroPorTratar } from "../lib/ficheiroDaConta.js"
 import { strings } from "../strings.js"
 import { ToastProvider } from "./Toast.js"
-import { FolhaDoFicheiroDaConta, GuardarFicheiroDaConta } from "./FicheiroDaConta.js"
+import { FolhaDoFicheiroDaConta } from "./FicheiroDaConta.js"
 
 /**
  * The account file right after the account is created, and the sheet the banner
@@ -56,7 +56,7 @@ function passo(onContinuar = vi.fn()): typeof onContinuar {
   render(
     <ToastProvider>
       <BridgeContext.Provider value={ponte()}>
-        <GuardarFicheiroDaConta address={ENDERECO} onContinuar={onContinuar} />
+        <FolhaDoFicheiroDaConta address={ENDERECO} onGuardado={onContinuar} onFechar={vi.fn()} />
       </BridgeContext.Provider>
     </ToastProvider>,
   )
@@ -65,12 +65,16 @@ function passo(onContinuar = vi.fn()): typeof onContinuar {
 
 const botao = (): HTMLButtonElement => screen.getByRole("button", { name: strings.entrada.guardarFicheiro }) as HTMLButtonElement
 
-describe("Guarda o ficheiro da conta, logo depois de criar", () => {
-  it("o título, uma frase, o botão e Fazer mais tarde", async () => {
+/*
+  Since 1.4.16 (F10a) the gate has no account-file step: the file is saved from
+  the banner's sheet, after the first message. These cases, written for the
+  step, now run on the sheet, which shares the same saving (`useFicheiro`).
+*/
+describe("Guardar o ficheiro, na folha da faixa", () => {
+  it("o título, uma frase e o botão", async () => {
     passo()
     expect(screen.getByRole("heading", { name: strings.entrada.guardarTitulo })).toBeTruthy()
     expect(screen.getByText(strings.entrada.guardarTexto)).toBeTruthy()
-    expect(screen.getByRole("button", { name: strings.entrada.maisTarde })).toBeTruthy()
     await waitFor(() => expect(botao().disabled).toBe(false))
   })
 
@@ -82,13 +86,6 @@ describe("Guarda o ficheiro da conta, logo depois de criar", () => {
     expect(descargas).toEqual([strings.ficheiroDaConta.nomeDoFicheiro])
     expect(await ficheiroPorTratar(ENDERECO)).toBe(false)
     expect(localStorage.getItem(FICHEIRO_DA_CONTA_KEY)).not.toContain("ana")
-  })
-
-  it("Fazer mais tarde segue sem marcar: a faixa dentro da app fica", async () => {
-    const onContinuar = passo()
-    fireEvent.click(screen.getByRole("button", { name: strings.entrada.maisTarde }))
-    expect(onContinuar).toHaveBeenCalledOnce()
-    expect(await ficheiroPorTratar(ENDERECO)).toBe(true)
   })
 
   it("um cofre guardado pelo sistema pede antes uma palavra-passe só para o ficheiro", async () => {

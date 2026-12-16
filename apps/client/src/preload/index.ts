@@ -200,7 +200,8 @@ contextBridge.exposeInMainWorld("enclaveHost", {
     definirConviteDeRegisto: (codigo: string | null) => ipcRenderer.invoke("session:convite-de-registo", codigo),
     definirConviteDeComunidade: (link: string | null) => ipcRenderer.invoke("session:convite-de-comunidade", link),
     // The abuse brake, part 2 (1.3.26). The window solves the proof; see `prepararContaNova` in the renderer bridge.
-    desafioDeRegisto: () => ipcRenderer.invoke("session:desafio-de-registo"),
+    // 1.4.16 F10b: the create screen asks it early, for the server in its field. Without one, the account's server.
+    desafioDeRegisto: (servidor?: string) => ipcRenderer.invoke("session:desafio-de-registo", servidor),
     definirProvaDeTrabalho: (prova: unknown) => ipcRenderer.invoke("session:prova-de-trabalho", prova),
     contaNova: () => ipcRenderer.invoke("session:conta-nova"),
     criarCanais: () => ipcRenderer.invoke("session:criar-canais"),

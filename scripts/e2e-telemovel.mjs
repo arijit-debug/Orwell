@@ -392,7 +392,7 @@ try {
   await wait(600)
   check("tocar numa sala empurra a conversa dela em ecrã inteiro", await conversaEmpurrada(page))
   check("sem separadores por cima da conversa", !(await page.locator(".separadores").isVisible().catch(() => false)))
-  check("e a conversa está à frente, com a caixa de escrita à vista", await page.locator('textarea[placeholder="Escreve uma mensagem"]').isVisible())
+  check("e a conversa está à frente, com a caixa de escrita à vista", await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').isVisible())
   const tituloDaSala = await page.locator(".ecra-empurrado .topbar h1").first().innerText().catch(() => "")
   check("e é a sala em que se tocou que está aberta", tituloDaSala.trim() === "prensa", tituloDaSala.trim())
   await retratar(page, "sala-aberta")
@@ -483,7 +483,7 @@ try {
   // ---------------------------------------------------------------------------
   // 6. The keyboard. Focus on the input bar does not send it off screen.
   // ---------------------------------------------------------------------------
-  const caixaDeEscrita = page.locator('textarea[placeholder="Escreve uma mensagem"]')
+  const caixaDeEscrita = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])')
   await caixaDeEscrita.tap()
   await wait(400)
   const posicao = await caixaDeEscrita.boundingBox()
@@ -533,11 +533,11 @@ try {
   // of the writer is their own: opening the "Me" destination. It goes back via the
   // Communities tab, like it does in real life. (The page of ANOTHER person, over the
   // channel, is measured with two accounts in `scripts/sondar-salas-telemovel.mjs`.)
-  await page.locator('textarea[placeholder="Escreve uma mensagem"]').fill("a prensa já trabalha")
-  await page.locator('textarea[placeholder="Escreve uma mensagem"]').press("Enter")
+  await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').fill("a prensa já trabalha")
+  await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').press("Enter")
   // With a finger (a touch context), Enter starts a new line and the send
   // button sends (1.3.25). The text is still in the box: send it.
-  if ((await page.locator('textarea[placeholder="Escreve uma mensagem"]').inputValue().catch(() => "")) !== "") await page.locator("form.chat-composer .composer-enviar").first().click()
+  if ((await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').inputValue().catch(() => "")) !== "") await page.locator("form.chat-composer .composer-enviar").first().click()
   const cara = page.locator(".message-avatar-botao").last()
   await cara.waitFor({ timeout: 30_000 })
   await cara.tap()
@@ -550,7 +550,7 @@ try {
   check("(salas) de volta às Comunidades, as salas da adega vêem-se na lista", salasCertas(comPagina), comPagina.map((s) => `${s.nome}${s.ok ? "" : "✗"}`).join(", "))
   await page.locator('.room-tree button.room', { hasText: "barricas" }).first().tap()
   await wait(800)
-  check("(salas) e tocar numa sala abre a conversa dela", await page.locator('textarea[placeholder="Escreve uma mensagem"]').isVisible())
+  check("(salas) e tocar numa sala abre a conversa dela", await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').isVisible())
 
   // With a call: enter the voice room, and go back to a text room by the list.
   await paraALista(page)
@@ -564,7 +564,7 @@ try {
   await retratar(page, "salas-com-chamada")
   await page.locator('.room-tree button.room', { hasText: "prensa" }).first().tap()
   await wait(800)
-  check("(salas) e tocar numa sala de texto abre a conversa, com a chamada viva", await page.locator('textarea[placeholder="Escreve uma mensagem"]').isVisible())
+  check("(salas) e tocar numa sala de texto abre a conversa, com a chamada viva", await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').isVisible())
   await paraALista(page)
   const depoisDaChamada = await salasAoDedo(page)
   check("(salas) e as salas continuam na lista com a barra da chamada", salasCertas(depoisDaChamada), depoisDaChamada.map((s) => `${s.nome}${s.ok ? "" : "✗"}`).join(", "))

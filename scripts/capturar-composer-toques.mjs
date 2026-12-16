@@ -130,7 +130,7 @@ try {
     await page.setViewportSize({ width: largura, height: largura === 390 ? 844 : 860 })
     await tema(page, "escuro", "lagar")
     const nota = `caixa ${largura}px`
-    const caixa = page.locator('textarea[placeholder="Escreve uma mensagem"]')
+    const caixa = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])')
     await caixa.click()
     const uma = await medirCaixa(page)
     const medidas = {}
@@ -166,7 +166,7 @@ try {
   // The account is in the common room. On the phone its line is in the
   // Communities list, and a tap pushes its conversation, with the box.
   await voltarAConversa(dedo)
-  const caixaT = dedo.locator('textarea[placeholder="Escreve uma mensagem"]')
+  const caixaT = dedo.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])')
   await caixaT.waitFor({ timeout: 60_000 })
   await caixaT.tap()
   await dedo.keyboard.type("com o dedo")

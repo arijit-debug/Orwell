@@ -172,9 +172,11 @@ describe("PersonProfile — o que se sabe da pessoa", () => {
     expect(document.querySelector(".perfil-contas")?.textContent).toContain(`2 ${strings.profile.postPlural}`)
   })
 
-  it('a cabeça diz "@pega · lugar", e a conta de amigos só quando se sabe', () => {
+  // 1.4.16 (F17): the head no longer writes the "@handle" (the id is copied with the button); the place stays.
+  it("a cabeça diz só o lugar, sem a pega, e a conta de amigos só quando se sabe", () => {
     mount({ profile: { ...ana, place: "Évora" }, amigosMostrados: [{ address: "@rui:s", nome: "Rui" }] })
-    expect(document.querySelector(".perfil-pega")?.textContent).toBe("@ana · Évora")
+    expect(document.querySelector(".perfil-pega")?.textContent).toBe("Évora")
+    expect(screen.queryByText(/@ana/)).toBeNull()
     expect(document.querySelector(".perfil-contas")?.textContent).toContain(`1 ${strings.profile.friendSingular}`)
     cleanup()
     mount({ amigosMostrados: null })

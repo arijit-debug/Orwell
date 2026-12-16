@@ -63,7 +63,7 @@ try {
   await page.goto(servidor.APP, { waitUntil: "domcontentloaded" })
   await criarConta(page, { nome: "Ana", servidor: servidor.NOME })
   await page.getByRole("button", { name: "Configurações", exact: true }).first().waitFor({ timeout: 90_000 })
-  const caixa = page.getByPlaceholder("Escreve uma mensagem").first()
+  const caixa = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
   await caixa.waitFor({ timeout: 90_000 })
   await espera(5_000)
   const socketsNoInicio = sockets

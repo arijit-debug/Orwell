@@ -349,6 +349,12 @@ export const pt = {
     nome: "Nome",
     palavraPasse: "Palavra-passe",
     palavraPasseOutraVez: "Escreve outra vez a palavra-passe",
+    /** 1.4.16 F10a: the create screen with an invite on the page, and the eye on the one password field. */
+    jaTenhoConta: "Já tenho conta",
+    mostrarPalavraPasse: "Mostrar a palavra-passe",
+    esconderPalavraPasse: "Esconder a palavra-passe",
+    conviteNaPagina: "Abriste um convite para uma comunidade.",
+    entrarNoConvite: "Entrar na comunidade deste convite",
     minimo: "Mínimo 8 caracteres.",
     curta: "A palavra-passe tem menos de 8 caracteres.",
     diferentes: "As palavras-passe não são iguais.",
@@ -362,7 +368,6 @@ export const pt = {
     guardarTexto: "Precisas dele para entrar na tua conta noutro aparelho.",
     guardarFicheiro: "Guardar o ficheiro",
     aPrepararFicheiro: "A preparar o ficheiro…",
-    maisTarde: "Fazer mais tarde",
     /** Inside the app, until a file is saved or the account has a second device. */
     faixa: "Ainda não guardaste o ficheiro da conta.",
     faixaGuardar: "Guardar",
@@ -2109,10 +2114,8 @@ export const pt = {
 
   social: {
     title: "Publicações",
-    sealed: "Só amigos",
-    sealedTitle: "Só os teus amigos vêem as tuas publicações.",
     placeholder: "Escreve uma publicação. Só os teus amigos a vêem.",
-    titlePlaceholder: "Título (opcional)",
+    titlePlaceholder: "Título",
     /*
       The two sentences that were here ("Essa imagem é um monstro (máx. 3 MB)"
       and "máx. 6 MB de imagens por post") went away with the numbers that
@@ -2226,7 +2229,8 @@ export const pt = {
     imageGo: (n: number): string => `Ver a fotografia ${n}`,
     copyAuthor: "Copiar endereço",
     authorCopied: "endereço copiado",
-    postMenu: "Opções da publicação",
+    postMenu: "Mais ações",
+    copyLink: "Copiar link",
     edit: "Editar",
     editingChip: "A editar a publicação: só a legenda muda.",
     editCancel: "Cancelar",
@@ -2777,8 +2781,6 @@ export const pt = {
   /** A new account in its first days (1.3.26). See `anti-abuso.ts` in the protocol. */
   contaNova: {
     aviso: "A tua conta é nova. Algumas funções estão limitadas durante alguns dias.",
-    avisoNaSala:
-      "A tua conta é nova. Algumas funções abrem daqui a 24 h. Na sala comum, as ligações aparecem como texto e não podes enviar imagens, ficheiros nem GIFs.",
     ritmo: (segundos: number) =>
       `A tua conta é nova. Na sala comum, podes enviar 3 mensagens e depois 1 mensagem a cada ${segundos} segundos. A app envia a tua mensagem daqui a pouco.`,
     naFila: "A entrar na sala comum… Entraram muitas pessoas na última hora. A app entra quando houver lugar.",
@@ -2786,7 +2788,7 @@ export const pt = {
     /* Each limit of a new account, named, with when it ends (1.4.13). See `lib/limitesDaContaNova.ts`. */
     verLimites: "Ver os limites",
     limitesTitulo: "Limites de uma conta nova",
-    limitesLead: "Estes limites param o spam. Acabam sozinhos.",
+    limitesLead: "Para proteger a comunidade contra spam, abuso e contas automatizadas, algumas funcionalidades são disponibilizadas progressivamente nos primeiros dias de utilização. Estes limites são temporários e desaparecem automaticamente.",
     limites: {
       horas: (n: number): string => (n === 1 ? "1 hora" : `${n} horas`),
       dias: (n: number): string => (n === 1 ? "1 dia" : `${n} dias`),
@@ -3128,8 +3130,6 @@ export const pt = {
     noName: "Sem nome",
     /** The `title` of a name taken from the address (`NomeDePessoa`), for screen readers and for the mouse. */
     nomeDoEndereco: "Vindo do endereço",
-    sealed: "As tuas comunidades",
-    sealedTitle: "Só as pessoas das tuas comunidades vêem o teu perfil.",
     editProfile: "Editar perfil",
     postSingular: "publicação",
     postPlural: "publicações",
@@ -3139,10 +3139,6 @@ export const pt = {
     /** The accessible name of the grid of posts. */
     postsListLabel: "As tuas publicações",
     openPost: "Abrir a publicação",
-    /** The section of your own profile with the channels this account founded. */
-    foundedTitle: "Comunidades que fundei",
-    foundedEmpty: "Ainda não fundaste nenhuma comunidade.",
-    foundedOpen: (nome: string): string => `Abrir ${nome}`,
   },
 
   /*
@@ -3296,6 +3292,10 @@ export const pt = {
     atalhoNenhum: "Sem atalho",
     atalhoAGravar: "Carrega numa tecla ou num botão lateral do rato. Esc cancela.",
     atalhoInvalido: "Essa tecla não serve de atalho.",
+    /** A combination Orwell keeps for itself (Mod+K, Mod+/, Esc, Shift+Esc, 1.4.16). */
+    atalhoReservado: "O Orwell usa esta combinação de teclas. Escolhe outra.",
+    /** Settings, Help: the button that opens the keyboard shortcuts list (1.4.16). */
+    atalhosDeTeclado: "Atalhos de teclado",
     atalhoRato: (botao: number): string => `Rato ${botao}`,
     atalhoAvisoComum: "Esta tecla escreve texto. O atalho funciona só com a app à frente e fora das caixas de texto.",
     atalhoAvisoEscreve:
@@ -3385,6 +3385,17 @@ export const pt = {
     temas: { escuro: "Escuro", claro: "Claro", sistema: "Sistema", aurora: "Aurora" },
     temaNota: "Em Sistema, segue o tema do teu aparelho. Só muda este aparelho.",
     maisTemas: "Mais temas no Marketplace",
+    /**
+     * The text size of this device (1.4.16, P16.3): four steps, Normal is
+     * today's size. It does not travel to the account's other devices.
+     */
+    textSize: "Tamanho do texto",
+    textSizes: ["Pequeno", "Normal", "Grande", "Muito grande"],
+    textSizeHint: "Isto muda o texto só neste aparelho.",
+    /** The sample line, drawn at the chosen size. */
+    textSizeSample: "Uma mensagem fica assim.",
+    /** Desktop app only. `mod` is "Ctrl", or "⌘" on a Mac. */
+    zoomHint: (mod: string) => "Na app de computador, " + mod + " e + ou - mudam o zoom. " + mod + " e 0 repõe.",
     seasonalTouches: "Toques da época",
     seasonalTouchesNote: "Neve enquanto o Orwell abre e quando alguém deseja boas festas. Até 6 de Janeiro.",
     /* Windows only: how a new version installs (`InstalarActualizacoes.tsx`). */
@@ -4483,6 +4494,23 @@ export const pt = {
     dica: (nome: string, tecla: string): string => `${nome} (${tecla})`,
   },
 
+  largar: {
+    zona: "Larga os ficheiros aqui para os anexar à mensagem.",
+  },
+
+  /*
+    The limits of a new account, said only when an action is refused (1.4.16, F21).
+    The time left is short and always rounded up, never zero.
+  */
+  limitesDaConta: {
+    minutos: (n: number): string => `${n} min`,
+    horas: (n: number): string => `${n} h`,
+    dias: (n: number): string => (n === 1 ? "1 dia" : `${n} dias`),
+    porque: "Porquê este limite?",
+    consultar: "Consultar limites",
+    pedirAmizade: "Enviar pedido de amizade",
+  },
+
   emoji: {
     open: "Emojis",
     title: "Emojis",
@@ -4509,6 +4537,22 @@ export const pt = {
       simbolos: "Símbolos",
       bandeiras: "Bandeiras",
     },
+  },
+
+  /**
+   * Mod+K, "Ir para" (1.4.16). Everything it searches is on this device: the
+   * text typed in the field never goes to the server. See `lib/saltarPara.ts`.
+   */
+  saltar: {
+    titulo: "Ir para",
+    campo: "Ir para uma sala, uma comunidade ou uma pessoa",
+    vazio: "Nada corresponde.",
+    recentes: "Recentes",
+    /** The kind of each line, said next to its name. */
+    tipos: { sala: "Sala", comunidade: "Comunidade", pessoa: "Pessoa" },
+    /** A room, with the community it belongs to: two rooms called "Geral" are not the same room. */
+    salaEm: (sala: string, comunidade: string): string => sala + " em " + comunidade,
+    ajuda: "Enter abre. Esc fecha.",
   },
 
   /**
@@ -4629,11 +4673,8 @@ export const pt = {
   */
   votacao: {
     /* An account younger than 5 days (17/11/2026): the options are off, and this says why. */
-    semVotoContaNova: "Só podes votar 5 dias depois de criares a conta.",
     /* The New poll sheet, in the official community only (1.4.13). */
     avisoContasNovas: "Na comunidade oficial, as contas com menos de 5 dias não votam.",
-    avisoNaoPodesVotar: (quando: string): string =>
-      `Na comunidade oficial, as contas com menos de 5 dias não votam. Podes votar daqui a ${quando}, e esta votação fecha antes disso.`,
     /** The entry in the `+` menu, in the conversation, and the feed button. */
     criar: "Criar votação",
     titulo: "Nova votação",
@@ -5124,6 +5165,28 @@ export const pt = {
     marca: "Notificações silenciadas",
   },
   /**
+   * The keyboard shortcuts list (Mod+/) and what Esc and Shift+Esc say (1.4.16).
+   * The keys are not here: they come from `lib/atalhosFixos.ts`, the same table
+   * the keyboard reads. `lida` and `comunidadeLida` are said by a screen reader
+   * only, never shown.
+   */
+  atalhos: {
+    titulo: "Atalhos de teclado",
+    grupos: { navegacao: "Navegação", mensagens: "Mensagens", formatacao: "Formatação", voz: "Voz" },
+    salaAcima: "Ir para a sala de cima",
+    salaAbaixo: "Ir para a sala de baixo",
+    saltar: "Ir para uma sala, uma comunidade ou uma pessoa",
+    marcarSala: "Marcar a sala como lida",
+    marcarComunidade: "Marcar a comunidade como lida",
+    estaLista: "Mostrar esta lista",
+    editarUltima: "Editar a tua última mensagem (com a caixa de escrita vazia)",
+    responder: "Responder à mensagem que tem o foco",
+    enviar: "Enviar a mensagem",
+    novaLinha: "Começar uma linha nova",
+    lida: "Sala marcada como lida.",
+    comunidadeLida: "Comunidade marcada como lida.",
+  },
+  /**
    * Replying to a message, as in Discord (4/11/2026). The bar above the
    * composer, the quote line above the reply, and the three states of an
    * original that cannot be seen. Short sentences, in STE100.
@@ -5145,6 +5208,24 @@ export const pt = {
     apagada: "A mensagem original foi apagada.",
     ausente: "A mensagem original não está neste aparelho.",
     porCarregar: "Carregar a mensagem original",
+  },
+  /**
+   * What the screen reader says about new messages (1.4.16). See
+   * `lib/anunciosDoLeitor.ts`. The list keeps quiet; a separate live region
+   * says one line per new message, at most six a minute.
+   */
+  leitorDeEcra: {
+    /** The label of the message list: the room's name. */
+    lista: (sala: string) => "Mensagens em " + sala,
+    /** One new message: who and what, as the reader says it. */
+    linha: (quem: string, texto: string) => quem + ": " + texto,
+    imagem: "imagem",
+    ficheiro: "ficheiro",
+    votacao: "votação",
+    /** Said in place of hidden text, which is never read. */
+    spoiler: "texto escondido",
+    /** Above six a minute, one line with the count when the minute turns. */
+    muitas: (n: number) => n + " mensagens novas",
   },
   /** Roles and rooms tagged in a message (12/11/2026). See `lib/etiquetas.ts`. */
   etiquetas: {
@@ -5252,16 +5333,18 @@ export const pt = {
       me: "Escreve uma acção na terceira pessoa. Sai em itálico.",
       away: "Põe a tua mensagem pessoal. Sem texto, apaga-a.",
       estado: "Põe a tua mensagem pessoal. Sem texto, apaga-a.",
-      nick: "Muda o teu nome. Chega na próxima versão.",
-      topic: "Muda o tema da comunidade. Chega na próxima versão.",
-      kick: "Tira uma pessoa da comunidade. Chega na próxima versão.",
+      nick: "Muda o teu apelido nesta comunidade. Sem texto, tira-o.",
+      topic: "Muda o tópico desta comunidade.",
+      kick: "Tira uma pessoa desta comunidade.",
     },
     meVazio: "Escreve o que fazes depois de /me.",
     estadoPosto: "A tua mensagem pessoal mudou.",
     estadoApagado: "A tua mensagem pessoal foi apagada.",
     estadoLongo: (max: number): string => `A mensagem pessoal tem no máximo ${max} caracteres.`,
     estadoIndisponivel: "Aqui não é possível mudar a mensagem pessoal. Muda-a no cartão da conta.",
-    naProximaVersao: (comando: string): string => `${comando} chega na próxima versão. A mensagem não foi enviada.`,
+    topicVazio: "Escreve o tópico depois de /topic.",
+    topicPosto: "O tópico mudou.",
+    kickVazio: "Escreve o nome da pessoa depois de /kick.",
   },
   /**
    * The 1.0 «Arca» cutover screen (`screens/gate/SaiuDeBeta.tsx`). The text is
@@ -5479,6 +5562,14 @@ export const pt = {
     /* What a member who does not manage the community sees (1.4.11, T62). */
     publicNotice: "Esta comunidade é pública no Explorar.",
     publicBell: (comunidade: string): string => `${comunidade} é agora pública no Explorar. Quem tiver a ligação pode ver quem são os membros.`,
+    /* The left column (1.4.16, P20). See `en.ts`. */
+    columnLabel: "Secções do Explorar",
+    sortTitle: "Ordenar",
+    yoursTitle: "As tuas públicas",
+    yoursChip: "As tuas",
+    yoursEmptyTitle: "Não tens comunidades públicas",
+    yoursEmptyBody: "Abre as Propriedades de uma comunidade e escolhe Mostrar esta comunidade no Explorar.",
+    yoursManage: (nome: string): string => `Abrir as Propriedades de ${nome}`,
   },
 
   marketplace: {
@@ -5683,7 +5774,47 @@ export const errosPt: Record<string, FraseDeErro> = {
   "the account password is missing": "Escreve a palavra-passe da conta para acabar.",
   "sync this device before you change the password": "Sincronize o aparelho antes de mudar a password",
   "the system did not confirm that it is you": "O sistema não confirmou que és tu. Tenta outra vez.",
+  "could not load this screen": "Este ecrã não carregou. Recarrega o Orwell.",
+  "you cannot see this post": "Não tens acesso a esta publicação. Só os amigos do autor a podem ver.",
   "the app screen stopped working": "O ecrã da app parou. As tuas mensagens estão seguras. Recarrega para continuar. Se a sincronização estava a decorrer, continua depois de recarregares.",
+  "a folder cannot be attached": "Não podes anexar uma pasta. Escolhe os ficheiros.",
+  "no member has that name": "Nenhuma pessoa desta comunidade tem este nome.",
+  "more than one member has that name": "Mais de uma pessoa tem este nome. Escreve @ e escolhe a pessoa.",
+  "you cannot use this command": "Não tens permissão para usar este comando.",
+  "this command needs a community": "Este comando só funciona numa comunidade.",
+  // The new-account refusals (1.4.16, F21): the founder's approved texts. The detail carries `tempo` (and `segundos`).
+  "a new account sends one message every few seconds here": (d) => {
+    if (!(typeof d["tempo"] === "string" && typeof d["segundos"] === "number")) return "A tua conta é nova. Algumas funções estão limitadas durante alguns dias."
+    const x = d["tempo"] as string
+    const s = d["segundos"] as number
+    return `As contas recentes podem enviar uma mensagem a cada ${s} segundos. Este limite termina dentro de ${x}.`
+  },
+  "a new account shares images, files and gifs here later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "A tua conta é nova. Algumas funções estão limitadas durante alguns dias."
+    const x = d["tempo"] as string
+    return `Poderás partilhar imagens, ficheiros e GIFs nesta comunidade dentro de ${x}.`
+  },
+  "a new account sends links as text here for now": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "A tua conta é nova. Algumas funções estão limitadas durante alguns dias."
+    const x = d["tempo"] as string
+    return `A pré-visualização de links estará disponível dentro de ${x}. Até lá, os links serão apresentados como texto.`
+  },
+  "a new account creates communities later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "A tua conta é nova. Algumas funções estão limitadas durante alguns dias."
+    const x = d["tempo"] as string
+    return `Poderás criar novas comunidades dentro de ${x}.`
+  },
+  "a new account creates rooms later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "A tua conta é nova. Algumas funções estão limitadas durante alguns dias."
+    const x = d["tempo"] as string
+    return `Poderás criar novas salas dentro de ${x}.`
+  },
+  "a new account votes in polls later": (d) => {
+    if (!(typeof d["tempo"] === "string")) return "A tua conta é nova. Algumas funções estão limitadas durante alguns dias."
+    const x = d["tempo"] as string
+    return `Poderás participar em votações dentro de ${x}.`
+  },
+  "a new account starts a private conversation with a friend request": "Para iniciares uma conversa privada, envia primeiro um pedido de amizade.",
   "there is no such account on this device": "Esta conta já não está neste aparelho.",
   "could not reach the homeserver": "Não foi possível contactar o servidor.",
   // «Enviar registo» (phase 4): the refusal and the cap of the `/_enclave/relato` route.

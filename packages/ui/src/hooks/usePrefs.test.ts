@@ -93,6 +93,7 @@ describe("readPrefs / writePrefs", () => {
       pushFechada: true,
       propostaDeAvisosFechada: true,
       tema: "claro" as const,
+      tamanhoDoTexto: 2 as const,
       enviarOriginais: true,
       previsaoDeVideo: false,
     }

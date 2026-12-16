@@ -57,7 +57,6 @@ describe("F3: contas novas sem cofre sem frase", () => {
     expect(document.querySelector('input[name="memorizar"]')).toBeNull()
     const campo = document.querySelector('input[name="new-password"]') as HTMLInputElement
     fireEvent.change(campo, { target: { value: FRASE } })
-    fireEvent.change(document.querySelector('input[name="confirm-password"]') as HTMLInputElement, { target: { value: FRASE } })
     fireEvent.submit(campo.closest("form") as HTMLFormElement)
     await waitFor(() => expect(chamadas).toContain(`create ${FRASE}`))
     expect(chamadas).not.toContain("memorizar true")

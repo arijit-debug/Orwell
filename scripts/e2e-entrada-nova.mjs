@@ -4,7 +4,8 @@
  *   npm run build && node --dns-result-order=ipv4first scripts/e2e-entrada-nova.mjs [--motor=chromium|firefox|webkit] [--so=<caminho>]
  *
  * The paths, each on its own contexts:
- *  - registo: "Bem-vindo ao Orwell", "Criar conta", "Guarda o ficheiro da conta", the app.
+ *  - registo: "Bem-vindo ao Orwell", "Criar conta", the app (no account-file
+ *    step since 1.4.16); the file banner shows after the first message.
  *  - convite: a server that wants a code shows the field at once; a wrong code
  *    gives Erro 232 under the field; the right one gets in.
  *  - fechado: a closed server says Erro 230 and no vault is written.
@@ -22,7 +23,8 @@
  *  - removido: A revokes B; B shows "Este aparelho saiu da conta." with the file
  *    and another device.
  *
- * ALL LOCAL AND DISPOSABLE: four servers on ports 8493 to 8500, never production.
+ * ALL LOCAL AND DISPOSABLE: four servers on ports 8493 to 8500 (or from
+ * `E2E_PORTA_BASE`), never production.
  */
 // Every page is watched: the centre of the screen stays inside the app (1.3.27).
 import "./screen-guard.mjs"
@@ -31,8 +33,8 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { chromium, firefox, webkit } from "playwright"
-import { criarConta, passarOFicheiroDaConta } from "./conta.mjs"
-import { dentro, espera, importarFicheiro, verificador } from "./fase7-comum.mjs"
+import { criarConta, guardarPelasConfiguracoes, passarOFicheiroDaConta } from "./conta.mjs"
+import { criarCanal, dentro, dizer, espera, importarFicheiro, verificador } from "./fase7-comum.mjs"
 import { abrirJuntarUmAparelho, colarCodigo, confirmarEAbrir, palavrasDe } from "./juntar-aparelho.mjs"
 import { levantarServidor, RAIZ } from "./servidor-descartavel.mjs"
 
@@ -45,11 +47,13 @@ const pasta = mkdtempSync(join(tmpdir(), "orwell-entrada-nova-"))
 
 const { check, resumo } = verificador()
 const porMotor = {}
+// The first of eight ports in a row; `E2E_PORTA_BASE` moves them when another run holds 8493.
+const BASE = Number(process.env.E2E_PORTA_BASE ?? 8493)
 const servidores = {
-  aberto: await levantarServidor({ frente: 8493, servidor: 8494, etiqueta: "entrada-aberto" }),
-  convite: await levantarServidor({ frente: 8495, servidor: 8496, etiqueta: "entrada-convite", env: { ENCLAVE_REGISTO: "convite" } }),
-  fechado: await levantarServidor({ frente: 8497, servidor: 8498, etiqueta: "entrada-fechado", env: { ENCLAVE_REGISTO: "fechado" } }),
-  versao: await levantarServidor({ frente: 8499, servidor: 8500, etiqueta: "entrada-versao", env: { ENCLAVE_VERSAO_MINIMA_DO_CLIENTE: "9.0.0" } }),
+  aberto: await levantarServidor({ frente: BASE, servidor: BASE + 1, etiqueta: "entrada-aberto" }),
+  convite: await levantarServidor({ frente: BASE + 2, servidor: BASE + 3, etiqueta: "entrada-convite", env: { ENCLAVE_REGISTO: "convite" } }),
+  fechado: await levantarServidor({ frente: BASE + 4, servidor: BASE + 5, etiqueta: "entrada-fechado", env: { ENCLAVE_REGISTO: "fechado" } }),
+  versao: await levantarServidor({ frente: BASE + 6, servidor: BASE + 7, etiqueta: "entrada-versao", env: { ENCLAVE_VERSAO_MINIMA_DO_CLIENTE: "9.0.0" } }),
 }
 
 let motorActual = ""
@@ -111,7 +115,8 @@ async function temCofre(page) {
 /** Create an account and save its file to disk. Returns the path. */
 async function criarComFicheiro(page, nome) {
   await criarConta(page, { nome, frase: FRASE, ficheiro: false })
-  const descarga = await passarOFicheiroDaConta(page)
+  // No step after creating since 1.4.16: the file comes from Settings (an older app still has the step).
+  const descarga = (await passarOFicheiroDaConta(page)) ?? (await guardarPelasConfiguracoes(page))
   const caminho = join(pasta, `${motorActual}-${nome.replace(/\s+/g, "-")}.enclave`)
   await descarga.saveAs(caminho)
   await dentro(page)
@@ -137,13 +142,18 @@ const caminhos = {
     await page.getByRole("button", { name: "Criar conta", exact: true }).click()
     check(`[${motorActual}] registo: o campo do convite não aparece num servidor aberto`, (await page.locator('input[name="convite-de-registo"]').count()) === 0)
     check(`[${motorActual}] registo: sem pergunta de imagem de perfil`, (await page.locator('.gate input[type="file"]').count()) === 0)
+    check(`[${motorActual}] registo: um só campo de palavra-passe`, (await page.locator('input[name="confirm-password"]').count()) === 0)
     await criarConta(page, { nome: "Ana", frase: FRASE, ficheiro: false })
-    await page.getByRole("heading", { name: "Guarda o ficheiro da conta" }).waitFor({ timeout: 90_000 })
-    await page.getByRole("button", { name: "Fazer mais tarde" }).click()
     check(`[${motorActual}] registo: entra na app`, await dentro(page).then(() => true, () => false))
+    check(`[${motorActual}] registo: sem o passo do ficheiro`, (await page.getByRole("heading", { name: "Guarda o ficheiro da conta" }).count()) === 0)
+    // 1.4.16 F10a: no banner until the first message of the new account.
+    await espera(3_000)
+    check(`[${motorActual}] registo: sem a faixa antes da primeira mensagem`, (await page.locator(".faixa-do-ficheiro:visible").count()) === 0)
+    await criarCanal(page, "Primeira")
+    await dizer(page, "a primeira mensagem")
     const faixa = await page.locator(".faixa-do-ficheiro:visible").first().waitFor({ timeout: 30_000 }).then(() => true, () => false)
     if (!faixa) await page.screenshot({ path: join(pasta, `${motorActual}-registo-sem-faixa.png`) })
-    check(`[${motorActual}] registo: "Fazer mais tarde" deixa a faixa do ficheiro`, faixa)
+    check(`[${motorActual}] registo: a faixa do ficheiro aparece depois da primeira mensagem`, faixa)
   },
 
   async convite() {
@@ -169,11 +179,9 @@ const caminhos = {
     const criar = page.locator(".gate form").getByRole("button", { name: /^(Criar conta|A criar a conta…)/ })
     if (await criar.isDisabled()) console.log(`  ..  "Criar conta" desligado depois do Erro 232: ${JSON.stringify((await page.locator(".gate").innerText()).slice(0, 400))}`)
     await criar.click({ timeout: 10_000 })
-    const passo = await page.getByRole("heading", { name: "Guarda o ficheiro da conta" }).waitFor({ timeout: 90_000 }).then(() => true, () => false)
-    check(`[${motorActual}] convite: com o código certo a conta é criada`, passo)
+    const passo = await dentro(page).then(() => true, () => false)
+    check(`[${motorActual}] convite: com o código certo a conta é criada e entra na app`, passo)
     if (!passo) console.log(`  ..  o ecrã: ${JSON.stringify((await page.locator(".gate").innerText().catch(() => "")).slice(0, 500))}`)
-    await page.getByRole("button", { name: "Fazer mais tarde" }).click()
-    check(`[${motorActual}] convite: entra na app`, await dentro(page).then(() => true, () => false))
   },
 
   async fechado() {
@@ -185,7 +193,6 @@ const caminhos = {
     check(`[${motorActual}] fechado: o servidor fechado diz o Erro 230`, disse)
     await page.locator('.gate input[autocomplete="nickname"]').fill("Carla")
     await page.locator('input[name="new-password"]').fill(FRASE)
-    await page.locator('input[name="confirm-password"]').fill(FRASE)
     check(`[${motorActual}] fechado: "Criar conta" fica desligado`, await page.locator(".gate form").getByRole("button", { name: "Criar conta", exact: true }).isDisabled())
     check(`[${motorActual}] fechado: nenhum cofre escrito`, !(await temCofre(page)))
     await page.reload({ waitUntil: "domcontentloaded" })

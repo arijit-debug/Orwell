@@ -189,7 +189,7 @@ try {
   {
     const trancada = await ate(async () => (await carla.page.locator(".chat-escrita-trancada").innerText().catch(() => "")).includes("Estás silenciado nesta comunidade até"), 60_000)
     check("a Carla vê o silêncio no lugar da caixa de escrita", trancada >= 0)
-    check("a Carla não tem a caixa de escrita", (await carla.page.locator('textarea[placeholder="Escreve uma mensagem"]').count()) === 0)
+    check("a Carla não tem a caixa de escrita", (await carla.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').count()) === 0)
     await foto(carla.page, "3-carla-silenciada-1280")
     const folha = await propriedades(carla.page)
     check("a Carla não vê Membros nem Moderação", (await folha.getByRole("tab", { name: /Membros|Moderação/ }).count()) === 0)
@@ -209,7 +209,7 @@ try {
     const vazia = await ate(async () => (await folha.innerText()).includes("Ninguém está silenciado."), 30_000)
     check("o Bruno tira o silêncio", vazia >= 0)
     await fecharFolha(bruno.page)
-    const caixa = await ate(async () => (await carla.page.locator('textarea[placeholder="Escreve uma mensagem"]').count()) > 0, 60_000)
+    const caixa = await ate(async () => (await carla.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').count()) > 0, 60_000)
     check("a caixa de escrita volta à Carla", caixa >= 0)
     await dizer(carla.page, "voltei a escrever")
     check("a Ana lê a Carla outra vez", (await ouviu(ana.page, "voltei a escrever", 60_000)) >= 0)

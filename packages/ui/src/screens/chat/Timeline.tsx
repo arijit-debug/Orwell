@@ -37,6 +37,7 @@ import { lembrarEmoji, useReaccoesRapidas } from "../../lib/emojiFrequentes.js"
 import { blocosOcultos, estaRevelada, revelar } from "../../lib/bloqueados.js"
 import { useGreetingSnow } from "../../hooks/useGreetingSnow.js"
 import { ConversationSnow } from "../../components/ConversationSnow.js"
+import { AnunciosDeMensagens } from "../../components/AnunciosDeMensagens.js"
 
 /** A key pressed in a field is not a shortcut: R for "reply" only counts outside them. */
 function emCampoDeTexto(alvo: EventTarget | null): boolean {
@@ -972,8 +973,14 @@ function TimelineInteira({
   ocultar,
   autoresNovos,
   fundador,
+  nomeDaLista,
 }: {
   channel: string
+  /**
+   * The name the screen reader gives the list: the room, or the person of a
+   * direct (1.4.16, P16.1). Absent: the list has no label.
+   */
+  nomeDaLista?: string | undefined
   /**
    * Which conversation is this: the channel AND the room.
    *
@@ -1888,7 +1895,20 @@ function TimelineInteira({
   })
 
   return (
-    <div className="timeline" ref={container} onScroll={onScroll}>
+    <>
+    {/*
+      A log for the screen reader, but a quiet one (1.4.16, P16.1): the list is a
+      window of lines that slides, and a live list would read old lines again
+      each time it moves. New messages are said by the region after it.
+    */}
+    <div
+      className="timeline"
+      ref={container}
+      onScroll={onScroll}
+      role="log"
+      aria-live="off"
+      aria-label={nomeDaLista === undefined ? undefined : strings.leitorDeEcra.lista(nomeDaLista)}
+    >
       {/* Seasonal snow (1.4.14): draws outside the list, fixed over it, and renders nothing here. */}
       <ConversationSnow burst={neve} target={container} />
       {/*
@@ -2194,6 +2214,8 @@ function TimelineInteira({
         />
       )}
     </div>
+    <AnunciosDeMensagens conversa={conversaActual} messages={messages} me={me} nameFor={nameFor} ocultar={ocultar} />
+    </>
   )
 }
 

@@ -1,6 +1,8 @@
+import { dobrar } from "./mentions.js"
+
 /**
- * The slash commands in the input box: `/me`, `/away`, `/estado`, and the
- * three that do nothing yet (`/nick`, `/topic`, `/kick`).
+ * The slash commands in the input box: `/me`, `/away`, `/estado`, `/nick`,
+ * `/topic` and `/kick` (the last three since 1.4.16, P21).
  *
  * The millennial features of
  * IRC. Pure and without React, so the input only has to decide what to do with the
@@ -22,23 +24,10 @@ export type NomeDoComando = "me" | "away" | "estado" | "nick" | "topic" | "kick"
 
 export interface Comando {
   nome: NomeDoComando
-  /**
-   * If it already does something. `/nick`, `/topic` and `/kick` depend on the
-   * core (change account name, set channel topic, and kick someone), and for now
-   * they just say they will arrive in the next version.
-   */
-  disponivel: boolean
 }
 
-/** In the order they appear in the list: the working ones first. */
-export const COMANDOS: readonly Comando[] = [
-  { nome: "me", disponivel: true },
-  { nome: "away", disponivel: true },
-  { nome: "estado", disponivel: true },
-  { nome: "nick", disponivel: false },
-  { nome: "topic", disponivel: false },
-  { nome: "kick", disponivel: false },
-]
+/** In the order they appear in the list. */
+export const COMANDOS: readonly Comando[] = [{ nome: "me" }, { nome: "away" }, { nome: "estado" }, { nome: "nick" }, { nome: "topic" }, { nome: "kick" }]
 
 /** The character limit for the personal message, same as the card field (`StatusBar`). */
 export const ESTADO_MAX_CARACTERES = 128
@@ -94,4 +83,39 @@ export function comandosASugerir(texto: string): readonly Comando[] {
 export function corpoDoMe(acao: string, nome?: string): string {
   const frase = nome && nome.trim().length > 0 ? `${nome.trim()} ${acao}` : acao
   return `*${frase.replace(/\*/g, "\u2217")}*`
+}
+
+/** A person `/kick` can name: the shown name, and the nickname in this community if there is one. */
+export interface PessoaDoComando {
+  address: string
+  name: string
+  alcunha?: string | undefined
+}
+
+/**
+ * The person `/kick <name>` means (1.4.16, P21), or the reason there is none.
+ *
+ * A mention picked from the menu wins: its token is in the text, and it carries
+ * the address. Otherwise the whole name, without accents, capitals or the `@`,
+ * against each name and nickname. Part of a name is not the name: a kick must
+ * never guess. Zero people is Error 911, more than one is Error 912.
+ */
+export function resolverPessoa(
+  texto: string,
+  pessoas: readonly PessoaDoComando[],
+  picks: readonly { token: string; address: string }[] = [],
+): { pessoa: string } | { erro: string } {
+  const alvo = texto.trim()
+  const escolhida = picks.find((pick) => pick.token === alvo)
+  if (escolhida) return { pessoa: escolhida.address }
+  const procurado = dobrar(alvo.replace(/^@/, "")).trim()
+  const encontradas = new Set<string>()
+  for (const pessoa of pessoas) {
+    if (dobrar(pessoa.name).trim() === procurado || (pessoa.alcunha && dobrar(pessoa.alcunha).trim() === procurado)) {
+      encontradas.add(pessoa.address)
+    }
+  }
+  if (encontradas.size === 0) return { erro: "no member has that name" }
+  if (encontradas.size > 1) return { erro: "more than one member has that name" }
+  return { pessoa: [...encontradas][0]! }
 }

@@ -130,7 +130,7 @@ try {
 
   dizer("a escrever a conversa...")
   const dizerNa = async (bot, texto) => {
-    const caixa = bot.page.getByPlaceholder("Escreve uma mensagem").first()
+    const caixa = bot.page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').first()
     if (!(await caixa.isVisible().catch(() => false))) return
     await caixa.fill(texto)
     await bot.page.keyboard.press("Enter")

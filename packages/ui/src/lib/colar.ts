@@ -167,7 +167,7 @@ export function colarImagens(dados: DataTransfer | null | undefined, destino: De
   const candidatas = candidatasDaColagem(dados)
   if (candidatas.length === 0) return false
 
-  void Promise.all(candidatas.map(confirmar))
+  void Promise.all(candidatas.map(imagemPelosBytes))
     .then((confirmadas) => {
       const imagens = confirmadas.filter((f): f is File => f !== null)
       // Either everything enters or nothing does: see the header.
@@ -189,7 +189,7 @@ export function colarImagens(dados: DataTransfer | null | undefined, destino: De
  * data URL, the `mediaType` that travels in the message) work on the truth without
  * repeating this check.
  */
-async function confirmar(file: File): Promise<File | null> {
+export async function imagemPelosBytes(file: File): Promise<File | null> {
   const tipo = tipoDeImagemPelosBytes(await primeirosBytes(file))
   if (!tipo) return null
   return new File([file], nomeDe(file, tipo), { type: tipo })

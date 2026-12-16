@@ -234,7 +234,8 @@ describe("um amigo fica online", () => {
     await waitFor(() => expect(tituloDoCard()).toBe(strings.notifications.amigoOnline("Ana")))
     // Ana's face, and the screen reader announces the phrase.
     expect(document.querySelector(".aviso-amigo-cara img")?.getAttribute("src")).toBe(CARA)
-    expect(screen.getByRole("status").textContent).toBe("Ana está online")
+    // The friends notice region, not the one of Esc (1.4.16): the shell has more than one.
+    expect(document.querySelector(".avisos-amigos [role=status]")?.textContent).toBe("Ana está online")
     expect(sonsDoAmigo()).toBe(1)
     await act(async () => {
       screen.getByRole("button", { name: strings.notifications.abrirConversa }).click()

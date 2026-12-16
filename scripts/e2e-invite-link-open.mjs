@@ -209,7 +209,9 @@ try {
       */
       const linha = page.getByText("Abriste um link de convite para uma comunidade.", { exact: false }).first()
       const linhaVista = await linha.waitFor({ state: "visible", timeout: 30_000 }).then(() => true, () => false)
-      check("o portão diz que há um link à espera", linhaVista && (await page.getByRole("heading", { name: "Bem-vindo ao Orwell" }).isVisible()) && (await linha.getAttribute("role")) === "status")
+      // 1.4.16 F10a: with a link waiting, the gate opens on "Criar conta" (the link already joins with no question, so no box).
+      check("o portão diz que há um link à espera", linhaVista && (await page.getByRole("form", { name: "Criar conta" }).isVisible()) && (await linha.getAttribute("role")) === "status")
+      check("(1.4.16) e o primeiro ecrã é o de criar conta, com \"Já tenho conta\"", (await page.getByRole("button", { name: "Já tenho conta" }).count()) === 1 && (await page.locator('input[name="entrar-no-convite"]').count()) === 0)
       check("o HTTP não oferece o esquema orwell://", await page.locator('a[href^="orwell:"]').count() === 0)
 
       const antes = Date.now()

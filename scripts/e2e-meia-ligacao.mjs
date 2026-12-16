@@ -138,7 +138,7 @@ try {
     if (!chegou) throw new Error(`${nome} nunca apareceu nos amigos`)
     await page.locator(".people-scroll .person-row", { hasText: nome }).first().locator(".person-name-link").click()
     await page.locator(".pagina-da-pessoa, .person-profile").first().getByRole("button", { name: "Mensagem" }).click()
-    await page.getByPlaceholder("Escreve uma mensagem").waitFor({ timeout: 90_000 })
+    await page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])').waitFor({ timeout: 90_000 })
   }
   await abrirDirecta(ana, BRUNO)
   await abrirDirecta(pc, ANA)
@@ -152,7 +152,7 @@ try {
   check("o segundo separador do computador diz que a conta está aberta no primeiro", await usarEste.waitFor({ timeout: 30_000 }).then(() => true, () => false))
 
   const escrever = async (page, texto) => {
-    const caixa = page.getByPlaceholder("Escreve uma mensagem")
+    const caixa = page.locator('textarea:is([placeholder="Escreve uma mensagem"], [aria-label="Escreve uma mensagem"])')
     await caixa.fill(texto)
     await caixa.press("Enter")
     // With a finger (a touch context), Enter starts a new line and the send

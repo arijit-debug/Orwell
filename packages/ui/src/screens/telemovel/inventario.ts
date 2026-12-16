@@ -59,13 +59,18 @@ export const MONTAGENS: Readonly<Record<string, MontagemDeMenus>> = {
   },
   "screens/social/SalaDeFeed.tsx": {
     quantos: 1,
-    menus: ["Publicação numa sala de feed (fixar, esconder, fechar os comentários, copiar): o botão ⋯, igual no computador"],
+    menus: ["Publicação numa sala de feed (fixar, esconder, fechar os comentários, copiar o link, copiar, apagar): o botão ⋯, igual no computador"],
     testes: ["screens/social/SalaDeFeed.test.tsx"],
   },
   "screens/call/CallPanel.tsx": {
     quantos: 1,
     menus: ["Pessoa na chamada (com o volume): toque longo no cartão da pessoa"],
     testes: ["screens/call/CallPanel.test.tsx"],
+  },
+  "screens/profile/ProfileScreen.tsx": {
+    quantos: 1,
+    menus: ["Publicação aberta no perfil próprio (copiar o link, copiar, apagar; 1.4.16): o botão ⋯ no topo da folha, igual no computador"],
+    testes: ["screens/profile/ProfileScreen.test.tsx"],
   },
   "screens/profile/PersonProfile.tsx": {
     quantos: 1,

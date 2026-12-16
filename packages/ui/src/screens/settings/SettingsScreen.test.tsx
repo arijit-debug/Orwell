@@ -403,6 +403,37 @@ describe("Configurações: atalhos de teclado da voz", () => {
     expect(linha.textContent).not.toContain(strings.settings.atalhoAGravar)
   })
 
+  it("Help has Keyboard shortcuts, and not on a phone", () => {
+    renderSettings({ seccao: "ajuda" })
+    fireEvent.click(screen.getByRole("button", { name: strings.settings.atalhosDeTeclado }))
+    expect(screen.getByRole("dialog", { name: strings.atalhos.titulo })).toBeTruthy()
+    cleanup()
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((consulta: string) => ({ matches: consulta.includes("max-width"), media: consulta, addEventListener: () => {}, removeEventListener: () => {} })),
+    )
+    try {
+      renderSettings({ seccao: "ajuda" })
+      expect(screen.queryByRole("button", { name: strings.settings.atalhosDeTeclado })).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("recording a reserved combination is refused with the reason", () => {
+    renderSettings({ seccao: "media" })
+    const cartao = screen.getByRole("region", { name: strings.settings.atalhos })
+    const linha = cartao.querySelector('[data-accao="microfone"]') as HTMLElement
+    fireEvent.click(linha.querySelector("button") as HTMLButtonElement)
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true })
+    expect(readPrefs().atalhosDeVoz.microfone).toBe("Mod+Shift+M")
+    expect(screen.getByText(strings.settings.atalhoReservado)).toBeTruthy()
+    // Still recording: the person picks another one.
+    expect(linha.textContent).toContain(strings.settings.atalhoAGravar)
+    fireEvent.keyDown(document, { key: "/", metaKey: true, shiftKey: true })
+    expect(readPrefs().atalhosDeVoz.microfone).toBe("Mod+Shift+M")
+  })
+
   it("uma letra sozinha entra (ponto 8), com o aviso de que escreve", () => {
     renderSettings({ seccao: "media" })
     const cartao = screen.getByRole("region", { name: strings.settings.atalhos })

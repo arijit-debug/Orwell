@@ -70,6 +70,8 @@ export const USER_RELOADS = [
   "merge-accounts",
   "delete-account",
   "loop-card",
+  // Explore's chunk did not load (1.4.16, Error 910): the person pressed Reload.
+  "lazy-screen",
 ] as const
 export type AutomaticReload = (typeof AUTOMATIC_RELOADS)[number]
 export type ReloadReason = AutomaticReload | (typeof USER_RELOADS)[number]

@@ -94,4 +94,11 @@ describe("Andante: a folha", () => {
     expect(doLetreiro).toHaveLength(1)
     expect(doLetreiro[0]).not.toContain("text-overflow")
   })
+
+  it("a row marked to pause holds the tape still under the pointer and with focus, over the reduced motion rule (1.4.16)", () => {
+    const folha = regras()
+    const regra = /\.andante-pausa:is\(:hover, :focus-within\) \.andante-caixa\.andante \.andante-fita \{([^}]*)\}/.exec(folha)?.[1]
+    expect(regra, "the pause rule").toBeDefined()
+    expect(regra).toMatch(/animation-play-state:\s*paused\s*!important/)
+  })
 })

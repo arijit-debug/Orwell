@@ -608,6 +608,13 @@ fetches it** (`apps/server/src/link-preview.ts`), **so it learns which videos an
 account writes, and when, including ones never sent.** The code keeps no log,
 but that is a property of the code, not a guarantee against an operator.
 
+Since 1.4.16 this holds for every link, not only YouTube: any address written in
+the chat box, or in the caption of a feed post, gets its card 700 ms after the
+last key, once per address, with no button. **On the web the homeserver
+therefore learns which pages an account writes, and when, including ones never
+sent;** on desktop it learns nothing. The reader never talks to the site: the
+card travels inside the encrypted message.
+
 ## The web build
 
 **The Service Worker has no cache.** `apps/web/public/sw.js` exists only for

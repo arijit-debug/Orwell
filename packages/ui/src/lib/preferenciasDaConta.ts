@@ -21,7 +21,8 @@ import { lerSilenciados } from "./silenciados.js"
  * sounds, system notifications (they ask each device for permission), activity
  * (chosen per device, see `Prefs.activity`), keyboard shortcuts (keyboard is
  * per device), recent emojis, what is minimized on the sidebar, the position
- * of the call dock, and ownership of the separator.
+ * of the call dock, ownership of the separator, and the text size (1.4.16:
+ * a phone and a big screen want different sizes).
  *
  * **`localStorage` is still read first.** The gate is drawn before the vault
  * opens, in the right language and color, and only `localStorage` exists at
