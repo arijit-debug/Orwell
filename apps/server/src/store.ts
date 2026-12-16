@@ -1490,6 +1490,17 @@ export class Store {
     return row !== undefined
   }
 
+  /** Channels both accounts are subscribed to, at most `limit`. */
+  sharedChannels(a: string, b: string, limit: number): string[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT s1.channel AS channel FROM subscriptions s1 JOIN subscriptions s2 ON s2.channel = s1.channel AND s2.address = ?
+         WHERE s1.address = ? LIMIT ?`,
+      )
+      .all(b, a, limit) as { channel: string }[]
+    return rows.map((row) => row.channel)
+  }
+
   /**
    * Has this account subscribed to this channel before?
    *
@@ -1720,6 +1731,14 @@ export class Store {
       .run(channel, room, owner, currentSecond())
   }
 
+  /** Who counted this room, if anyone did. See `room.release` in the gateway. */
+  roomOwner(channel: string, room: string): string | undefined {
+    const row = this.#db.prepare("SELECT owner FROM rooms_created WHERE channel = ? AND room = ?").get(channel, room) as
+      | { owner: string }
+      | undefined
+    return row?.owner
+  }
+
   /** A room was deleted: its place is free. */
   releaseRoom(channel: string, room: string): void {
     this.#db.prepare("DELETE FROM rooms_created WHERE channel = ? AND room = ?").run(channel, room)
@@ -1815,8 +1834,8 @@ export class Store {
    * usual behavior: the most recent for the account, whatever device it's from.
    * This is what a `keypackage.claim` without `bundle` gets, and it spends one.
    */
-  claimKeyPackage(address: string, device?: Uint8Array): Uint8Array | undefined {
-    return this.#transaction(() => this.#reclamarUm(address, device))
+  claimKeyPackage(address: string, device?: Uint8Array, keep = 0): Uint8Array | undefined {
+    return this.#transaction(() => this.#reclamarUm(address, device, keep))
   }
 
   /**
@@ -1824,7 +1843,32 @@ export class Store {
    * `device === null` means "only those with no device"; `undefined` means "from
    * anyone".
    */
-  #reclamarUm(address: string, device: Uint8Array | null | undefined): Uint8Array | undefined {
+  #reclamarUm(address: string, device: Uint8Array | null | undefined, keep = 0): Uint8Array | undefined {
+    /*
+      `keep` (1.4.15.1): a device's last `keep` packages are not served. The gateway asks it
+      for a claim by an account that is not near the target, so the people who share a
+      channel with it, and its own devices, always find keys.
+    */
+    if (keep > 0) {
+      if (device === undefined) {
+        const row = this.#db
+          .prepare(
+            `SELECT k.id, k.package FROM key_packages k WHERE k.address = ? AND k.claimed = 0
+               AND (SELECT COUNT(*) FROM key_packages k2 WHERE k2.address = k.address AND k2.device IS k.device AND k2.claimed = 0) > ?
+             ORDER BY k.id DESC LIMIT 1`,
+          )
+          .get(address, keep) as { id: number; package: Uint8Array } | undefined
+        if (!row) return undefined
+        this.#db.prepare("UPDATE key_packages SET claimed = 1 WHERE id = ?").run(row.id)
+        return row.package
+      }
+      const left = (
+        device === null
+          ? this.#db.prepare("SELECT COUNT(*) AS n FROM key_packages WHERE address = ? AND device IS NULL AND claimed = 0").get(address)
+          : this.#db.prepare("SELECT COUNT(*) AS n FROM key_packages WHERE address = ? AND device = ? AND claimed = 0").get(address, device)
+      ) as { n: number }
+      if (Number(left.n) <= keep) return undefined
+    }
     // Newest first. An older package is likelier to be one whose owner has
     // since reinstalled and lost the private half, and serving one of those
     // fails in the worst possible way: the invitation is accepted, the package
@@ -1883,20 +1927,21 @@ export class Store {
   claimBundle(
     address: string,
     devices?: string[],
+    keep = 0,
   ): { manifest: DeviceManifestWire | null; packages: { deviceKey: string; keyPackage: Uint8Array }[]; fallback: Uint8Array | undefined } {
     return this.#transaction(() => {
       const manifest = this.deviceManifestOf(address)
-      if (manifest === null) return { manifest: null, packages: [], fallback: this.#reclamarUm(address, undefined) }
+      if (manifest === null) return { manifest: null, packages: [], fallback: this.#reclamarUm(address, undefined, keep) }
 
       const pedidos = devices === undefined ? null : new Set(devices)
       const packages: { deviceKey: string; keyPackage: Uint8Array }[] = []
       for (const { deviceKey } of manifest.devices) {
         if (pedidos !== null && !pedidos.has(deviceKey)) continue
-        const keyPackage = this.#reclamarUm(address, fromBase64(deviceKey))
+        const keyPackage = this.#reclamarUm(address, fromBase64(deviceKey), keep)
         if (keyPackage) packages.push({ deviceKey, keyPackage })
       }
       if (packages.length > 0) return { manifest, packages, fallback: undefined }
-      return { manifest, packages, fallback: this.#reclamarUm(address, null) }
+      return { manifest, packages, fallback: this.#reclamarUm(address, null, keep) }
     })
   }
 
@@ -2103,6 +2148,29 @@ export class Store {
     return Number.isFinite(n) && n >= 0 ? n : undefined
   }
 
+  /** Whether this channel has at least one invite that has not expired: then it is a community, not a direct. */
+  hasInvites(channel: string): boolean {
+    return (
+      this.#db
+        .prepare("SELECT 1 AS ok FROM invites WHERE channel = ? AND (expires_at IS NULL OR expires_at > ?) LIMIT 1")
+        .get(channel, currentSecond()) !== undefined
+    )
+  }
+
+  /** The invites of this channel that still work: not expired and not used up. */
+  countLiveInvites(channel: string): number {
+    return Number(
+      (
+        this.#db
+          .prepare(
+            `SELECT COUNT(*) AS n FROM invites WHERE channel = ? AND (expires_at IS NULL OR expires_at > ?)
+               AND (max_uses IS NULL OR uses < max_uses)`,
+          )
+          .get(channel, currentSecond()) as { n: number }
+      ).n,
+    )
+  }
+
   /** Which channel an invite belongs to, so the gateway can check who may revoke it. */
   channelOfInvite(codeHash: string): string | undefined {
     const row = this.#db.prepare("SELECT channel FROM invites WHERE code_hash = ?").get(codeHash) as
@@ -2113,12 +2181,14 @@ export class Store {
 
   listInvites(
     channel: string,
+    /** The newest `limit` only. Without it, all of them. */
+    limit = -1,
   ): { codeHash: string; expiresAt: number | null; maxUses: number | null; uses: number; codigoCurto?: string }[] {
     const rows = this.#db
       .prepare(
-        "SELECT code_hash, expires_at, max_uses, uses, short_code FROM invites WHERE channel = ? ORDER BY created_second DESC",
+        "SELECT code_hash, expires_at, max_uses, uses, short_code FROM invites WHERE channel = ? ORDER BY created_second DESC LIMIT ?",
       )
-      .all(channel) as {
+      .all(channel, limit) as {
       code_hash: string
       expires_at: number | null
       max_uses: number | null
@@ -2176,6 +2246,26 @@ export class Store {
       this.#db.prepare("UPDATE invites SET uses = uses + 1 WHERE code_hash = ?").run(codeHash)
       return { ok: true as const, channel: row.channel }
     })
+  }
+
+  /**
+   * Check an invite WITHOUT spending a use: it exists, the code proof holds, and it
+   * has not expired. For a redeem the same account already paid for (the gateway's
+   * `#paidRedeems`). The number of uses is not read: that account's use is already counted.
+   */
+  checkInvite(
+    codeHash: string,
+    provaValida: (codeKey: string | null) => boolean,
+  ): { ok: true; channel: string } | { ok: false; reason: "unknown" | "expired" } {
+    const row = this.#db.prepare("SELECT channel, expires_at, code_key FROM invites WHERE code_hash = ?").get(codeHash) as
+      | { channel: string; expires_at: number | null; code_key: string | null }
+      | undefined
+    if (!row || !provaValida(row.code_key)) return { ok: false, reason: "unknown" }
+    if (row.expires_at !== null && row.expires_at <= currentSecond()) {
+      this.#db.prepare("DELETE FROM invites WHERE code_hash = ?").run(codeHash)
+      return { ok: false, reason: "expired" }
+    }
+    return { ok: true, channel: row.channel }
   }
 
   expireInvites(): number {

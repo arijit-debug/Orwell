@@ -114,9 +114,16 @@ export class Cliente {
   static async ligarComCadeia(
     url: string,
     identidade: Identity,
-    { capacidades = [COMMIT_DEPOIS_DO_ECO] }: { capacidades?: string[] } = {},
+    {
+      capacidades = [COMMIT_DEPOIS_DO_ECO],
+      forwardedFor,
+    }: {
+      capacidades?: string[]
+      /** As in `withoutAccount`: the test then looks like a client of that public network. */
+      forwardedFor?: string
+    } = {},
   ): Promise<Cliente> {
-    const socket = new WebSocket(url)
+    const socket = new WebSocket(url, forwardedFor === undefined ? {} : { headers: { "x-forwarded-for": forwardedFor } })
     await new Promise<void>((resolve, reject) => {
       socket.once("open", () => resolve())
       socket.once("error", reject)

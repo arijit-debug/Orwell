@@ -51,6 +51,13 @@
  *    connection's queue, or the whole process's, was full.
  *  - `staleMessages` (A-044): application messages refused with `stale-epoch`,
  *    more than two epochs behind their channel.
+ *  - `authorityRefusals` (1.4.15.1): `invite.revoke` and `room.release` refused because
+ *    the account is neither the maker nor the channel's founder.
+ *  - `keyClaimsHeld` (1.4.15.1): `keypackage.claim` answered empty because an account not
+ *    near the target passed its cap per pair or per target.
+ *  - `rateCapRefusals` (1.4.15.1): requests refused by a per-request cap (rooms, invites,
+ *    cards, pairing messages, push, link previews).
+ *  - `framesOverCap` (1.4.15.1): frames past `Gateway.FRAMES_PER_MINUTE_PER_CONNECTION`.
  *  - `aparelhosLigadosSemChaves` (24/11/2026), outside `contagens` because it is a
  *    level, not an event: connected devices whose own pool has been at 0 for longer
  *    than `Gateway.SEM_CHAVES_LIGADO_MS`.
@@ -75,6 +82,10 @@ export const ACONTECIMENTOS_DOS_LUGARES = [
   "slowDropped",
   "historyDeferred",
   "staleMessages",
+  "authorityRefusals",
+  "keyClaimsHeld",
+  "rateCapRefusals",
+  "framesOverCap",
 ] as const
 export type AcontecimentoDosLugares = (typeof ACONTECIMENTOS_DOS_LUGARES)[number]
 

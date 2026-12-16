@@ -328,6 +328,61 @@ export class CriadoresDosConvites {
   }
 }
 
+/**
+ * Key package claims by accounts that are not near the target (1.4.15.1), in
+ * memory only: per pair (asker, target) and per target, over a sliding hour.
+ * Without it, one account claiming in a loop emptied anyone's pool in minutes,
+ * and the target could not be invited or seated until it published again.
+ * Bounded: past `MAXIMO` keys the oldest goes.
+ */
+export class ClaimsPerTarget {
+  static readonly MAXIMO = 20_000
+  static readonly HORA_MS = 60 * 60_000
+  readonly #stamps = new Map<string, number[]>()
+
+  constructor(
+    readonly perPair: number,
+    readonly perTarget: number,
+    readonly agora: () => number = () => Date.now(),
+  ) {}
+
+  /** Spend one claim of `asker` on `target`, or `false` when a cap is spent (nothing is spent then). */
+  take(asker: string, target: string): boolean {
+    const now = this.agora()
+    const pair = this.#recent(`p|${asker}|${target}`, now)
+    const forTarget = this.#recent(`t|${target}`, now)
+    if (pair.length >= this.perPair || forTarget.length >= this.perTarget) return false
+    this.#set(`p|${asker}|${target}`, [...pair, now])
+    this.#set(`t|${target}`, [...forTarget, now])
+    return true
+  }
+
+  /** How long until `asker` may claim `target` again, in ms (at least 1). */
+  retryAfterMs(asker: string, target: string): number {
+    const now = this.agora()
+    let wait = 1
+    for (const [key, cap] of [[`p|${asker}|${target}`, this.perPair], [`t|${target}`, this.perTarget]] as const) {
+      const recent = this.#recent(key, now)
+      if (recent.length >= cap) wait = Math.max(wait, (recent[recent.length - cap] as number) + ClaimsPerTarget.HORA_MS - now)
+    }
+    return wait
+  }
+
+  #recent(key: string, now: number): number[] {
+    return (this.#stamps.get(key) ?? []).filter((t) => now - t < ClaimsPerTarget.HORA_MS)
+  }
+
+  #set(key: string, stamps: number[]): void {
+    this.#stamps.delete(key)
+    this.#stamps.set(key, stamps)
+    while (this.#stamps.size > ClaimsPerTarget.MAXIMO) {
+      const oldest = this.#stamps.keys().next().value
+      if (oldest === undefined) break
+      this.#stamps.delete(oldest)
+    }
+  }
+}
+
 // ---------------------------------------------------------------- new accounts
 
 /** The new-account limits. See `ENCLAVE_CONTA_NOVA_*` in `config.ts`. */

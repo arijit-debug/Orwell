@@ -100,6 +100,7 @@ import {
   type ProvaDeTrabalho,
 } from "@enclave/protocol"
 import {
+  ClaimsPerTarget,
   CriadoresDosConvites,
   EmissorDeProvas,
   FilaDaSalaComum,
@@ -435,6 +436,24 @@ export class Gateway {
   readonly #passesDoConvite: PassesDoConvite | null = null
   /** Who made each community invite, in memory, for the cap per maker. See `CriadoresDosConvites`. */
   readonly #criadoresDosConvites = new CriadoresDosConvites()
+  /** See `#announcePresenceGated`. */
+  readonly #presenceGates = new Map<Connection, { ditos: number[]; timer: ReturnType<typeof setTimeout> | null }>()
+  /** The last `channel.quota.result` of each connection, for `QUOTA_ANSWER_CACHE_MS`. */
+  readonly #quotaAnswers = new WeakMap<Connection, { em: number; frame: Extract<ServerFrame, { t: "channel.quota.result" }> }>()
+  /** Frames of each connection in the current minute. See `#withinFrameCap`. */
+  readonly #frameCounts = new WeakMap<Connection, { minuto: number; n: number }>()
+  /** Redeems already paid, `codeHash|account` to the invite's channel, in memory only. See `invite.redeem`. */
+  readonly #paidRedeems = new Map<string, string>()
+  static readonly PAID_REDEEMS_MAX = 50_000
+
+  /** Forget the paid redeems that match (an admission, a revoked invite). */
+  #forgetPaidRedeems(matches: (channel: string, account: string, codeHash: string) => boolean): void {
+    if (this.#paidRedeems.size === 0) return
+    for (const [key, channel] of this.#paidRedeems) {
+      const cut = key.indexOf("|")
+      if (matches(channel, key.slice(cut + 1), key.slice(0, cut))) this.#paidRedeems.delete(key)
+    }
+  }
   readonly #vigia: VigiaDaContaNova | null = null
   readonly #filaDaSalaComum: FilaDaSalaComum | null = null
   /**
@@ -1030,6 +1049,9 @@ export class Gateway {
     // A nudge it never answered: closed, it cannot publish on this connection any more.
     if (connection.avisoPorResponderEm !== 0) this.lugares.notar("avisosSemPublicacao")
     this.#connections.delete(connection)
+    const gate = this.#presenceGates.get(connection)
+    if (gate?.timer) clearTimeout(gate.timer)
+    this.#presenceGates.delete(connection)
     this.#porId.delete(connection.id)
     this.#baldesDoSinal.delete(`ligacao|${connection.id}`)
     this.#pairCodeAttempts.delete(`connection|${connection.id}`)
@@ -1077,6 +1099,65 @@ export class Gateway {
    * common room counts, for those joined to it, since 1.4.5), who could
    * observe much of it anyway by watching your messages arrive.
    */
+  /**
+   * `presence.set` announces at once up to `PRESENCE_ANNOUNCES_PER_WINDOW` times per
+   * `PRESENCE_ANNOUNCE_WINDOW_MS` per connection, so a person who hides and comes back
+   * is told at once. Past that, the changes inside the window are carried by one
+   * announce at its end, with the state the connection has THEN: the last state is
+   * always told. A loop of toggles used to send a frame to every peer on each one.
+   */
+  #announcePresenceGated(connection: Connection): void {
+    let gate = this.#presenceGates.get(connection)
+    if (gate === undefined) {
+      gate = { ditos: [], timer: null }
+      this.#presenceGates.set(connection, gate)
+    }
+    if (gate.timer !== null) return
+    const agora = Date.now()
+    gate.ditos = gate.ditos.filter((em) => agora - em < Gateway.PRESENCE_ANNOUNCE_WINDOW_MS)
+    if (gate.ditos.length < Gateway.PRESENCE_ANNOUNCES_PER_WINDOW) {
+      this.#announceGatedNow(connection, gate)
+      return
+    }
+    const g = gate
+    g.timer = setTimeout(() => {
+      g.timer = null
+      this.#announceGatedNow(connection, g)
+    }, Math.max(1, (g.ditos[0] as number) + Gateway.PRESENCE_ANNOUNCE_WINDOW_MS - agora))
+    g.timer.unref?.()
+  }
+
+  #announceGatedNow(connection: Connection, gate: { ditos: number[]; timer: ReturnType<typeof setTimeout> | null }): void {
+    if (!connection.address || !this.#connections.has(connection)) return
+    const online = connection.visible
+    // Offline only when no other connection of the account still announces itself (as `presence.set` decides).
+    if (!online && this.#stillVisible(connection.address)) return
+    gate.ditos.push(Date.now())
+    this.#announcePresence(connection, online)
+  }
+
+  /**
+   * The overall cap on frames per connection per minute, a safety net under the caps of
+   * each request. `ping`, `hello` and the login do not count. Each connection that
+   * passes it writes one line a minute, with no address and no channel.
+   */
+  #withinFrameCap(connection: Connection, t: string): boolean {
+    if (t === "ping" || t === "hello" || t === "auth.begin" || t === "auth.finish") return true
+    const minuto = Math.floor(Date.now() / 60_000)
+    let conta = this.#frameCounts.get(connection)
+    if (conta === undefined || conta.minuto !== minuto) {
+      conta = { minuto, n: 0 }
+      this.#frameCounts.set(connection, conta)
+    }
+    conta.n += 1
+    if (conta.n <= Gateway.FRAMES_PER_MINUTE_PER_CONNECTION) return true
+    this.lugares.notar("framesOverCap")
+    if (conta.n === Gateway.FRAMES_PER_MINUTE_PER_CONNECTION + 1) {
+      process.stderr.write(`enclave: frame cap: a connection passed ${Gateway.FRAMES_PER_MINUTE_PER_CONNECTION} frames this minute\n`)
+    }
+    return !Gateway.FRAME_CAP_DROPS
+  }
+
   #announcePresence(connection: Connection, online: boolean): void {
     if (!connection.address) return
     // An invisible connection announces nothing, except the moment it turns
@@ -1130,6 +1211,17 @@ export class Gateway {
    * maybe another if the first expires. Anyone opening more is automating.
    */
   static readonly PAIR_ABERTURAS_POR_MINUTO = 6
+
+  /**
+   * QR boxes with nobody in them yet that one account keeps at once. Opening one
+   * more closes the account's oldest (`expired`): a person who opens the QR again
+   * is never refused, and a few accounts can no longer fill `PAIR_CAIXAS_VIVAS`.
+   */
+  static readonly PAIR_BOXES_PER_ACCOUNT = 3
+  /** QR boxes alive at once per network (when the connection has a network key). */
+  static readonly PAIR_BOXES_PER_NETWORK = 6
+  /** Short-code opens per minute, across the server, from connections with no network key. */
+  static readonly PAIR_CODE_OPENS_NO_NETWORK_PER_MINUTE = 30
 
   /**
    * Joins per CONNECTION per minute, because the joining side has no account.
@@ -1244,6 +1336,10 @@ export class Gateway {
         this.#send(connection, { t: "pair.rejected", pairId, reason: "rate-limited" })
         return
       }
+    } else if (!this.#dentroDoTecto("pair-code-opens-no-network", "*", Gateway.PAIR_CODE_OPENS_NO_NETWORK_PER_MINUTE)) {
+      // No network key (a private or unknown address): one cap shared by all such connections.
+      this.#send(connection, { t: "pair.rejected", pairId, reason: "rate-limited" })
+      return
     }
     // A nameplate in use, or a `pairId` taken: the new device draws another code.
     if (this.#nameplates.has(nameplate) || this.#caixas.has(pairId)) {
@@ -1319,9 +1415,25 @@ export class Gateway {
       this.#send(connection, { t: "pair.rejected", pairId, reason: "exists" })
       return
     }
-    if (this.#caixas.size >= Gateway.PAIR_CAIXAS_VIVAS) {
+    // A few empty QR boxes per account: the oldest makes room for the new one. A full
+    // server is told first, so nobody loses a box for a new one that cannot open.
+    const vazias = [...this.#caixas.values()]
+      .filter((outra) => !outra.byCode && outra.convidado === null && outra.anfitriao.address === quem)
+      .sort((x, y) => x.criadoEm - y.criadoEm)
+    const aQueimar = Math.max(0, vazias.length - Gateway.PAIR_BOXES_PER_ACCOUNT + 1)
+    if (this.#caixas.size - aQueimar >= Gateway.PAIR_CAIXAS_VIVAS) {
       this.#send(connection, { t: "pair.rejected", pairId, reason: "full" })
       return
+    }
+    for (const velha of vazias.slice(0, aQueimar)) this.#queimarCaixa(velha, "expired")
+    // A few QR boxes per network (the account's own, after the burn, count too).
+    if (chaveDeHojeDaRede(connection.rede) !== undefined) {
+      let doNetwork = 0
+      for (const outra of this.#caixas.values()) if (!outra.byCode && mesmaRede(outra.anfitriao.rede, connection.rede)) doNetwork++
+      if (doNetwork >= Gateway.PAIR_BOXES_PER_NETWORK) {
+        this.#send(connection, { t: "pair.rejected", pairId, reason: "rate-limited" })
+        return
+      }
     }
     const caixa: CaixaDeEmparelhamento = {
       pairId,
@@ -1472,6 +1584,8 @@ export class Gateway {
       connection.socket.close()
       return
     }
+    // The overall cap first, before the reads below: a flood costs no store read.
+    if (!this.#withinFrameCap(connection, frame.t)) return
     // An account suspended after connecting (reports, §8) is dropped on its
     // next frame, whatever it is, except a ping: suspension refuses the whole
     // connection, not just sending. One that sends nothing is dropped by
@@ -1480,6 +1594,11 @@ export class Gateway {
       this.#fecharSuspensa(connection)
       return
     }
+    // A device its account removed is refused on every frame, not only on the frames
+    // that touch keys and files: a frame already on its way when the manifest removed
+    // the device has no effect, and the device hears `device-revoked`, as at login.
+    // A connection with no account or no device key passes (`#recusarRevogado`).
+    if (frame.t !== "ping" && this.#recusarRevogado(connection)) return
 
     switch (frame.t) {
       case "hello":
@@ -1905,7 +2024,30 @@ export class Gateway {
           })
           return
         }
-        await this.#claimKeyPackage(connection, frame.address, frame.bundle, frame.devices)
+        /*
+          Claims by an account that is not near the target (1.4.15.1): a cap per pair and
+          per target an hour, and never a device's last `KEY_PACKAGES_KEPT_FOR_NEAR`. Near
+          is the account itself, or an account that shares a channel with it that is
+          neither the common room nor a public voice room. Past a cap, the answer of an
+          empty pool with `retryAfterMs`, and nothing spent. Only for accounts of this
+          server: a remote pool is its own server's.
+        */
+        const quem = connection.address as string
+        const deCasa = this.#contaDeCasa(frame.address)
+        // Loopback (development on this machine) is left alone, as by the other brakes.
+        const near = !deCasa || connection.deLoopback || this.#isNear(quem, frame.address)
+        if (!near && !this.#strangerClaims.take(quem, frame.address)) {
+          this.lugares.notar("keyClaimsHeld")
+          this.#send(connection, {
+            t: "keypackage.claimed",
+            address: frame.address,
+            keyPackage: null,
+            ...(frame.bundle ? { keyPackages: [], manifest: null } : {}),
+            retryAfterMs: this.#strangerClaims.retryAfterMs(quem, frame.address),
+          })
+          return
+        }
+        await this.#claimKeyPackage(connection, frame.address, frame.bundle, frame.devices, near ? 0 : Gateway.KEY_PACKAGES_KEPT_FOR_NEAR)
         return
       }
 
@@ -1929,6 +2071,13 @@ export class Gateway {
           }
           return
         }
+        const existia = this.store.channelOfInvite(frame.codeHash) !== undefined
+        // A bounded number of live invites per channel (the expired ones are deleted first). No answer past it.
+        if (!existia && this.store.countLiveInvites(frame.channel) >= Gateway.INVITES_LIVE_PER_CHANNEL) {
+          this.lugares.notar("rateCapRefusals")
+          return
+        }
+        this.#quotaAnswers.delete(connection)
         const codigoCurto = this.store.createInvite({
           codeHash: frame.codeHash,
           channel: frame.channel,
@@ -1939,8 +2088,10 @@ export class Gateway {
           // seal never gets here.
           ...(frame.selo === undefined ? {} : { selo: frame.selo }),
         })
-        // Who made it, in memory, for the cap per maker on the network limit. See `PassesDoConvite`.
-        this.#criadoresDosConvites.anotar(frame.codeHash, connection.address as string)
+        // Who made it, in memory, for the cap per maker on the network limit (see `PassesDoConvite`)
+        // and for `invite.revoke`. Only a new invite: sending the hash of an invite that
+        // already exists does not make anyone its maker.
+        if (!existia) this.#criadoresDosConvites.anotar(frame.codeHash, connection.address as string)
         this.#send(connection, {
           t: "invite.created",
           channel: frame.channel,
@@ -1992,16 +2143,33 @@ export class Gateway {
       }
 
       case "invite.revoke": {
+        if (!this.#dentroDoTecto("invite-revokes", connection.address as string, Gateway.INVITE_REVOKES_PER_MINUTE)) return
         // Revoking by hash alone let anyone cancel anyone's invites. Resolve the
-        // hash to its channel first and check the caller belongs there.
+        // hash to its channel first and check the caller belongs there NOW (a
+        // subscription: a Welcome left from before is not enough).
         const owning = this.store.channelOfInvite(frame.codeHash)
-        if (!owning || !this.#mayReach(connection, owning)) return
+        if (!owning) return
+        // And only the channel's founder, or the invite's maker while subscribed. The maker
+        // is known in memory only: after a restart, the founder alone revokes the older
+        // invites. The frame has no answer, so a refusal is silent.
+        const me = connection.address
+        const founder = this.store.claimantOf(owning) === me
+        if (!founder && !this.#subscribedNow(connection, owning)) return
+        if (!founder && this.#criadoresDosConvites.de(frame.codeHash) !== me) {
+          this.lugares.notar("authorityRefusals")
+          return
+        }
         this.store.revokeInvite(frame.codeHash)
         this.#criadoresDosConvites.esquecer(frame.codeHash)
+        this.#forgetPaidRedeems((_channel, _account, codeHash) => codeHash === frame.codeHash)
         return
       }
 
       case "invite.list":
+        if (!this.#dentroDoTecto("invite-lists", connection.address as string, Gateway.INVITE_LISTS_PER_MINUTE)) {
+          this.lugares.notar("rateCapRefusals")
+          return
+        }
         // The server redeems by HASH, and this is the list of hashes: handing it
         // to anyone who can merely reach the channel is handing them entry by a
         // code that was never given to them.
@@ -2009,7 +2177,8 @@ export class Gateway {
         this.#send(connection, {
           t: "invite.list.result",
           channel: frame.channel,
-          invites: this.store.listInvites(frame.channel),
+          // The newest ones, in one frame of bounded size.
+          invites: this.store.listInvites(frame.channel, Gateway.INVITE_LIST_LIMIT),
         })
         return
 
@@ -2050,13 +2219,25 @@ export class Gateway {
           return
         }
         const pedido = { codeHash: frame.codeHash, address: quem, keyPackage: frame.keyPackage }
-        const result = this.store.redeemInvite(frame.codeHash, (codeKey) =>
-          codeKey !== null && frame.prova !== undefined && verificarProvaDoConvite(codeKey, frame.prova, pedido),
-        )
+        const provaValida = (codeKey: string | null): boolean =>
+          codeKey !== null && frame.prova !== undefined && verificarProvaDoConvite(codeKey, frame.prova, pedido)
+        /*
+          A retry of a redeem this account already paid for, while it waits for a member,
+          spends nothing: the invite is checked (it exists, the proof holds, it has not
+          expired) and the request goes to the members again. A client retries when no
+          member was online, and each retry used to spend one more use: an invite for
+          one person died on the first retry. The memory goes at the Welcome that admits
+          the account, so a later redeem is a new one.
+        */
+        const paidKey = `${frame.codeHash}|${quem}`
+        const paid = this.#paidRedeems.has(paidKey)
+        const result = paid ? this.store.checkInvite(frame.codeHash, provaValida) : this.store.redeemInvite(frame.codeHash, provaValida)
         if (!result.ok) {
+          if (paid && (result.reason === "expired" || this.store.channelOfInvite(frame.codeHash) === undefined)) this.#paidRedeems.delete(paidKey)
           this.#send(connection, { t: "invite.rejected", reason: result.reason })
           return
         }
+        if (!paid) lembrarComTecto(this.#paidRedeems, paidKey, result.channel, Gateway.PAID_REDEEMS_MAX)
 
         // Hand the request to the channel's members. The server has spent a use
         // and vouched that the code was valid; it cannot do the admitting.
@@ -2097,8 +2278,18 @@ export class Gateway {
         return
 
       case "channel.owner": {
+        if (!this.#dentroDoTecto("owner-asks", connection.address as string, Gateway.OWNER_ASKS_PER_MINUTE)) return
         // Read-only: who claimed this channel, so a client can check a founding (A-018).
-        const owner = this.#formaFechada(frame.channel) ? null : (this.store.claimantOf(frame.channel) ?? null)
+        // Told only to the channel's members and to the claimant itself: a link alone
+        // does not name the founder. The common room and the public voice rooms are the
+        // operator's, and stay public. Every app asks only where it has a seat.
+        const claimant = this.store.claimantOf(frame.channel)
+        const told =
+          this.#ehSalaComum(frame.channel) ||
+          this.#ehVozPublica(frame.channel) ||
+          claimant === connection.address ||
+          this.#isSeated(connection, frame.channel)
+        const owner = this.#formaFechada(frame.channel) || !told ? null : (claimant ?? null)
         this.#send(connection, {
           t: "channel.owner.result",
           channel: frame.channel,
@@ -2169,10 +2360,14 @@ export class Gateway {
         */
         if (!this.store.channelNeverUsed(frame.channel) && !this.#mayReach(connection, frame.channel)) {
           const dono = this.store.claimantOf(frame.channel) ?? ""
-          this.#send(connection, { t: "channel.claim.result", channel: frame.channel, owner: dono, mine: dono === connection.address, empty: false })
+          // A channel with invites is a community: its founder is named to members only.
+          // A direct has no invites, so a device that forgot one still finds its peer here.
+          const shown = dono === connection.address || !this.store.hasInvites(frame.channel) ? dono : ""
+          this.#send(connection, { t: "channel.claim.result", channel: frame.channel, owner: shown, mine: dono === connection.address, empty: false })
           return
         }
         const comunidade = frame.comunidade === true && !this.#ehSalaComum(frame.channel)
+        this.#quotaAnswers.delete(connection)
         const owner = this.store.claimChannel(frame.channel, connection.address as string, comunidade)
         this.#send(connection, {
           t: "channel.claim.result",
@@ -2195,6 +2390,10 @@ export class Gateway {
         // any other channel would leave that channel's key under the mat: whoever
         // picks it up gets in without anyone inviting them.
         if (!this.#ehSalaComum(frame.channel) && !this.#ehVozPublica(frame.channel)) return
+        if (!this.#dentroDoTecto("card-puts", connection.address as string, Gateway.CARD_PUTS_PER_MINUTE)) {
+          this.lugares.notar("rateCapRefusals")
+          return
+        }
         // And only a member seated there can put it. A forged card does not survive
         // validation by whoever uses it (the signature is checked against the
         // signer's leaf), but an OLD card, put back by a stranger over the good
@@ -2383,18 +2582,35 @@ export class Gateway {
         return
       }
 
-      case "channel.quota":
-        this.#send(connection, {
+      case "channel.quota": {
+        // The same answer for a few seconds: a burst of these cost one count query each.
+        // What changes the count on this connection forgets the answer.
+        const agora = Date.now()
+        const guardada = this.#quotaAnswers.get(connection)
+        if (guardada !== undefined && agora - guardada.em < Gateway.QUOTA_ANSWER_CACHE_MS) {
+          this.#send(connection, guardada.frame)
+          return
+        }
+        const frameDaQuota: Extract<ServerFrame, { t: "channel.quota.result" }> = {
           t: "channel.quota.result",
           criarCanais: this.#criarCanaisDe(connection),
           rooms: this.#roomQuotaOf(connection),
-        })
+        }
+        this.#quotaAnswers.set(connection, { em: agora, frame: frameDaQuota })
+        this.#send(connection, frameDaQuota)
         return
+      }
 
       case "room.claim": {
+        const quem = connection.address as string
+        // Past the cap a minute, no answer: the app waits and goes on as it did before the cap on rooms.
+        if (!this.#dentroDoTecto("room-claims", quem, Gateway.ROOM_CLAIMS_PER_MINUTE)) {
+          this.lugares.notar("rateCapRefusals")
+          return
+        }
+        this.#quotaAnswers.delete(connection)
         // Only a member of the channel counts a room in it; the common room's rooms are the operator's.
         const quota = this.#roomQuotaOf(connection)
-        const quem = connection.address as string
         if (!this.#isSeated(connection, frame.channel) || this.#ehSalaComum(frame.channel)) {
           this.#send(connection, { t: "room.claim.result", channel: frame.channel, room: frame.room, ok: true, ...(quota ? { rooms: quota } : {}) })
           return
@@ -2411,6 +2627,22 @@ export class Gateway {
             })
             return
           }
+          // With no cap configured, still an absolute ceiling on counted rooms per account.
+          if (quota === null) {
+            const contadas = this.store.roomsCreatedBy(quem)
+            if (contadas >= Gateway.ROOMS_COUNTED_PER_ACCOUNT_MAX) {
+              this.lugares.notar("rateCapRefusals")
+              this.#send(connection, {
+                t: "room.claim.result",
+                channel: frame.channel,
+                room: frame.room,
+                ok: false,
+                refusal: REFUSAL_ROOM_LIMIT,
+                rooms: { created: contadas, max: Gateway.ROOMS_COUNTED_PER_ACCOUNT_MAX },
+              })
+              return
+            }
+          }
           this.store.countRoom(frame.channel, frame.room, quem)
         }
         const depois = this.#roomQuotaOf(connection)
@@ -2418,10 +2650,23 @@ export class Gateway {
         return
       }
 
-      case "room.release":
-        // Any member may delete a room (the app checks the permission); the place is its creator's again.
-        if (this.#isSeated(connection, frame.channel)) this.store.releaseRoom(frame.channel, frame.room)
+      case "room.release": {
+        // The app checks who may delete a room; the server checks who may free its
+        // place: the room's maker, the channel's founder, or any member once the maker
+        // has left the channel. Always a member now (a subscription). No answer.
+        const me = connection.address as string
+        if (!this.#dentroDoTecto("room-releases", me, Gateway.ROOM_RELEASES_PER_MINUTE)) return
+        if (!this.#subscribedNow(connection, frame.channel)) return
+        const maker = this.store.roomOwner(frame.channel, frame.room)
+        if (maker === undefined) return
+        if (maker !== me && this.store.claimantOf(frame.channel) !== me && this.store.isSubscribed(frame.channel, maker)) {
+          this.lugares.notar("authorityRefusals")
+          return
+        }
+        this.store.releaseRoom(frame.channel, frame.room)
+        this.#quotaAnswers.delete(connection)
         return
+      }
 
       case "account.age.get": {
         // Its own bucket: opening a poll with a hundred voters asks a hundred ages at once,
@@ -2609,7 +2854,7 @@ export class Gateway {
         // there, and telling their channel-mates otherwise would be a lie in
         // the opposite direction to the one `#drop` used to tell.
         if (wasVisible !== frame.visible && (frame.visible || !this.#stillVisible(connection.address as string))) {
-          this.#announcePresence(connection, frame.visible)
+          this.#announcePresenceGated(connection)
         }
         return
       }
@@ -2633,6 +2878,11 @@ export class Gateway {
       case "pair.send": {
         const caixa = this.#caixaDe(connection, frame.pairId)
         if (!caixa) return
+        // Per connection: the joining side has no account. A pairing sends a handful.
+        if (!this.#dentroDoTecto("pair-sends", connection.id, Gateway.PAIR_SENDS_PER_MINUTE)) {
+          this.lugares.notar("rateCapRefusals")
+          return
+        }
         // To the OTHER side, and only to it. The server does not open the payload:
         // it has no key, and the schema already checked its size.
         const outro = caixa.anfitriao === connection ? caixa.convidado : caixa.anfitriao
@@ -2762,6 +3012,11 @@ export class Gateway {
       return
     }
     if (frame.t === "push.unsubscribe") {
+      // The same cap as `push.subscribe`: an app unsubscribes once in a while. Past it, no answer.
+      if (!this.#dentroDoTecto("push-subscricoes", quem, Gateway.PUSH_SUBSCRICOES_POR_MINUTO)) {
+        this.lugares.notar("rateCapRefusals")
+        return
+      }
       if (connection.deviceKey) this.store.deletePushSubscription(quem, connection.deviceKey)
       this.#send(connection, { t: "push.unsubscribed" })
       return
@@ -4065,6 +4320,11 @@ export class Gateway {
   /** Timestamps of recent requests, per account. Memory only, and only the current minute. */
   #previewHits = new Map<string, number[]>()
   #previewInFlight = new Map<string, number>()
+  /** Previews being fetched now, over all accounts. */
+  #previewsInFlightTotal = 0
+  /** Server-wide: previews fetched at once, and per minute. Not `readonly` only so a test can lower it. */
+  static readonly LINK_PREVIEWS_SERVER_AT_ONCE = 16
+  static LINK_PREVIEWS_SERVER_PER_MINUTE = 240
 
   /**
    * Caps per account per minute, on the same pattern as `#previewHits` above.
@@ -4337,6 +4597,46 @@ export class Gateway {
    * in every channel claims one per channel (57 in the proof), with room to spare.
    */
   static readonly RECLAMACOES_POR_MINUTO = 240
+  /** Presence announces told at once per connection in this window; past them, one at the window's end. */
+  static readonly PRESENCE_ANNOUNCE_WINDOW_MS = 5_000
+  static readonly PRESENCE_ANNOUNCES_PER_WINDOW = 3
+  /** How long a `channel.quota.result` is reused on its connection. */
+  static readonly QUOTA_ANSWER_CACHE_MS = 5_000
+  /** `room.claim` per account per minute. */
+  static readonly ROOM_CLAIMS_PER_MINUTE = 30
+  /** With no cap on rooms configured, the most rooms one account has counted. */
+  static readonly ROOMS_COUNTED_PER_ACCOUNT_MAX = 2_000
+  /** `invite.list` per account per minute, and the most invites one answer carries (the newest). */
+  static readonly INVITE_LISTS_PER_MINUTE = 30
+  static readonly INVITE_LIST_LIMIT = 200
+  /** Live invites per channel. Not `readonly` only so a test can lower it. */
+  static INVITES_LIVE_PER_CHANNEL = 500
+  /** `channel.groupinfo.put` per account per minute. */
+  static readonly CARD_PUTS_PER_MINUTE = 60
+  /** `pair.send` per connection per minute. */
+  static readonly PAIR_SENDS_PER_MINUTE = 240
+  /** Frames per connection per minute, a safety net. Not `readonly` only so a test can lower it. */
+  static FRAMES_PER_MINUTE_PER_CONNECTION = 6_000
+  /**
+   * Past the overall cap, frames are dropped (`true`) or only counted (`false`). Counted
+   * only: an honest burst of ephemeral signals (a busy channel) passes 6 000 a minute.
+   * Not `readonly` only so a test can turn dropping on.
+   */
+  static FRAME_CAP_DROPS = false
+  /** Claims of one target's key packages by one account not near it, per hour. */
+  static readonly STRANGER_CLAIMS_PER_PAIR_PER_HOUR = 8
+  /** Claims of one target's key packages by all accounts not near it, per hour. */
+  static readonly STRANGER_CLAIMS_PER_TARGET_PER_HOUR = 60
+  /** A device's last packages, served only to accounts near it. */
+  static readonly KEY_PACKAGES_KEPT_FOR_NEAR = 10
+  /** Key package claims by accounts not near the target. See `keypackage.claim`. */
+  readonly #strangerClaims = new ClaimsPerTarget(Gateway.STRANGER_CLAIMS_PER_PAIR_PER_HOUR, Gateway.STRANGER_CLAIMS_PER_TARGET_PER_HOUR)
+  /** `invite.revoke` per account per minute. */
+  static readonly INVITE_REVOKES_PER_MINUTE = 30
+  /** `room.release` per account per minute. */
+  static readonly ROOM_RELEASES_PER_MINUTE = 60
+  /** `channel.owner` per account per minute. An app asks it a few times per channel it opens. */
+  static readonly OWNER_ASKS_PER_MINUTE = 600
   /** The least time between two claim-triggered `keypackage.low` on one connection. */
   static AVISO_DE_CHAVES_MS = 5_000
   /**
@@ -4561,9 +4861,20 @@ export class Gateway {
       this.#send(connection, { t: "link.preview.result", url, ok: false, reason: "too many requests" })
       return
     }
+    // The server's own caps, over all accounts: many accounts would otherwise multiply the
+    // per-account ones. After those, so one account past its own cap spends none of these.
+    if (
+      this.#previewsInFlightTotal >= Gateway.LINK_PREVIEWS_SERVER_AT_ONCE ||
+      !this.#dentroDoTecto("link-previews", "*", Gateway.LINK_PREVIEWS_SERVER_PER_MINUTE)
+    ) {
+      this.lugares.notar("rateCapRefusals")
+      this.#send(connection, { t: "link.preview.result", url, ok: false, reason: "too many requests" })
+      return
+    }
     recentes.push(agora)
     this.#previewHits.set(quem, recentes)
     this.#previewInFlight.set(quem, emCurso + 1)
+    this.#previewsInFlightTotal += 1
 
     try {
       const preview = await fetchLinkPreview(url)
@@ -4571,6 +4882,7 @@ export class Gateway {
     } catch {
       this.#send(connection, { t: "link.preview.result", url, ok: false, reason: "could not read the page" })
     } finally {
+      this.#previewsInFlightTotal -= 1
       const restantes = (this.#previewInFlight.get(quem) ?? 1) - 1
       if (restantes <= 0) this.#previewInFlight.delete(quem)
       else this.#previewInFlight.set(quem, restantes)
@@ -4694,6 +5006,13 @@ export class Gateway {
    * its subscription (see the note on removals below). The write key bound to
    * the epoch (phase 3c, `chave-de-escrita`) is what closes that.
    */
+  /** A seat held NOW, by this connection's channels or a subscription: a Welcome alone is not one. */
+  #subscribedNow(connection: Connection, channel: string): boolean {
+    const address = connection.address
+    if (!address || connection.janela !== null) return false
+    return connection.channels.has(channel) || this.store.isSubscribed(channel, address)
+  }
+
   #lugarParaEscrever(connection: Connection, channel: string): boolean {
     const address = connection.address
     if (!address || connection.janela !== null) return false
@@ -4974,6 +5293,7 @@ export class Gateway {
     // The addressed Welcome is the admission: that account's pending request is done.
     if (frame.kind === "welcome" && frame.recipient !== undefined) {
       this.#pendentes.delete(chaveDoPendente(frame.channel, frame.recipient))
+      this.#forgetPaidRedeems((canal, conta) => canal === frame.channel && conta === frame.recipient)
       if (!guardado.repetido) this.lugares.welcome(frame.channel, frame.recipient)
     }
     /*
@@ -5152,7 +5472,22 @@ export class Gateway {
     return { quem: connection.id, alvo: address, aparelhos: devices }
   }
 
-  async #claimKeyPackage(connection: Connection, address: string, bundle: boolean, devices: string[] | undefined): Promise<void> {
+  /** Is `address` an account of this server? A malformed one is not. */
+  #contaDeCasa(address: string): boolean {
+    try {
+      return parseAddress(address).server === this.config.serverName
+    } catch {
+      return false
+    }
+  }
+
+  /** The account itself, or one that shares a channel with it that is neither the common room nor a public voice room. */
+  #isNear(asker: string, target: string): boolean {
+    if (asker === target) return true
+    return this.store.sharedChannels(asker, target, 64).some((channel) => !this.#ehSalaComum(channel) && !this.#ehVozPublica(channel))
+  }
+
+  async #claimKeyPackage(connection: Connection, address: string, bundle: boolean, devices: string[] | undefined, keep = 0): Promise<void> {
     // A claim is ALWAYS answered. A malformed address or an unreachable
     // federation peer used to throw out of this handler, the reply never
     // left, and the client's waiter sat out its timeout as "tempo esgotado".
@@ -5177,7 +5512,7 @@ export class Gateway {
           read, no log line, no count, no nudge. Production had 2221 empty claims a day
           against 146 packages served, mostly the same claims for dead devices.
         */
-        const chaveVazia = `${connection.address ?? connection.id}|${address}|${bundle ? 1 : 0}|${[...(devices ?? [])].sort().join(",")}`
+        const chaveVazia = `${connection.address ?? connection.id}|${address}|${bundle ? 1 : 0}|${[...(devices ?? [])].sort().join(",")}|${keep}`
         const vazia = suspensa ? undefined : this.#reclamacoesVazias.get(chaveVazia)
         if (vazia !== undefined && Date.now() - vazia.em < Gateway.RECLAMACAO_VAZIA_MS && vazia.em > (this.#publicouEm.get(address) ?? 0)) {
           this.#send(connection, vazia.resposta)
@@ -5186,7 +5521,7 @@ export class Gateway {
         if (suspensa) {
           resposta = { t: "keypackage.claimed", address, keyPackage: null, ...(bundle ? { keyPackages: [], manifest: null } : {}) }
         } else if (bundle) {
-          const { manifest, packages, fallback } = this.store.claimBundle(address, devices)
+          const { manifest, packages, fallback } = this.store.claimBundle(address, devices, keep)
           const keyPackages = packages.map((p) => ({ deviceKey: p.deviceKey, keyPackage: toBase64(p.keyPackage) }))
           const singular = keyPackages[0]?.keyPackage ?? (fallback ? toBase64(fallback) : null)
           resposta = { t: "keypackage.claimed", address, keyPackage: singular, keyPackages, manifest }
@@ -5201,7 +5536,7 @@ export class Gateway {
             this.lugares.semChave("convite", manifest?.devices.length ?? 0, 0, Date.now(), this.#reclamacao(connection, address, devices))
           }
         } else {
-          const claimed = this.store.claimKeyPackage(address)
+          const claimed = this.store.claimKeyPackage(address, undefined, keep)
           resposta = { t: "keypackage.claimed", address, keyPackage: claimed ? toBase64(claimed) : null }
           if (claimed !== undefined) this.lugares.reclamou(connection.id, 1)
           if (claimed === undefined) this.lugares.semChave("convite", 0, 0, Date.now(), this.#reclamacao(connection, address, undefined))
@@ -6222,11 +6557,11 @@ function mesmaRede(a: RedeIdentificada | null, b: RedeIdentificada | null): bool
   return false
 }
 
-/** Set `chave` as the newest entry of a bounded map; past 10 000 entries the oldest goes. */
-function lembrarComTecto<V>(mapa: Map<string, V>, chave: string, valor: V): void {
+/** Set `chave` as the newest entry of a bounded map; past `maximo` entries (10 000 by default) the oldest goes. */
+function lembrarComTecto<V>(mapa: Map<string, V>, chave: string, valor: V, maximo = 10_000): void {
   mapa.delete(chave)
   mapa.set(chave, valor)
-  while (mapa.size > 10_000) {
+  while (mapa.size > maximo) {
     const primeiro = mapa.keys().next().value
     if (primeiro === undefined) break
     mapa.delete(primeiro)

@@ -203,7 +203,8 @@ describe("INV-02: um pedido pendente repetido não se difunde outra vez", () => 
     quem.enviar(convite.resgate(identidade.address, await pacoteDe(identidade)))
     await quem.ateAoPong()
     expect((await deVolta.ateAoPong()).filter((f) => f.t === "invite.request")).toHaveLength(1)
-    expect(usosDe(canal)).toBe(2)
+    // The retry of a redeem the account already paid for spends nothing (1.4.15.1): one use.
+    expect(usosDe(canal)).toBe(1)
   })
 })
 
